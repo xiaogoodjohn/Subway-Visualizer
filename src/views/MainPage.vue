@@ -1,0 +1,384 @@
+<template>
+  <div
+    class="main-page"
+    @mousemove="handleGlobalMouseMove"
+    :style="{ backgroundImage: backgroundImageUrl ? `url(${backgroundImageUrl})` : 'none' }"
+  >
+    <header class="header glass-panel fade-in-down">
+      <h2>地铁施工进度可视化</h2>
+      <div class="center-controls">
+        <div class="reveal-wrapper reveal-effect">
+          <select class="fluent-select" v-model="selectedCityCode" @change="onCityChange">
+            <option disabled value="">选择城市</option>
+            <option v-for="city in cities" :key="city.code" :value="city.code">{{ city.name }}</option>
+          </select>
+          <div class="reveal-border"></div>
+        </div>
+        
+        <div class="reveal-wrapper reveal-effect" :class="{ disabled: !selectedCityCode }">
+          <select class="fluent-select" v-model="selectedLineCode" @change="onLineChange" :disabled="!selectedCityCode">
+            <option disabled value="">选择线路</option>
+            <option v-for="line in lines" :key="line.code" :value="line.code">{{ line.name }}</option>
+          </select>
+          <div class="reveal-border"></div>
+        </div>
+      </div>
+      <!-- Theme Toggle Button -->
+      <button class="theme-toggle reveal-effect" @click="toggleTheme" title="切换主题">
+        {{ isDarkMode ? '🌙' : '☀️' }}
+      </button>
+    </header>
+    <main class="visualization-container fade-in-up">
+      <div class="content-card glass-panel" v-if="lineData || true">
+        <LineVisualization v-if="lineData" :data="lineData" :logoUrl="currentLogoUrl" />
+        <div v-else class="placeholder">
+          <div class="placeholder-content">
+            <span class="icon">🚇</span>
+            <p>请先选择城市和线路以查看进度</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import LineVisualization from '../components/LineVisualization.vue';
+import { cityLineData } from '../data/city-line-config'; // 导入配置
+
+const isDarkMode = ref(false);
+
+const toggleTheme = () => {
+  isDarkMode.value = !isDarkMode.value;
+  const root = document.documentElement;
+  if (isDarkMode.value) {
+    root.setAttribute('data-theme', 'dark');
+  } else {
+    root.removeAttribute('data-theme');
+  }
+};
+
+// onMounted removed to default to light mode
+
+const handleGlobalMouseMove = (e) => {
+  const targets = document.querySelectorAll('.reveal-effect');
+  targets.forEach(target => {
+    const rect = target.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    target.style.setProperty('--x', `${x}px`);
+    target.style.setProperty('--y', `${y}px`);
+  });
+};
+
+// 使用导入的 cityLineData
+
+const selectedCityCode = ref('');
+const selectedLineCode = ref('');
+const lineData = ref(null);
+
+const currentLogoUrl = computed(() => {
+  if (!selectedCityCode.value) return '';
+  return cityLineData[selectedCityCode.value]?.logo || '';
+});
+
+const backgroundImageUrl = computed(() => {
+  if (!selectedCityCode.value || !selectedLineCode.value) return '';
+  // 支持 jpg, png, webp, svg 格式
+  const extensions = ['jpg', 'png', 'webp', 'svg'];
+  for (const ext of extensions) {
+    // Vite 静态资源需要放在 public 目录下
+    const path = `/backgrounds/${selectedCityCode.value}/${selectedLineCode.value}/background.${ext}`;
+    return path;
+  }
+  return '';
+});
+
+const cities = computed(() => Object.keys(cityLineData).map(key => ({ name: cityLineData[key].name, code: key })));
+const lines = computed(() => {
+  if (!selectedCityCode.value) return [];
+  const cityLines = cityLineData[selectedCityCode.value].lines;
+  return Object.keys(cityLines).map(key => ({ name: cityLines[key], code: key }));
+});
+
+const onCityChange = () => {
+  selectedLineCode.value = '';
+  lineData.value = null;
+
+  // Auto-select line if there's only one option
+  const availableLines = lines.value;
+  if (availableLines.length === 1) {
+    selectedLineCode.value = availableLines[0].code;
+    onLineChange();
+  }
+};
+
+const onLineChange = async () => {
+  if (selectedCityCode.value && selectedLineCode.value) {
+    try {
+      const dataModule = await import(`../data/${selectedCityCode.value}/${selectedLineCode.value}.js`);
+      lineData.value = dataModule.default;
+    } catch (error) {
+      console.error('Failed to load line data:', error);
+      lineData.value = null;
+    }
+  }
+};
+</script>
+
+<style scoped>
+.main-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #f3f3f3; /* Fallback */
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.main-page:not([style*="background-image"]) {
+  background-image:
+    linear-gradient(135deg, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(circle at 90% 10%, rgba(0, 120, 212, 0.05), transparent 40%);
+}
+
+.glass-panel {
+  background: var(--fluent-surface);
+  backdrop-filter: blur(20px) saturate(125%);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.header {
+  padding: 0.5rem 2rem;
+  height: 60px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--fluent-border);
+  box-shadow: var(--depth-shadow-rest);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 100;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.center-controls {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  margin: 0 1rem;
+}
+
+.theme-toggle {
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 1.2rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s;
+}
+
+.theme-toggle:hover {
+  background-color: var(--fluent-surface-hover);
+}
+
+.header h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.25rem;
+}
+
+.menu-container {
+  display: flex;
+  gap: 1rem;
+}
+
+@media (max-width: 768px) {
+  .header {
+    flex-direction: row;
+    padding: 0.5rem 1rem;
+    height: auto;
+    min-height: 60px;
+  }
+  
+  .header h2 {
+    font-size: 1rem;
+    margin: 0;
+  }
+
+  .menu-container {
+    flex-direction: row;
+    width: auto;
+    flex-grow: 1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .reveal-wrapper {
+    width: auto;
+    min-width: 100px;
+  }
+
+  .fluent-select {
+    width: 100%;
+  }
+}
+
+/* Reveal Wrapper for Inputs */
+.reveal-wrapper {
+  position: relative;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.5);
+  padding: 1px; /* Space for border */
+  --x: -100px;
+  --y: -100px;
+}
+
+.reveal-border {
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100%;
+  border-radius: var(--radius-sm);
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    80px circle at var(--x) var(--y),
+    rgba(0, 0, 0, 0.3),
+    transparent 100%
+  );
+  opacity: 0.5;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+}
+
+.fluent-select {
+  position: relative;
+  z-index: 2;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--fluent-input-bg);
+  font-size: 0.9rem;
+  color: var(--fluent-text-primary);
+  outline: none;
+  min-width: 120px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.fluent-select:hover {
+  background-color: var(--fluent-input-bg-hover);
+}
+
+.fluent-select:focus {
+  background-color: var(--fluent-input-bg-focus);
+  box-shadow: 0 0 0 2px var(--fluent-accent);
+}
+
+.fluent-select option {
+  background-color: rgba(255, 255, 255, 0.9); /* Semi-transparent white */
+  backdrop-filter: blur(20px) saturate(125%);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  color: #202020;
+}
+
+@media (prefers-color-scheme: dark) {
+  .fluent-select option {
+    background-color: rgba(45, 45, 45, 0.9); /* Semi-transparent dark grey */
+    backdrop-filter: blur(20px) saturate(125%);
+    -webkit-backdrop-filter: blur(20px) saturate(125%);
+    color: #f5f5f5;
+  }
+}
+
+.reveal-wrapper.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.visualization-container {
+  flex-grow: 1;
+  padding: 2rem;
+  overflow: hidden;
+  position: relative;
+}
+
+@media (max-width: 768px) {
+  .visualization-container {
+    padding: 0.5rem;
+  }
+  
+  .content-card {
+    border-radius: var(--radius-sm);
+  }
+}
+
+.content-card {
+  height: 100%;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--depth-shadow-rest);
+  overflow: hidden;
+  position: relative;
+  transition: transform 0.3s var(--motion-spring), box-shadow 0.3s var(--motion-spring);
+}
+
+.content-card:hover {
+  box-shadow: var(--depth-shadow-hover);
+}
+
+.placeholder {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  color: var(--fluent-text-secondary);
+}
+
+.placeholder-content {
+  text-align: center;
+  opacity: 0.6;
+}
+
+.icon {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: 1rem;
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+/* Entry Animations */
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in-down {
+  animation: fadeInDown 0.6s var(--motion-spring) forwards;
+}
+
+.fade-in-up {
+  opacity: 0;
+  animation: fadeInUp 0.6s var(--motion-spring) forwards;
+  animation-delay: 0.1s;
+}
+</style>
