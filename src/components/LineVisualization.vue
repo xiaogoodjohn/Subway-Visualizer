@@ -120,15 +120,28 @@ const drawVisualization = () => {
   // Separate index for auto-placement if columns aren't provided
   let visibleStationIndex = 0;
   
+  // First pass: Calculate positions for ALL stations, including hidden ones
+  // This is crucial for anchoring infrastructure to hidden stations (like tail tracks)
   props.data.stations.forEach((station) => {
+    // If column is provided, use it. Otherwise use the counter.
+    // Note: For hidden stations without explicit columns, we might need a strategy.
+    // Ideally, hidden stations used for anchors should have columns or rely on relative offsets from visible ones.
+    const col = station.column !== undefined ? station.column : visibleStationIndex;
+    
+    stationPositions[station.id] = {
+      x: 100 + col * stationSpacing,
+      y: yPosition + (station.yOffset || 0),
+    };
+
+    // Only increment auto-index for visible stations to keep spacing tight?
+    // Or increment for all? Let's increment for visible only to avoid gaps if hidden ones are inserted in between?
+    // Actually, if a station is hidden, it shouldn't take up "visual space" in the line sequence usually,
+    // unless it's a gap.
+    // BUT, if we manually assign columns (which we do for line1), we rely on that.
+    
     if (!station.hide) {
-      const col = station.column !== undefined ? station.column : visibleStationIndex;
-      stationPositions[station.id] = {
-        x: 100 + col * stationSpacing,
-        y: yPosition + (station.yOffset || 0),
-      };
-      if (station.column === undefined) visibleStationIndex++;
-      else visibleStationIndex = Math.max(visibleStationIndex, col + 1);
+        if (station.column === undefined) visibleStationIndex++;
+        else visibleStationIndex = Math.max(visibleStationIndex, col + 1);
     }
   });
 
@@ -374,21 +387,26 @@ const drawVisualization = () => {
       // Default interval length is stationSpacing (150).
       // Let's place crossover at +/- 40px from station center.
       const xOffset = c.location === 'west' || c.location === 'entry' ? -40 : 40;
-      const xCenter = sPos.x + xOffset;
+      const xCenter = sPos.x + xOffset + (c.offset || 0);
       
       const yUp = sPos.y - trackSpacing;
       const yDown = sPos.y + trackSpacing;
 
       const path = d3.path();
-      // Simple X or Slash crossover
-      path.moveTo(xCenter - 10, yUp);
-      path.lineTo(xCenter + 10, yDown);
       
-      // If it's a double crossover (X shape), add the other line
-      if (c.type === 'double' || c.type === 1) { // Assuming type 1 is scissors/X for now
-         path.moveTo(xCenter + 10, yUp);
-         path.lineTo(xCenter - 10, yDown);
+      // Up to Down (\) - "上行至下行" (Top-Left to Bottom-Right)
+      if (c.type === 'up-down' || c.type === 'double' || c.type === 1) {
+          path.moveTo(xCenter - 10, yUp);
+          path.lineTo(xCenter + 10, yDown);
       }
+
+      // Down to Up (/) - "下行至上行" (Bottom-Left to Top-Right)
+      if (c.type === 'down-up' || c.type === 'double' || c.type === 1) {
+          path.moveTo(xCenter - 10, yDown);
+          path.lineTo(xCenter + 10, yUp);
+      }
+      
+      // Single Slip / Special types could be added here
 
       crossoverGroup.append('path')
         .attr('d', path.toString())
@@ -406,6 +424,170 @@ const drawVisualization = () => {
     });
   }
 
+  // --- 2.5 Render Center Tracks (Parking/Turnback) ---
+  if (props.data.centerTracks) {
+    const centerGroup = g.append('g').attr('class', 'center-tracks');
+    props.data.centerTracks.forEach(ct => {
+      const sPos = getStationPos(ct.stationId);
+      if (!sPos.x) return;
+      
+      const isWest = ct.location === 'west';
+      const dir = isWest ? -1 : 1;
+      const startX = sPos.x + (ct.offset || (isWest ? -50 : 50));
+      const length = ct.length || 60;
+      const endX = startX + (length * dir);
+      
+      const yUp = sPos.y - trackSpacing;
+      const yDown = sPos.y + trackSpacing;
+      const yCenter = sPos.y;
+
+      // Draw connections (Turnouts)
+      const turnoutLength = 20;
+      const connectionX = startX + (turnoutLength * dir);
+
+      // Improved Center Track Logic to support Double Center Tracks (complex turnback)
+      if (ct.type === 'double-stub') {
+          // Double stub: Two center tracks branching from up/down respectively, then crossing or parallel?
+          // "上下行同时向两线中间引出线路...交叉渡线...各自有一段延长"
+          // This implies TWO parallel center tracks.
+          const yCenterUp = yCenter - 3;
+          const yCenterDown = yCenter + 3;
+          
+          // Up track branch to center-up
+          centerGroup.append('line')
+            .attr('x1', startX).attr('y1', yUp)
+            .attr('x2', connectionX).attr('y2', yCenterUp)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+            
+          // Down track branch to center-down
+          centerGroup.append('line')
+            .attr('x1', startX).attr('y1', yDown)
+            .attr('x2', connectionX).attr('y2', yCenterDown)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+            
+          // Center Bodies
+          centerGroup.append('line')
+            .attr('x1', connectionX).attr('y1', yCenterUp)
+            .attr('x2', endX).attr('y2', yCenterUp)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+            
+          centerGroup.append('line')
+            .attr('x1', connectionX).attr('y1', yCenterDown)
+            .attr('x2', endX).attr('y2', yCenterDown)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+            
+          // Scissors crossover between center tracks
+          // User requested: "靠近从正线引出一侧一点" (Closer to the turnout side)
+          // connectionX is the end of the turnout (where parallel tracks start).
+          // Let's start the X crossover closer to connectionX.
+          
+          const xXStart = connectionX + (5 * dir);
+          const xXEnd = connectionX + (25 * dir);
+          
+          centerGroup.append('line')
+            .attr('x1', xXStart).attr('y1', yCenterUp)
+            .attr('x2', xXEnd).attr('y2', yCenterDown)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 1);
+            
+          centerGroup.append('line')
+            .attr('x1', xXStart).attr('y1', yCenterDown)
+            .attr('x2', xXEnd).attr('y2', yCenterUp)
+            .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 1);
+
+      } else {
+          // Standard Single Center Track (Parking/Turnback)
+          // Connection from Up
+          centerGroup.append('line')
+            .attr('x1', startX)
+            .attr('y1', yUp)
+            .attr('x2', connectionX)
+            .attr('y2', yCenter)
+            .attr('stroke', getStatusColor('运营中'))
+            .attr('stroke-width', 2);
+
+          // Connection from Down
+          centerGroup.append('line')
+            .attr('x1', startX)
+            .attr('y1', yDown)
+            .attr('x2', connectionX)
+            .attr('y2', yCenter)
+            .attr('stroke', getStatusColor('运营中'))
+            .attr('stroke-width', 2);
+            
+          // Center Track Body
+          centerGroup.append('line')
+            .attr('x1', connectionX)
+            .attr('y1', yCenter)
+            .attr('x2', endX)
+            .attr('y2', yCenter)
+            .attr('stroke', getStatusColor('运营中'))
+            .attr('stroke-width', 2);
+
+          // If it's a "through" track (returns to main lines), draw the return connections
+          if (ct.type === 'through') {
+              const returnStart = endX;
+              const returnEnd = endX + (turnoutLength * dir);
+              
+              centerGroup.append('line')
+                .attr('x1', returnStart).attr('y1', yCenter)
+                .attr('x2', returnEnd).attr('y2', yUp)
+                .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+                
+              centerGroup.append('line')
+                .attr('x1', returnStart).attr('y1', yCenter)
+                .attr('x2', returnEnd).attr('y2', yDown)
+                .attr('stroke', getStatusColor('运营中')).attr('stroke-width', 2);
+          }
+      }
+    });
+  }
+
+  // --- 2.6 Render Sidings/Spurs ---
+  if (props.data.sidings) {
+    const sidingGroup = g.append('g').attr('class', 'sidings');
+    props.data.sidings.forEach(s => {
+       const sPos = getStationPos(s.stationId);
+       if (!sPos.x) return;
+       
+       const isWest = s.location === 'west';
+       const dir = isWest ? -1 : 1;
+       const startX = sPos.x + (s.offset || (isWest ? -30 : 30));
+       const length = s.length || 40;
+       const endX = startX + (length * dir);
+       
+       const ySource = s.fromTrack === 'up' ? (sPos.y - trackSpacing) : (sPos.y + trackSpacing);
+       const yTargetOffset = s.direction === 'out-up' ? -20 : 20;
+       const yTarget = ySource + yTargetOffset;
+       
+       const turnoutX = startX + (15 * dir);
+       
+       // Turnout
+       sidingGroup.append('line')
+         .attr('x1', startX).attr('y1', ySource)
+         .attr('x2', turnoutX).attr('y2', yTarget)
+         .attr('stroke', '#888')
+         .attr('stroke-width', 2)
+         .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
+         
+       // Siding body
+       sidingGroup.append('line')
+         .attr('x1', turnoutX).attr('y1', yTarget)
+         .attr('x2', endX).attr('y2', yTarget)
+         .attr('stroke', '#888')
+         .attr('stroke-width', 2)
+         .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
+       
+       if (s.label) {
+           sidingGroup.append('text')
+             .attr('x', endX + (5 * dir))
+             .attr('y', yTarget + 4)
+             .attr('text-anchor', isWest ? 'end' : 'start')
+             .style('font-size', '10px')
+             .text(s.label);
+       }
+    });
+  }
+
   // --- 3. Render Depots (车辆段) ---
   if (props.data.depots) {
     const depotGroup = g.append('g').attr('class', 'depots');
@@ -413,23 +595,41 @@ const drawVisualization = () => {
     props.data.depots.forEach(d => {
       const sPos = getStationPos(d.connectionTargetId);
       if (!sPos.x) return;
+      
+      // Create a group for this specific depot, translated to the station position
+      // This allows paths to be defined relative to the station
+      const singleDepotGroup = depotGroup.append('g')
+        .attr('transform', `translate(${sPos.x}, ${sPos.y})`);
 
-      // Draw a branch line out
-      const branchX = sPos.x + (d.offset || 60); // Connect after the station by default
-      const branchY = sPos.y; // Connect from main line level
-      const depotY = sPos.y + (d.yOffset || 60); // Depot is usually 'off' the main line
+      // Calculate relative coordinates for default paths
+      const branchX = d.offset || 60;
+      const branchY = 0;
+      const depotY = d.yOffset || 60;
       const depotX = branchX + 40;
 
       // Connection Line
-      depotGroup.append('path')
-        .attr('d', `M${branchX},${branchY + trackSpacing} L${branchX},${depotY} L${depotX},${depotY}`)
+      // If d.path is provided, it is used as is (relative to station)
+      // Otherwise construct default path
+      const pathStr = d.path || `M${branchX},${branchY + trackSpacing} L${branchX},${depotY} L${depotX},${depotY}`;
+      
+      singleDepotGroup.append('path')
+        .attr('d', pathStr)
         .attr('stroke', '#888')
         .attr('stroke-width', 2)
         .attr('fill', 'none')
         .attr('stroke-dasharray', '4,2');
 
       // Depot Box
-      depotGroup.append('rect')
+      // Position is also relative
+      // If custom path is used, we might need a custom box position,
+      // but for now we'll stick to the calculated depotX/Y or maybe we need a param for box pos?
+      // Let's assume for custom paths, the box is at the end of the path or specified by x/yOffset
+      
+      // If path is custom, we might need to adjust where the box is.
+      // For now, let's use depotX/Y based on offset/yOffset even if path is custom,
+      // giving the user control via those props.
+      
+      singleDepotGroup.append('rect')
         .attr('x', depotX)
         .attr('y', depotY - 15)
         .attr('width', 80)
@@ -453,7 +653,7 @@ const drawVisualization = () => {
         .on('mouseout', () => d3.select(tooltip.value).style('opacity', 0));
 
       // Depot Text
-      depotGroup.append('text')
+      singleDepotGroup.append('text')
         .attr('x', depotX + 40)
         .attr('y', depotY + 5)
         .attr('text-anchor', 'middle')

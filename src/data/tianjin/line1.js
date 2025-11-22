@@ -1,77 +1,247 @@
 export default {
   stations: [
-    // 天津地铁1号线（刘园站-双林站）
-    { id: 'liuyuan', name: '刘园', status: '运营中', hide: false, column: 1, yOffset: 0 },
-    { id: 'xiqu', name: '西沽', status: '运营中', hide: false, column: 2, yOffset: 0 },
-    { id: 'hongqili', name: '洪湖里', status: '运营中', hide: false, column: 3, yOffset: 0 },
-    { id: 'xizhan', name: '西站', status: '运营中', hide: false, column: 4, yOffset: 0, note: '换乘 6号线' },
-    { id: 'tiemenguan', name: '铁锅煽', status: '运营中', hide: false, column: 5, yOffset: 0 },
-    { id: 'beizhan', name: '北站', status: '运营中', hide: false, column: 6, yOffset: 0 },
-    { id: 'yishilu', name: '怡和路', status: '运营中', hide: false, column: 7, yOffset: 0 },
-    { id: 'huayuan', name: '花园', status: '运营中', hide: false, column: 8, yOffset: 0 },
-    { id: 'haiguangsi', name: '海光寺', status: '运营中', hide: false, column: 9, yOffset: 0 },
-    { id: 'erweilu', name: '二纬路', status: '运营中', hide: false, column: 10, yOffset: 0 },
-    { id: 'nanlou', name: '南楼', status: '运营中', hide: false, column: 11, yOffset: 0, note: '换乘 5号线' },
-    { id: 'xiaobailou', name: '小白楼', status: '运营中', hide: false, column: 12, yOffset: 0 },
-    { id: 'dabailou', name: '大营门', status: '运营中', hide: false, column: 13, yOffset: 0 },
-    { id: 'xinhualu', name: '新华路', status: '运营中', hide: false, column: 14, yOffset: 0 },
-    { id: 'xiaohaidi', name: '小海地', status: '运营中', hide: false, column: 15, yOffset: 0 },
-    { id: 'shuanglin', name: '双林', status: '运营中', hide: false, column: 16, yOffset: 0 },
+    // 天津地铁1号线 (刘园 - 双桥河)
+    // Start with column 6 to allow space for Liuyuan West infrastructure
+    
+    // Hidden Tail Station (West of Liuyuan) for tail track rendering
+    { id: 'liuyuan_west', name: '刘园西', status: '运营中', hide: true, column: 4, yOffset: 0 },
+
+    // Part 1: Northwest Start
+    { id: 'liuyuan', name: '刘园', status: '运营中', column: 6, yOffset: 0, note: '起点站' },
+    
+    // Part 2: North Section
+    { id: 'ruijingxinyuan', name: '瑞景新苑', status: '运营中', column: 8, yOffset: 0 },
+    { id: 'jiayuanli', name: '佳园里', status: '运营中', column: 9, yOffset: 0 },
+    { id: 'benxilu', name: '本溪路', status: '运营中', column: 10, yOffset: 0 },
+    { id: 'qinjian', name: '勤俭道', status: '运营中', column: 12, yOffset: 0 },
+    
+    // Part 3: West Station Area
+    { id: 'honghuli', name: '洪湖里', status: '运营中', column: 13, yOffset: 0 },
+    { id: 'xizhan', name: '西站', status: '运营中', column: 15, yOffset: 0, note: '换乘 6号线、4号线' },
+    { id: 'xibeijiao', name: '西北角', status: '运营中', column: 16, yOffset: 0 },
+    { id: 'xinanjiao', name: '西南角', status: '运营中', column: 17, yOffset: 0, note: '换乘 2号线' },
+    
+    // Part 4: Center
+    { id: 'erweilu', name: '二纬路', status: '运营中', column: 18, yOffset: 0 },
+    { id: 'haiguangsi', name: '海光寺', status: '运营中', column: 19, yOffset: 0 },
+    { id: 'anshandao', name: '鞍山道', status: '运营中', column: 20, yOffset: 0 },
+    { id: 'yingkoudao', name: '营口道', status: '运营中', column: 21, yOffset: 0, note: '换乘 3号线' },
+    { id: 'xinhualu', name: '新华路', status: '改造中', column: 22, yOffset: 0, note: '暂缓开通' },
+    { id: 'xiaobailou', name: '小白楼', status: '运营中', column: 23, yOffset: 0 },
+    
+    // Part 5: South
+    { id: 'xiawafang', name: '下瓦房', status: '运营中', column: 24, yOffset: 0, note: '换乘 5号线' },
+    { id: 'nanlou', name: '南楼', status: '运营中', column: 25, yOffset: 0 },
+    { id: 'tucheng', name: '土城', status: '运营中', column: 26, yOffset: 0, note: '换乘 8号线' },
+    { id: 'chentangzhuang', name: '陈塘庄', status: '运营中', column: 28, yOffset: 0 },
+    { id: 'fuxingmen', name: '复兴门', status: '运营中', column: 29, yOffset: 0 },
+    
+    // Part 6: Shuanglin Area
+    { id: 'huashanli', name: '华山里', status: '运营中', column: 30, yOffset: 0 },
+    { id: 'caijingdaxue', name: '财经大学', status: '运营中', column: 31, yOffset: 0, note: '换乘 10号线' },
+    { id: 'shuanglin', name: '双林', status: '运营中', column: 32, yOffset: 0 },
+    
+    // Part 7: East Extension
+    { id: 'lilou', name: '李楼', status: '运营中', column: 33, yOffset: 0 },
+    { id: 'lishuanglubei', name: '梨双路北', status: '暂缓开通', column: 34, yOffset: 0 },
+    { id: 'hongnihedong', name: '洪泥河东', status: '运营中', column: 35, yOffset: 0 },
+    { id: 'gaozhuangzi', name: '高庄子', status: '运营中', column: 36, yOffset: 0 },
+    { id: 'shangguozhuang', name: '上郭庄', status: '暂缓开通', column: 37, yOffset: 0 },
+    { id: 'guojiahuizhanzhongxin', name: '国家会展中心', status: '运营中', column: 38, yOffset: 0 },
+    { id: 'guoruilu', name: '国瑞路', status: '运营中', column: 40, yOffset: 0 },
+    { id: 'donggulu', name: '东沽路', status: '运营中', column: 41, yOffset: 0 },
+    { id: 'xianshuigubei', name: '咸水沽北', status: '暂缓开通', column: 42, yOffset: 0 },
+    { id: 'shuangqiaohe', name: '双桥河', status: '运营中', column: 44, yOffset: 0, note: '终点站' },
+    
+    // Hidden Tail Station (East of Shuangqiaohe) for tail track rendering
+    { id: 'shuangqiaohe_east', name: '双桥河东', status: '运营中', hide: true, column: 46, yOffset: 0 },
   ],
   tunnels: [
-    // 天津地铁1号线区间隧道
-    { id: 't_liuyuan_xiqu_up', source: 'liuyuan', target: 'xiqu', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_liuyuan_xiqu_down', source: 'liuyuan', target: 'xiqu', status: '运营中', progress: 100, direction: 'down' },
+    // Tail Tracks (West)
+    { id: 't_liuyuan_west_liuyuan_up', source: 'liuyuan_west', target: 'liuyuan', status: '运营中', direction: 'up' },
+    { id: 't_liuyuan_west_liuyuan_down', source: 'liuyuan_west', target: 'liuyuan', status: '运营中', direction: 'down' },
+
+    // Main Line
+    { id: 't_liuyuan_ruijingxinyuan_up', source: 'liuyuan', target: 'ruijingxinyuan', status: '运营中', direction: 'up' },
+    { id: 't_liuyuan_ruijingxinyuan_down', source: 'liuyuan', target: 'ruijingxinyuan', status: '运营中', direction: 'down' },
     
-    { id: 't_xiqu_hongqili_up', source: 'xiqu', target: 'hongqili', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_xiqu_hongqili_down', source: 'xiqu', target: 'hongqili', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_ruijingxinyuan_jiayuanli_up', source: 'ruijingxinyuan', target: 'jiayuanli', status: '运营中', direction: 'up' },
+    { id: 't_ruijingxinyuan_jiayuanli_down', source: 'ruijingxinyuan', target: 'jiayuanli', status: '运营中', direction: 'down' },
     
-    { id: 't_hongqili_xizhan_up', source: 'hongqili', target: 'xizhan', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_hongqili_xizhan_down', source: 'hongqili', target: 'xizhan', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_jiayuanli_benxilu_up', source: 'jiayuanli', target: 'benxilu', status: '运营中', direction: 'up' },
+    { id: 't_jiayuanli_benxilu_down', source: 'jiayuanli', target: 'benxilu', status: '运营中', direction: 'down' },
     
-    { id: 't_xizhan_tiemenguan_up', source: 'xizhan', target: 'tiemenguan', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_xizhan_tiemenguan_down', source: 'xizhan', target: 'tiemenguan', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_benxilu_qinjian_up', source: 'benxilu', target: 'qinjian', status: '运营中', direction: 'up' },
+    { id: 't_benxilu_qinjian_down', source: 'benxilu', target: 'qinjian', status: '运营中', direction: 'down' },
     
-    { id: 't_tiemenguan_beizhan_up', source: 'tiemenguan', target: 'beizhan', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_tiemenguan_beizhan_down', source: 'tiemenguan', target: 'beizhan', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_qinjian_honghuli_up', source: 'qinjian', target: 'honghuli', status: '运营中', direction: 'up' },
+    { id: 't_qinjian_honghuli_down', source: 'qinjian', target: 'honghuli', status: '运营中', direction: 'down' },
     
-    { id: 't_beizhan_yishilu_up', source: 'beizhan', target: 'yishilu', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_beizhan_yishilu_down', source: 'beizhan', target: 'yishilu', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_honghuli_xizhan_up', source: 'honghuli', target: 'xizhan', status: '运营中', direction: 'up' },
+    { id: 't_honghuli_xizhan_down', source: 'honghuli', target: 'xizhan', status: '运营中', direction: 'down' },
     
-    { id: 't_yishilu_huayuan_up', source: 'yishilu', target: 'huayuan', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_yishilu_huayuan_down', source: 'yishilu', target: 'huayuan', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_xizhan_xibeijiao_up', source: 'xizhan', target: 'xibeijiao', status: '运营中', direction: 'up' },
+    { id: 't_xizhan_xibeijiao_down', source: 'xizhan', target: 'xibeijiao', status: '运营中', direction: 'down' },
     
-    { id: 't_huayuan_haiguangsi_up', source: 'huayuan', target: 'haiguangsi', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_huayuan_haiguangsi_down', source: 'huayuan', target: 'haiguangsi', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_xibeijiao_xinanjiao_up', source: 'xibeijiao', target: 'xinanjiao', status: '运营中', direction: 'up' },
+    { id: 't_xibeijiao_xinanjiao_down', source: 'xibeijiao', target: 'xinanjiao', status: '运营中', direction: 'down' },
     
-    { id: 't_haiguangsi_erweilu_up', source: 'haiguangsi', target: 'erweilu', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_haiguangsi_erweilu_down', source: 'haiguangsi', target: 'erweilu', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_xinanjiao_erweilu_up', source: 'xinanjiao', target: 'erweilu', status: '运营中', direction: 'up' },
+    { id: 't_xinanjiao_erweilu_down', source: 'xinanjiao', target: 'erweilu', status: '运营中', direction: 'down' },
     
-    { id: 't_erweilu_nanlou_up', source: 'erweilu', target: 'nanlou', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_erweilu_nanlou_down', source: 'erweilu', target: 'nanlou', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_erweilu_haiguangsi_up', source: 'erweilu', target: 'haiguangsi', status: '运营中', direction: 'up' },
+    { id: 't_erweilu_haiguangsi_down', source: 'erweilu', target: 'haiguangsi', status: '运营中', direction: 'down' },
     
-    { id: 't_nanlou_xiaobailou_up', source: 'nanlou', target: 'xiaobailou', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_nanlou_xiaobailou_down', source: 'nanlou', target: 'xiaobailou', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_haiguangsi_anshandao_up', source: 'haiguangsi', target: 'anshandao', status: '运营中', direction: 'up' },
+    { id: 't_haiguangsi_anshandao_down', source: 'haiguangsi', target: 'anshandao', status: '运营中', direction: 'down' },
     
-    { id: 't_xiaobailou_dabailou_up', source: 'xiaobailou', target: 'dabailou', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_xiaobailou_dabailou_down', source: 'xiaobailou', target: 'dabailou', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_anshandao_yingkoudao_up', source: 'anshandao', target: 'yingkoudao', status: '运营中', direction: 'up' },
+    { id: 't_anshandao_yingkoudao_down', source: 'anshandao', target: 'yingkoudao', status: '运营中', direction: 'down' },
     
-    { id: 't_dabailou_xinhualu_up', source: 'dabailou', target: 'xinhualu', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_dabailou_xinhualu_down', source: 'dabailou', target: 'xinhualu', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_yingkoudao_xinhualu_up', source: 'yingkoudao', target: 'xinhualu', status: '运营中', direction: 'up' },
+    { id: 't_yingkoudao_xinhualu_down', source: 'yingkoudao', target: 'xinhualu', status: '运营中', direction: 'down' },
     
-    { id: 't_xinhualu_xiaohaidi_up', source: 'xinhualu', target: 'xiaohaidi', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_xinhualu_xiaohaidi_down', source: 'xinhualu', target: 'xiaohaidi', status: '运营中', progress: 100, direction: 'down' },
+    { id: 't_xinhualu_xiaobailou_up', source: 'xinhualu', target: 'xiaobailou', status: '运营中', direction: 'up' },
+    { id: 't_xinhualu_xiaobailou_down', source: 'xinhualu', target: 'xiaobailou', status: '运营中', direction: 'down' },
     
-    { id: 't_xiaohaidi_shuanglin_up', source: 'xiaohaidi', target: 'shuanglin', status: '运营中', progress: 100, direction: 'up' },
-    { id: 't_xiaohaidi_shuanglin_down', source: 'xiaohaidi', target: 'shuanglin', status: '运营中', progress: 100, direction: 'down' },
-  ],
-  depots: [
-    { id: 'd_liuyuan', name: '刘园车辆段', status: '运营中', connectionType: 'station', connectionTargetId: 'liuyuan', offset: -60, yOffset: -80 },
-    { id: 'd_shuanglin', name: '双林车辆段', status: '运营中', connectionType: 'station', connectionTargetId: 'shuanglin', offset: 60, yOffset: 80 },
+    { id: 't_xiaobailou_xiawafang_up', source: 'xiaobailou', target: 'xiawafang', status: '运营中', direction: 'up' },
+    { id: 't_xiaobailou_xiawafang_down', source: 'xiaobailou', target: 'xiawafang', status: '运营中', direction: 'down' },
+    
+    { id: 't_xiawafang_nanlou_up', source: 'xiawafang', target: 'nanlou', status: '运营中', direction: 'up' },
+    { id: 't_xiawafang_nanlou_down', source: 'xiawafang', target: 'nanlou', status: '运营中', direction: 'down' },
+    
+    { id: 't_nanlou_tucheng_up', source: 'nanlou', target: 'tucheng', status: '运营中', direction: 'up' },
+    { id: 't_nanlou_tucheng_down', source: 'nanlou', target: 'tucheng', status: '运营中', direction: 'down' },
+    
+    { id: 't_tucheng_chentangzhuang_up', source: 'tucheng', target: 'chentangzhuang', status: '运营中', direction: 'up' },
+    { id: 't_tucheng_chentangzhuang_down', source: 'tucheng', target: 'chentangzhuang', status: '运营中', direction: 'down' },
+    
+    { id: 't_chentangzhuang_fuxingmen_up', source: 'chentangzhuang', target: 'fuxingmen', status: '运营中', direction: 'up' },
+    { id: 't_chentangzhuang_fuxingmen_down', source: 'chentangzhuang', target: 'fuxingmen', status: '运营中', direction: 'down' },
+    
+    { id: 't_fuxingmen_huashanli_up', source: 'fuxingmen', target: 'huashanli', status: '运营中', direction: 'up' },
+    { id: 't_fuxingmen_huashanli_down', source: 'fuxingmen', target: 'huashanli', status: '运营中', direction: 'down' },
+    
+    { id: 't_huashanli_caijingdaxue_up', source: 'huashanli', target: 'caijingdaxue', status: '运营中', direction: 'up' },
+    { id: 't_huashanli_caijingdaxue_down', source: 'huashanli', target: 'caijingdaxue', status: '运营中', direction: 'down' },
+    
+    { id: 't_caijingdaxue_shuanglin_up', source: 'caijingdaxue', target: 'shuanglin', status: '运营中', direction: 'up' },
+    { id: 't_caijingdaxue_shuanglin_down', source: 'caijingdaxue', target: 'shuanglin', status: '运营中', direction: 'down' },
+    
+    { id: 't_shuanglin_lilou_up', source: 'shuanglin', target: 'lilou', status: '运营中', direction: 'up' },
+    { id: 't_shuanglin_lilou_down', source: 'shuanglin', target: 'lilou', status: '运营中', direction: 'down' },
+    
+    { id: 't_lilou_lishuanglubei_up', source: 'lilou', target: 'lishuanglubei', status: '运营中', direction: 'up' },
+    { id: 't_lilou_lishuanglubei_down', source: 'lilou', target: 'lishuanglubei', status: '运营中', direction: 'down' },
+    
+    { id: 't_lishuanglubei_hongnihedong_up', source: 'lishuanglubei', target: 'hongnihedong', status: '运营中', direction: 'up' },
+    { id: 't_lishuanglubei_hongnihedong_down', source: 'lishuanglubei', target: 'hongnihedong', status: '运营中', direction: 'down' },
+    
+    { id: 't_hongnihedong_gaozhuangzi_up', source: 'hongnihedong', target: 'gaozhuangzi', status: '运营中', direction: 'up' },
+    { id: 't_hongnihedong_gaozhuangzi_down', source: 'hongnihedong', target: 'gaozhuangzi', status: '运营中', direction: 'down' },
+    
+    { id: 't_gaozhuangzi_shangguozhuang_up', source: 'gaozhuangzi', target: 'shangguozhuang', status: '运营中', direction: 'up' },
+    { id: 't_gaozhuangzi_shangguozhuang_down', source: 'gaozhuangzi', target: 'shangguozhuang', status: '运营中', direction: 'down' },
+    
+    { id: 't_shangguozhuang_guojiahuizhanzhongxin_up', source: 'shangguozhuang', target: 'guojiahuizhanzhongxin', status: '运营中', direction: 'up' },
+    { id: 't_shangguozhuang_guojiahuizhanzhongxin_down', source: 'shangguozhuang', target: 'guojiahuizhanzhongxin', status: '运营中', direction: 'down' },
+    
+    { id: 't_guojiahuizhanzhongxin_guoruilu_up', source: 'guojiahuizhanzhongxin', target: 'guoruilu', status: '运营中', direction: 'up' },
+    { id: 't_guojiahuizhanzhongxin_guoruilu_down', source: 'guojiahuizhanzhongxin', target: 'guoruilu', status: '运营中', direction: 'down' },
+    
+    { id: 't_guoruilu_donggulu_up', source: 'guoruilu', target: 'donggulu', status: '运营中', direction: 'up' },
+    { id: 't_guoruilu_donggulu_down', source: 'guoruilu', target: 'donggulu', status: '运营中', direction: 'down' },
+    
+    { id: 't_donggulu_xianshuigubei_up', source: 'donggulu', target: 'xianshuigubei', status: '运营中', direction: 'up' },
+    { id: 't_donggulu_xianshuigubei_down', source: 'donggulu', target: 'xianshuigubei', status: '运营中', direction: 'down' },
+    
+    { id: 't_xianshuigubei_shuangqiaohe_up', source: 'xianshuigubei', target: 'shuangqiaohe', status: '运营中', direction: 'up' },
+    { id: 't_xianshuigubei_shuangqiaohe_down', source: 'xianshuigubei', target: 'shuangqiaohe', status: '运营中', direction: 'down' },
+
+    // Tail Tracks (East)
+    { id: 't_shuangqiaohe_shuangqiaohe_east_up', source: 'shuangqiaohe', target: 'shuangqiaohe_east', status: '运营中', direction: 'up' },
+    { id: 't_shuangqiaohe_shuangqiaohe_east_down', source: 'shuangqiaohe', target: 'shuangqiaohe_east', status: '运营中', direction: 'down' },
   ],
   crossovers: [
-    { id: 'c_xizhan', stationId: 'xizhan', type: 'double', location: 'west' },
-    { id: 'c_nanlou', stationId: 'nanlou', type: 'single', location: 'east' },
-    { id: 'c_xiaobailou', stationId: 'xiaobailou', type: 'double', location: 'west' },
+    // 刘园 (Liuyuan)
+    { id: 'c_liuyuan_1', stationId: 'liuyuan', location: 'west', offset: -120, type: 'down-up' },
+    { id: 'c_liuyuan_2', stationId: 'liuyuan', location: 'west', offset: -70, type: 'up-down' },
+    
+    // 西站 (Xizhan)
+    { id: 'c_xizhan', stationId: 'xizhan', location: 'east', type: 'down-up' },
+    
+    // 新华路 (Xinhualu)
+    { id: 'c_xinhualu', stationId: 'xinhualu', location: 'east', type: 'up-down' },
+    
+    // 财经大学 (Caijingdaxue)
+    { id: 'c_caijing', stationId: 'caijingdaxue', location: 'east', type: 'down-up' },
+    
+    // 双林 (Shuanglin)
+    { id: 'c_shuanglin', stationId: 'shuanglin', location: 'east', type: 'up-down' },
+    
+    // 高庄子 (Gaozhuangzi)
+    { id: 'c_gaozhuangzi', stationId: 'gaozhuangzi', location: 'east', type: 'up-down' },
+    
+    // 东沽路 (Donggulu)
+    { id: 'c_donggulu', stationId: 'donggulu', location: 'west', type: 'double' },
+    
+    // 双桥河 (Shuangqiaohe)
+    { id: 'c_shuangqiaohe', stationId: 'shuangqiaohe', location: 'west', type: 'down-up' },
   ],
+  centerTracks: [
+    // 勤俭道 (Qinjian)
+    { stationId: 'qinjian', location: 'west', type: 'through', length: 80, offset: -120 },
+    
+    // 土城 (Tucheng)
+    { stationId: 'tucheng', location: 'east', type: 'double-stub', length: 100 },
+    
+    // 李楼 (Lilou)
+    { stationId: 'lilou', location: 'east', type: 'double-stub', length: 80 },
+    
+    // 国家会展中心 (Guojiahuizhanzhongxin)
+    { stationId: 'guojiahuizhanzhongxin', location: 'east', type: 'double-stub', length: 80 },
+    
+    // 咸水沽北 (Xianshuigubei)
+    { stationId: 'xianshuigubei', location: 'east', type: 'double-stub', length: 100 },
+    
+    // 双桥河 (Shuangqiaohe)
+    { stationId: 'shuangqiaohe', location: 'east', type: 'double-stub', length: 80 },
+  ],
+  sidings: [
+    // 海光寺 (Haiguangsi)
+    { stationId: 'haiguangsi', location: 'west', direction: 'out-down', label: '存车线', length: 50 },
+    
+    // 复兴门 (Fuxingmen)
+    { stationId: 'fuxingmen', location: 'east', direction: 'out-down', style: 'dashed', label: '废弃联络线', length: 60 },
+    
+    // 财经大学 (Caijingdaxue)
+    { stationId: 'caijingdaxue', location: 'east', direction: 'out-down', style: 'dashed', label: '废弃车辆段线', length: 60 },
+  ],
+  depots: [
+    // 刘园停车场
+    // Diagonal connection from Top-Left (-100, -120) to track (-180, -8). Shape: /
+    // Second line parallel-ish.
+    { 
+      id: 'd_liuyuan', 
+      name: '刘园停车场', 
+      status: '运营中', 
+      connectionTargetId: 'liuyuan', 
+      offset: -100, 
+      yOffset: -120,
+      path: 'M -100,-120 L -180,-8 M -60,-120 L -140,-8' 
+    },
+    
+    // 双桥河车辆段
+    // Connects from end of Xianshuigubei double-stub.
+    { 
+      id: 'd_shuangqiaohe', 
+      name: '双桥河车辆段', 
+      status: '运营中', 
+      connectionTargetId: 'xianshuigubei', 
+      offset: 160, 
+      yOffset: 80,
+      // Center track end is at x+150.
+      path: 'M 150,0 L 200,0 L 200,80'
+    },
+  ]
 };

@@ -2,7 +2,7 @@
   <div
     class="main-page"
     @mousemove="handleGlobalMouseMove"
-    :style="{ backgroundImage: backgroundImageUrl ? `url(${backgroundImageUrl})` : 'none' }"
+    :style="{ backgroundImage: (showBackground && backgroundImageUrl) ? `url(${backgroundImageUrl})` : 'none' }"
   >
     <header class="header glass-panel fade-in-down">
       <h2>地铁施工进度可视化</h2>
@@ -23,6 +23,10 @@
           <div class="reveal-border"></div>
         </div>
       </div>
+      <!-- Background Toggle Button -->
+      <button class="theme-toggle reveal-effect" @click="toggleBackground" title="切换背景">
+        {{ showBackground ? '🖼️' : '⬜' }}
+      </button>
       <!-- Theme Toggle Button -->
       <button class="theme-toggle reveal-effect" @click="toggleTheme" title="切换主题">
         {{ isDarkMode ? '🌙' : '☀️' }}
@@ -48,6 +52,11 @@ import LineVisualization from '../components/LineVisualization.vue';
 import { cityLineData } from '../data/city-line-config'; // 导入配置
 
 const isDarkMode = ref(false);
+const showBackground = ref(true);
+
+const toggleBackground = () => {
+  showBackground.value = !showBackground.value;
+};
 
 const toggleTheme = () => {
   isDarkMode.value = !isDarkMode.value;
@@ -74,9 +83,15 @@ const handleGlobalMouseMove = (e) => {
 
 // 使用导入的 cityLineData
 
-const selectedCityCode = ref('');
-const selectedLineCode = ref('');
+const selectedCityCode = ref('tianjin');
+const selectedLineCode = ref('line1');
 const lineData = ref(null);
+
+onMounted(() => {
+  if (selectedCityCode.value && selectedLineCode.value) {
+    onLineChange();
+  }
+});
 
 const currentLogoUrl = computed(() => {
   if (!selectedCityCode.value) return '';
