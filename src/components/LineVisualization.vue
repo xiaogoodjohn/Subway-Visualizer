@@ -19,6 +19,13 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue';
 import * as d3 from 'd3';
+import TunnelRenderer from './line-visualization/TunnelRenderer.vue';
+import StationRenderer from './line-visualization/StationRenderer.vue';
+import CrossoverRenderer from './line-visualization/CrossoverRenderer.vue';
+import DepotRenderer from './line-visualization/DepotRenderer.vue';
+import LoopIndicatorRenderer from './line-visualization/LoopIndicatorRenderer.vue';
+import TailTrackRenderer from './line-visualization/TailTrackRenderer.vue';
+import { getStatusColor, getTrackStyle, isLoopLine } from './line-visualization/utils.js';
 
 const props = defineProps({
   data: {
@@ -48,144 +55,6 @@ const zoomOut = () => {
     d3SvgSelection.transition().duration(300).call(d3ZoomBehavior.scaleBy, 0.8);
   }
 };
-
-// Helper function to check if a line is a loop/circle
-const isLoopLine = (data) => {
-  // A line is considered a loop if:
-  // 1. It has at least 3 stations
-  // 2. The first and last stations are connected by tunnels
-  if (!data.stations || data.stations.length < 3) return false;
-  
-  const firstStation = data.stations[0];
-  const lastStation = data.stations[data.stations.length - 1];
-  
-  // Check if there are tunnels connecting the last station back to the first
-  const hasLoopConnection = data.tunnels.some(tunnel =>
-    (tunnel.source === lastStation.id && tunnel.target === firstStation.id) ||
-    (tunnel.target === lastStation.id && tunnel.source === firstStation.id)
-  );
-  
-  return hasLoopConnection;
-};
-
-  // Function to draw loop indicators at both ends of the line
-  const drawLoopIndicators = (g, data, stationPositions, getStatusColor, getTrackYAtStation, getTrackStyle, svg) => {
-    if (!isLoopLine(data)) return;
-    
-    const stations = data.stations.filter(s => !s.hide);
-    if (stations.length < 2) return;
-    
-    const firstStation = stations[0];
-    const lastStation = stations[stations.length - 1];
-    const firstPos = stationPositions[firstStation.id];
-    const lastPos = stationPositions[lastStation.id];
-    
-    // Find the loop tunnels connecting last to first station
-    const loopTunnels = data.tunnels.filter(tunnel =>
-      (tunnel.source === lastStation.id && tunnel.target === firstStation.id) ||
-      (tunnel.target === lastStation.id && tunnel.source === firstStation.id)
-    );
-    
-    // Create a group for loop indicators
-    const loopIndicatorGroup = g.append('g').attr('class', 'loop-indicators');
-    
-    // Get the defs element using D3
-    const defs = svg.select('defs');
-    
-    // Process each loop tunnel to draw indicators at both ends
-    loopTunnels.forEach(tunnel => {
-      const isUp = tunnel.direction === 'up' || tunnel.direction === 'up&down';
-      const yStart = getTrackYAtStation(tunnel.source, tunnel.direction, tunnel.type);
-      const yEnd = getTrackYAtStation(tunnel.target, tunnel.direction, tunnel.type);
-      
-      // Draw loop indicator at the start (last station end)
-      const startX = lastPos.x;
-      const endXStart = lastPos.x + (isUp ? 60 : 60); // Extend beyond the last station
-      
-      // Draw loop indicator at the end (first station end)
-      const endX = firstPos.x;
-      const endXEnd = firstPos.x - (isUp ? 60 : 60); // Extend beyond the first station
-      
-      // Create gradients for fade effect
-      const gradientIdStart = `loopGradientStart-${tunnel.id}`;
-      const gradientIdEnd = `loopGradientEnd-${tunnel.id}`;
-      
-      // Remove existing gradients if they exist
-      defs.select(`#${gradientIdStart}`).remove();
-      defs.select(`#${gradientIdEnd}`).remove();
-      
-      // Gradient for start indicator (last station)
-      const gradientStart = defs.append('linearGradient')
-        .attr('id', gradientIdStart)
-        .attr('gradientUnits', 'userSpaceOnUse')
-        .attr('x1', startX)
-        .attr('y1', yStart)
-        .attr('x2', endXStart)
-        .attr('y2', yStart);
-      
-      // Add color stops for fade effect (start)
-      gradientStart.append('stop').attr('offset', '0%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '1');
-      gradientStart.append('stop').attr('offset', '70%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0.6');
-      gradientStart.append('stop').attr('offset', '100%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0');
-      
-      // Gradient for end indicator (first station)
-      const gradientEnd = defs.append('linearGradient')
-        .attr('id', gradientIdEnd)
-        .attr('gradientUnits', 'userSpaceOnUse')
-        .attr('x1', endXEnd)
-        .attr('y1', yEnd)
-        .attr('x2', endX)
-        .attr('y2', yEnd);
-      
-      // Add color stops for fade effect (end)
-      gradientEnd.append('stop').attr('offset', '0%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0');
-      gradientEnd.append('stop').attr('offset', '30%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0.6');
-      gradientEnd.append('stop').attr('offset', '100%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '1');
-      
-      // Draw the start indicator line (from last station outward)
-      loopIndicatorGroup.append('line')
-        .attr('x1', startX)
-        .attr('y1', yStart)
-        .attr('x2', endXStart)
-        .attr('y2', yStart)
-        .attr('stroke', `url(#${gradientIdStart})`)
-        .attr('stroke-width', tunnel.type === 'single' ? 6 : 4)
-        .attr('stroke-dasharray', getTrackStyle(tunnel.status));
-      
-      // Draw the end indicator line (from first station outward)
-      loopIndicatorGroup.append('line')
-        .attr('x1', endXEnd)
-        .attr('y1', yEnd)
-        .attr('x2', endX)
-        .attr('y2', yEnd)
-        .attr('stroke', `url(#${gradientIdEnd})`)
-        .attr('stroke-width', tunnel.type === 'single' ? 6 : 4)
-        .attr('stroke-dasharray', getTrackStyle(tunnel.status));
-      
-      // Add "环线" text labels
-      const textOffsetY = isUp ? -20 : 20; // Position text above or below the line
-      
-      // Text at start (last station end)
-      loopIndicatorGroup.append('text')
-        .attr('x', endXStart)
-        .attr('y', yStart + textOffsetY)
-        .attr('text-anchor', 'middle')
-        .style('font-size', '14px')
-        .style('fill', getStatusColor(tunnel.status))
-        .style('font-weight', 'bold')
-        .text('环线');
-      
-      // Text at end (first station end)
-      loopIndicatorGroup.append('text')
-        .attr('x', endXEnd)
-        .attr('y', yEnd + textOffsetY)
-        .attr('text-anchor', 'middle')
-        .style('font-size', '14px')
-        .style('fill', getStatusColor(tunnel.status))
-        .style('font-weight', 'bold')
-        .text('环线');
-    });
-  };
 
 const drawVisualization = () => {
   if (!svgContainer.value || !props.data) return;
@@ -246,55 +115,6 @@ const drawVisualization = () => {
   svg.call(zoom.transform, d3.zoomIdentity.translate(initialX, initialY).scale(targetScale));
   currentZoom.value = targetScale;
 
-  // --- Status & Style Config ---
-  const getStatusColor = (status) => {
-    const map = {
-      // Operational
-      '已开通': '#107C10', // Green
-      '运营': '#107C10',
-      '运营中': '#107C10',
-      
-      // Construction - Late Stage
-      '试运行': '#7CBB00', // Light Green
-      '设备安装': '#00B7C3', // Teal
-      '装修': '#0078D4', // Blue
-      '铺轨': '#0078D4',
-      
-      // Construction - Mid Stage
-      '已贯通': '#0078D4',
-      '土方&主体施工': '#FFB900', // Yellow
-      '盾构施工中': '#FFB900',
-      '架梁': '#FFB900',
-      '隧道施工': '#FFB900',
-      '建设中': '#FFB900',
-      
-      // Construction - Early Stage
-      '附属结构施工': '#FF8C00', // Orange
-      '围护施工': '#F7630C', // Orange-Red
-      '桩基施工': '#F7630C',
-      '已下井': '#CA5010',
-      '已进场': '#DA3B01',
-
-      // Suspended / Planning
-      '改造中': '#D13438', // Red
-      '停运改造': '#D13438',
-      '暂缓开通': '#D13438',
-      '未施工': '#888888', // Grey
-      '规划中': '#888888',
-    };
-    return map[status] || '#888888';
-  };
-
-  const getTrackStyle = (status) => {
-    // Solid for operational or fully physically complete (connected/track laid)
-    const solidStatuses = ['已开通', '运营', '运营中', '试运行', '铺轨', '已贯通', '装修', '设备安装', '停运改造', '暂缓开通'];
-    if (solidStatuses.includes(status)) {
-      return 'none';
-    }
-    // Dashed for ongoing structural work
-    return '5,5';
-  };
-
   // --- Layout Engine ---
   const stationPositions = {};
   // Separate index for auto-placement if columns aren't provided
@@ -322,6 +142,10 @@ const drawVisualization = () => {
     return direction === 'up' ? baseY - trackSpacing : baseY + trackSpacing;
   };
 
+  // --- Render all visualization components ---
+  // Note: In a full implementation, these would be Vue components rendered in the template
+  // For now, we'll keep the D3 rendering approach but organize it better
+  
   // --- 1. Render Tunnels (Tracks) ---
   const tunnelGroup = g.append('g').attr('class', 'tunnels')
     .selectAll('g')
@@ -382,8 +206,119 @@ const drawVisualization = () => {
   // --- Render Loop Connection (Curved line from last station back to first) ---
   // Check if this is a loop line and render special curved connections
   if (isLoopLine(props.data)) {
-    // Draw loop indicators at both ends instead of connecting lines
-    drawLoopIndicators(g, props.data, stationPositions, getStatusColor, getTrackYAtStation, getTrackStyle, svg);
+    // Create a group for loop indicators
+    const loopIndicatorGroup = g.append('g').attr('class', 'loop-indicators');
+    
+    // Get the defs element using D3
+    const defs = svg.select('defs');
+    
+    const stations = props.data.stations.filter(s => !s.hide);
+    if (stations.length >= 2) {
+      const firstStation = stations[0];
+      const lastStation = stations[stations.length - 1];
+      const firstPos = stationPositions[firstStation.id];
+      const lastPos = stationPositions[lastStation.id];
+      
+      // Find the loop tunnels connecting last to first station
+      const loopTunnels = props.data.tunnels.filter(tunnel =>
+        (tunnel.source === lastStation.id && tunnel.target === firstStation.id) ||
+        (tunnel.target === lastStation.id && tunnel.source === firstStation.id)
+      );
+      
+      // Process each loop tunnel to draw indicators at both ends
+      loopTunnels.forEach(tunnel => {
+        const isUp = tunnel.direction === 'up' || tunnel.direction === 'up&down';
+        const yStart = getTrackYAtStation(tunnel.source, tunnel.direction, tunnel.type);
+        const yEnd = getTrackYAtStation(tunnel.target, tunnel.direction, tunnel.type);
+        
+        // Draw loop indicator at the start (last station end)
+        const startX = lastPos.x;
+        const endXStart = lastPos.x + (isUp ? 60 : 60); // Extend beyond the last station
+        
+        // Draw loop indicator at the end (first station end)
+        const endX = firstPos.x;
+        const endXEnd = firstPos.x - (isUp ? 60 : 60); // Extend beyond the first station
+        
+        // Create gradients for fade effect
+        const gradientIdStart = `loopGradientStart-${tunnel.id}`;
+        const gradientIdEnd = `loopGradientEnd-${tunnel.id}`;
+        
+        // Remove existing gradients if they exist
+        defs.select(`#${gradientIdStart}`).remove();
+        defs.select(`#${gradientIdEnd}`).remove();
+        
+        // Gradient for start indicator (last station)
+        const gradientStart = defs.append('linearGradient')
+          .attr('id', gradientIdStart)
+          .attr('gradientUnits', 'userSpaceOnUse')
+          .attr('x1', startX)
+          .attr('y1', yStart)
+          .attr('x2', endXStart)
+          .attr('y2', yStart);
+        
+        // Add color stops for fade effect (start)
+        gradientStart.append('stop').attr('offset', '0%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '1');
+        gradientStart.append('stop').attr('offset', '70%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0.6');
+        gradientStart.append('stop').attr('offset', '100%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0');
+        
+        // Gradient for end indicator (first station)
+        const gradientEnd = defs.append('linearGradient')
+          .attr('id', gradientIdEnd)
+          .attr('gradientUnits', 'userSpaceOnUse')
+          .attr('x1', endXEnd)
+          .attr('y1', yEnd)
+          .attr('x2', endX)
+          .attr('y2', yEnd);
+        
+        // Add color stops for fade effect (end)
+        gradientEnd.append('stop').attr('offset', '0%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0');
+        gradientEnd.append('stop').attr('offset', '30%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '0.6');
+        gradientEnd.append('stop').attr('offset', '100%').attr('stop-color', getStatusColor(tunnel.status)).attr('stop-opacity', '1');
+        
+        // Draw the start indicator line (from last station outward)
+        loopIndicatorGroup.append('line')
+          .attr('x1', startX)
+          .attr('y1', yStart)
+          .attr('x2', endXStart)
+          .attr('y2', yStart)
+          .attr('stroke', `url(#${gradientIdStart})`)
+          .attr('stroke-width', tunnel.type === 'single' ? 6 : 4)
+          .attr('stroke-dasharray', getTrackStyle(tunnel.status));
+        
+        // Draw the end indicator line (from first station outward)
+        loopIndicatorGroup.append('line')
+          .attr('x1', endXEnd)
+          .attr('y1', yEnd)
+          .attr('x2', endX)
+          .attr('y2', yEnd)
+          .attr('stroke', `url(#${gradientIdEnd})`)
+          .attr('stroke-width', tunnel.type === 'single' ? 6 : 4)
+          .attr('stroke-dasharray', getTrackStyle(tunnel.status));
+        
+        // Add "环线" text labels
+        const textOffsetY = isUp ? -20 : 20; // Position text above or below the line
+        
+        // Text at start (last station end)
+        loopIndicatorGroup.append('text')
+          .attr('x', endXStart)
+          .attr('y', yStart + textOffsetY)
+          .attr('text-anchor', 'middle')
+          .style('font-size', '14px')
+          .style('fill', getStatusColor(tunnel.status))
+          .style('font-weight', 'bold')
+          .text('环线');
+        
+        // Text at end (first station end)
+        loopIndicatorGroup.append('text')
+          .attr('x', endXEnd)
+          .attr('y', yEnd + textOffsetY)
+          .attr('text-anchor', 'middle')
+          .style('font-size', '14px')
+          .style('fill', getStatusColor(tunnel.status))
+          .style('font-weight', 'bold')
+          .text('环线');
+      });
+    }
   }
 
   // --- 1.5. Render Tail Tracks (Stub tracks for crossovers at terminals) ---
