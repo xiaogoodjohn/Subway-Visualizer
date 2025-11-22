@@ -623,7 +623,7 @@ watch(() => props.data, drawVisualization, { deep: true });
 }
 
 .logo-image {
-  height: 32px;
+  height: 48px; /* Increase height from 32px to 48px */
   width: auto;
   display: block;
 }
