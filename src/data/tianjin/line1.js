@@ -4,7 +4,7 @@ export default {
     // Start with column 6 to allow space for Liuyuan West infrastructure
     
     // Hidden Tail Station (West of Liuyuan) for tail track rendering
-    { id: 'liuyuan_west', name: '尽头', status: '运营中', hide: true, column: 4, yOffset: 0 },
+    { id: 'liuyuan_west', name: '尽头', status: '运营中', hide: true, column: 5, yOffset: 0 },
 
     // Part 1: Northwest Start
     { id: 'liuyuan', name: '刘园', status: '运营中', column: 7, yOffset: 0, note: '起点站' },
@@ -43,18 +43,18 @@ export default {
     
     // Part 7: East Extension
     { id: 'lilou', name: '李楼', status: '运营中', column: 33, yOffset: 0 },
-    { id: 'lishuanglubei', name: '梨双路北', status: '暂缓开通', column: 36, yOffset: 0 },
-    { id: 'hongnihedong', name: '洪泥河东', status: '运营中', column: 37, yOffset: 0 },
-    { id: 'gaozhuangzi', name: '高庄子', status: '运营中', column: 38, yOffset: 0 },
-    { id: 'shangguozhuang', name: '上郭庄', status: '暂缓开通', column: 39, yOffset: 0 },
-    { id: 'guojiahuizhanzhongxin', name: '国家会展中心', status: '运营中', column: 40, yOffset: 0 },
-    { id: 'guoruilu', name: '国瑞路', status: '运营中', column: 42, yOffset: 0 },
-    { id: 'donggulu', name: '东沽路', status: '运营中', column: 43, yOffset: 0 },
-    { id: 'xianshuigubei', name: '咸水沽北', status: '暂缓开通', column: 44, yOffset: 0 },
-    { id: 'shuangqiaohe', name: '双桥河', status: '运营中', column: 46, yOffset: 0, note: '终点站' },
+    { id: 'lishuanglubei', name: '梨双路北', status: '暂缓开通', column: 35, yOffset: 0 },
+    { id: 'hongnihedong', name: '洪泥河东', status: '运营中', column: 36, yOffset: 0 },
+    { id: 'gaozhuangzi', name: '高庄子', status: '运营中', column: 37, yOffset: 0 },
+    { id: 'shangguozhuang', name: '上郭庄', status: '暂缓开通', column: 38, yOffset: 0 },
+    { id: 'guojiahuizhanzhongxin', name: '国家会展中心', status: '运营中', column: 39, yOffset: 0 },
+    { id: 'guoruilu', name: '国瑞路', status: '运营中', column: 41, yOffset: 0 },
+    { id: 'donggulu', name: '东沽路', status: '运营中', column: 42, yOffset: 0 },
+    { id: 'xianshuigubei', name: '咸水沽北', status: '暂缓开通', column: 43, yOffset: 0 },
+    { id: 'shuangqiaohe', name: '双桥河', status: '运营中', column: 45, yOffset: 0, note: '终点站' },
     
     // Hidden Tail Station (East of Shuangqiaohe) for tail track rendering
-    { id: 'shuangqiaohe_east', name: '尽头', status: '运营中', hide: true, column: 47, yOffset: 0 },
+    { id: 'shuangqiaohe_east', name: '尽头', status: '运营中', hide: true, column: 46, yOffset: 0 },
   ],
   tunnels: [
     // Tail Tracks (West)
@@ -199,7 +199,7 @@ export default {
     { stationId: 'tucheng', location: 'east', type: 'double-stub', length: 100 },
     
     // 李楼 (Lilou) - 改为新的double-stub-return类型
-    { stationId: 'lilou', location: 'east', type: 'double-stub-return', length: 60, offset: -10 },
+    { stationId: 'lilou', location: 'east', type: 'double-stub-return', length: 60, offset: 20 },
     
     // 国家会展中心 (Guojiahuizhanzhongxin) - 改为新的double-stub-return类型
     { stationId: 'guojiahuizhanzhongxin', location: 'east', type: 'double-stub-return', length: 80 },
@@ -215,10 +215,10 @@ export default {
     { stationId: 'haiguangsi', location: 'west', direction: 'out-down', label: '海光寺存车线', length: 30, offset: -31, yOffset: 0, textOffsetX: -35, textOffsetY: 20},
     
     // 复兴门 (Fuxingmen)
-    { stationId: 'fuxingmen', location: 'east', direction: 'out-down', style: 'dashed', label: '国铁联络线-废弃', length: 60, textOffsetX: 5, textOffsetY: 4 },
+    { stationId: 'fuxingmen', location: 'east', direction: 'out-up', fromTrack: 'up', style: 'dashed', label: '国铁联络线-废弃', length: 60, textOffsetX: 5, textOffsetY: 4, offset: 20 },
     
     // 财经大学 (Caijingdaxue)
-    { stationId: 'caijingdaxue', location: 'east', direction: 'out-down', style: 'dashed', label: '废弃车辆段线', length: 60, textOffsetX: 5, textOffsetY: 4 },
+    { stationId: 'caijingdaxue', location: 'east', direction: 'out-up', fromTrack: 'up', style: 'dashed', label: '双林车辆段线-废弃', length: 60, textOffsetX: 5, textOffsetY: 4, offset: 46 },
   ],
   depots: [
     // 刘园停车场
