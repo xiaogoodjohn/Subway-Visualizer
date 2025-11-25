@@ -43,8 +43,8 @@ onMounted(() => {
     // Determine position: left (before station) or right (after station)
     // Default interval length is stationSpacing (150).
     // Let's place crossover at +/- 40px from station center.
-    const xOffset = c.location === 'west' || c.location === 'entry' ? -40 : 40;
-    const xCenter = sPos.x + xOffset;
+    const baseOffset = c.location === 'west' || c.location === 'entry' ? -40 : 40;
+    const xCenter = sPos.x + baseOffset + (c.offset || 0);
     
     const yUp = sPos.y - props.trackSpacing;
     const yDown = sPos.y + props.trackSpacing;

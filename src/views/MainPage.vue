@@ -5,7 +5,7 @@
     :style="{ backgroundImage: (showBackground && backgroundImageUrl) ? `url(${backgroundImageUrl})` : 'none' }"
   >
     <header class="header glass-panel fade-in-down">
-      <h2>地铁施工进度可视化</h2>
+      <h2>中国地铁施工进度可视化</h2>
       <div class="center-controls">
         <div class="reveal-wrapper reveal-effect">
           <select class="fluent-select" v-model="selectedCityCode" @change="onCityChange">
@@ -34,7 +34,7 @@
     </header>
     <main class="visualization-container fade-in-up">
       <div class="content-card glass-panel" v-if="lineData || true">
-        <LineVisualization v-if="lineData" :data="lineData" :logoUrl="currentLogoUrl" />
+        <LineVisualization v-if="lineData" :data="lineData" :logoUrl="currentLogoUrl" :cityCode="selectedCityCode" :lineCode="selectedLineCode" />
         <div v-else class="placeholder">
           <div class="placeholder-content">
             <span class="icon">🚇</span>

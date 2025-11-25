@@ -171,14 +171,14 @@ export class RendererManager {
       
       // 按照备份文件的逻辑：Up to Down (\) - "上行至下行"
       if (c.type === 'up-down' || c.type === 'double' || c.type === 1) {
-          path.moveTo(xCenter - 10, yUp);
-          path.lineTo(xCenter + 10, yDown);
+          path.moveTo(xCenter - 6, yUp);
+          path.lineTo(xCenter + 6, yDown);
       }
 
       // 按照备份文件的逻辑：Down to Up (/) - "下行至上行"  
       if (c.type === 'down-up' || c.type === 'double' || c.type === 1) {
-          path.moveTo(xCenter - 10, yDown);
-          path.lineTo(xCenter + 10, yUp);
+          path.moveTo(xCenter - 6, yDown);
+          path.lineTo(xCenter + 6, yUp);
       }
 
       container.append('path')
@@ -217,30 +217,101 @@ export class RendererManager {
       const turnoutLength = 20;
       const connectionX = startX + (turnoutLength * dir);
 
+      // 为停车线创建交互组，添加悬浮提示
+      const centerTrackGroup = container.append('g')
+        .attr('class', 'interactive-element')
+        .style('cursor', 'pointer')
+        .on('mouseover', (event) => {
+          // 高亮中心轨道线条
+          centerTrackGroup.selectAll('line').attr('stroke-width', 3);
+          
+          // 获取车站名称和位置描述
+          const getStationName = (stationId) => {
+            const station = this.data.stations.find(s => s.id === stationId);
+            return station ? station.name : stationId;
+          };
+          
+          // 将位置转换为站前/站后描述
+          const getLocationText = (location, stationId) => {
+            // 获取车站信息以确定在线路中的位置
+            const station = this.data.stations.find(s => s.id === stationId);
+            if (!station) return location;
+            
+            // 获取所有车站的列号，判断当前位置
+            const allStations = this.data.stations.filter(s => !s.hide).sort((a, b) => a.column - b.column);
+            const stationIndex = allStations.findIndex(s => s.id === stationId);
+            
+            // 根据location和车站在线路中的位置判断站前/站后
+            if (location === 'west' || location === 'entry') {
+              // 如果是起点站或者西边是站前，否则是站后
+              return stationIndex === 0 ? '站前' : '站后';
+            } else {
+              // 如果是终点站或者东边是站后，否则是站前
+              return stationIndex === allStations.length - 1 ? '站后' : '站前';
+            }
+          };
+          
+          // 获取停车线类型描述
+          const getTypeText = (type) => {
+            switch (type) {
+              case 'double-stub-return': return '双停车线（折返）';
+              case 'double-stub': return '双停车线';
+              case 'through': return '通过式停车线';
+              default: return '停车线';
+            }
+          };
+          
+          const tooltipEl = d3.select(this.tooltip.value);
+          tooltipEl.style('opacity', 1)
+            .html(`
+              <div class="tooltip-header">停车线信息</div>
+              <div class="tooltip-content">
+                <div><span class="label">位置:</span> ${getStationName(ct.stationId)}${getLocationText(ct.location, ct.stationId)}</div>
+                <div><span class="label">类型:</span> ${getTypeText(ct.type)}</div>
+                <div><span class="label">长度:</span> ${ct.length || 60}px</div>
+              </div>
+            `)
+            .style('left', `${event.pageX + 15}px`)
+            .style('top', `${event.pageY - 28}px`);
+        })
+        .on('mouseout', () => {
+          // 重置线条宽度
+          centerTrackGroup.selectAll('line').attr('stroke-width', (d, i, nodes) => {
+            // 恢复原始宽度
+            const originalWidth = d3.select(nodes[i]).attr('data-original-width') || 2;
+            return originalWidth;
+          });
+          d3.select(this.tooltip.value).style('opacity', 0);
+        });
+
       if (ct.type === 'double-stub-return') {
           // 新类型：在double-stub基础上，两条引出线再斜45度向东引回各自的正线
           const yCenterUp = yCenter - 3;
           const yCenterDown = yCenter + 3;
           
           // Up track branch to center-up
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX).attr('y1', yUp)
             .attr('x2', connectionX).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
           // Down track branch to center-down
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX).attr('y1', yDown)
             .attr('x2', connectionX).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
           // Center Bodies
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', connectionX).attr('y1', yCenterUp)
             .attr('x2', endX).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', connectionX).attr('y1', yCenterDown)
             .attr('x2', endX).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
@@ -249,12 +320,14 @@ export class RendererManager {
           const xXStart = connectionX + (5 * dir);
           const xXEnd = connectionX + (25 * dir);
           
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 1)
             .attr('x1', xXStart).attr('y1', yCenterUp)
             .attr('x2', xXEnd).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 1);
             
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 1)
             .attr('x1', xXStart).attr('y1', yCenterDown)
             .attr('x2', xXEnd).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 1);
@@ -264,13 +337,15 @@ export class RendererManager {
           const returnEndX = endX + (30 * dir); // 向东延伸30像素
           
           // 从上中心轨道斜45度引回上行正线
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', returnStartX).attr('y1', yCenterUp)
             .attr('x2', returnEndX).attr('y2', yUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
           // 从下中心轨道斜45度引回下行正线
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', returnStartX).attr('y1', yCenterDown)
             .attr('x2', returnEndX).attr('y2', yDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
@@ -281,24 +356,28 @@ export class RendererManager {
           const yCenterDown = yCenter + 3;
           
           // Up track branch to center-up
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX).attr('y1', yUp)
             .attr('x2', connectionX).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
           // Down track branch to center-down
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX).attr('y1', yDown)
             .attr('x2', connectionX).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
           // Center Bodies
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', connectionX).attr('y1', yCenterUp)
             .attr('x2', endX).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
             
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', connectionX).attr('y1', yCenterDown)
             .attr('x2', endX).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
@@ -307,12 +386,14 @@ export class RendererManager {
           const xXStart = connectionX + (5 * dir);
           const xXEnd = connectionX + (25 * dir);
           
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 1)
             .attr('x1', xXStart).attr('y1', yCenterUp)
             .attr('x2', xXEnd).attr('y2', yCenterDown)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 1);
             
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 1)
             .attr('x1', xXStart).attr('y1', yCenterDown)
             .attr('x2', xXEnd).attr('y2', yCenterUp)
             .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 1);
@@ -320,7 +401,8 @@ export class RendererManager {
       } else {
           // 按照备份文件：Standard Single Center Track (Parking/Turnback)
           // Connection from Up
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX)
             .attr('y1', yUp)
             .attr('x2', connectionX)
@@ -329,7 +411,8 @@ export class RendererManager {
             .attr('stroke-width', 2);
 
           // Connection from Down
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', startX)
             .attr('y1', yDown)
             .attr('x2', connectionX)
@@ -338,7 +421,8 @@ export class RendererManager {
             .attr('stroke-width', 2);
             
           // Center Track Body
-          container.append('line')
+          centerTrackGroup.append('line')
+            .attr('data-original-width', 2)
             .attr('x1', connectionX)
             .attr('y1', yCenter)
             .attr('x2', endX)
@@ -351,12 +435,14 @@ export class RendererManager {
               const returnStart = endX;
               const returnEnd = endX + (turnoutLength * dir);
               
-              container.append('line')
+              centerTrackGroup.append('line')
+                .attr('data-original-width', 2)
                 .attr('x1', returnStart).attr('y1', yCenter)
                 .attr('x2', returnEnd).attr('y2', yUp)
                 .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
                 
-              container.append('line')
+              centerTrackGroup.append('line')
+                .attr('data-original-width', 2)
                 .attr('x1', returnStart).attr('y1', yCenter)
                 .attr('x2', returnEnd).attr('y2', yDown)
                 .attr('stroke', this.getStatusColor('运营中')).attr('stroke-width', 2);
@@ -376,7 +462,7 @@ export class RendererManager {
        // 按照备份文件的简单逻辑
        const isWest = s.location === 'west';
        const dir = isWest ? -1 : 1;
-       const startX = sPos.x + (s.offset || (isWest ? -30 : 30));
+       const startX = sPos.x + (s.offset || (isWest ? -40 : 40));
        const length = s.length || 40;
        const endX = startX + (length * dir);
        
@@ -386,8 +472,74 @@ export class RendererManager {
        
        const turnoutX = startX + (15 * dir);
        
+       // Create a group for each siding to handle interactions
+       const sidingGroup = container.append('g')
+         .attr('class', 'interactive-element')
+         .style('cursor', 'pointer')
+         .on('mouseover', (event) => {
+           // Highlight the siding lines
+           sidingGroup.selectAll('line')
+             .attr('stroke-width', 3);
+           
+           // Show tooltip with siding information
+           const directionText = s.direction === 'out-up' ? '上行引出线' : '下行引出线';
+           const styleText = s.style === 'dashed' ? ' (虚线)' : '';
+           const lengthText = s.length ? `长度: ${s.length}px` : '';
+           
+           // 获取车站名称
+           const getStationName = (stationId) => {
+             const station = this.data.stations.find(s => s.id === stationId);
+             return station ? station.name : stationId;
+           };
+           
+           const tooltipEl = d3.select(this.tooltip.value);
+           tooltipEl.style('opacity', 1)
+             .html(`
+               <div class="tooltip-header">侧线信息</div>
+               <div class="tooltip-content">
+                 <div><span class="label">标签:</span> ${s.label || '未命名'}</div>
+                 <div><span class="label">方向:</span> ${directionText}${styleText}</div>
+                 ${s.stationId ? `
+                   <div>
+                     <span class="label">位置:</span>
+                     ${(() => {
+                       // 获取车站信息以确定在线路中的位置
+                       const station = this.data.stations.find(st => st.id === s.stationId);
+                       if (!station) return s.stationId;
+                       
+                       // 获取所有车站的列号，判断当前位置
+                       const allStations = this.data.stations.filter(st => !st.hide).sort((a, b) => a.column - b.column);
+                       const stationIndex = allStations.findIndex(st => st.id === s.stationId);
+                       
+                       // 根据location和车站在线路中的位置判断站前/站后
+                       if (s.location === 'west' || s.location === 'entry') {
+                         // 如果是起点站或者西边是站前，否则是站后
+                         return stationIndex === 0 ?
+                           `${getStationName(s.stationId)}站前` :
+                           `${getStationName(s.stationId)}站后`;
+                       } else {
+                         // 如果是终点站或者东边是站后，否则是站前
+                         return stationIndex === allStations.length - 1 ?
+                           `${getStationName(s.stationId)}站后` :
+                           `${getStationName(s.stationId)}站前`;
+                       }
+                     })()}
+                   </div>
+                 ` : ''}
+               </div>
+             `)
+             .style('left', `${event.pageX + 15}px`)
+             .style('top', `${event.pageY - 28}px`);
+         })
+         .on('mouseout', () => {
+           // Reset the siding lines
+           sidingGroup.selectAll('line')
+             .attr('stroke-width', 2);
+           d3.select(this.tooltip.value).style('opacity', 0);
+         });
+       
        // Turnout
-       container.append('line')
+       sidingGroup.append('line')
          .attr('x1', startX).attr('y1', ySource)
          .attr('x2', turnoutX).attr('y2', yTarget)
          .attr('stroke', '#888')
@@ -395,17 +547,21 @@ export class RendererManager {
          .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
          
        // Siding body
-       container.append('line')
+       sidingGroup.append('line')
          .attr('x1', turnoutX).attr('y1', yTarget)
          .attr('x2', endX).attr('y2', yTarget)
          .attr('stroke', '#888')
          .attr('stroke-width', 2)
          .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
-      
+       
       if (s.label) {
-         container.append('text')
-           .attr('x', endX + (5 * dir))
-           .attr('y', yTarget + 4)
+         // 使用自定义文本偏移量或默认值，增加默认的垂直偏移量避免与站名重合
+         const textOffsetX = s.textOffsetX !== undefined ? s.textOffsetX : 5;
+         const textOffsetY = s.textOffsetY !== undefined ? s.textOffsetY : 35; // 增加垂直偏移量
+         
+         sidingGroup.append('text')
+           .attr('x', endX + (textOffsetX * dir))
+           .attr('y', yTarget + textOffsetY)
            .attr('text-anchor', isWest ? 'end' : 'start')
            .style('font-size', '10px')
            .text(s.label);
@@ -453,7 +609,19 @@ export class RendererManager {
         .attr('class', 'interactive-element')
         .style('cursor', 'pointer')
         .on('mouseover', (event) => {
-            this.showTooltip(event, d, '车辆基地');
+            // 获取车站名称
+            const getStationName = (stationId) => {
+                const station = this.data.stations.find(s => s.id === stationId);
+                return station ? station.name : stationId;
+            };
+            
+            // 为车辆基地数据添加车站名称
+            const depotData = {
+                ...d,
+                connectionStationName: d.connectionTargetId ? getStationName(d.connectionTargetId) : null
+            };
+            
+            this.showTooltip(event, depotData, '车辆基地');
         })
         .on('mouseout', () => this.hideTooltip());
 
@@ -477,7 +645,13 @@ export class RendererManager {
     const container = this.containers.tailTracks;
     const crossovers = this.data.crossovers || [];
     
+    // 只为特定车站（线路终点）渲染尾轨
+    const tailTrackStations = ['liuyuan', 'shuangqiaohe'];
+    
     crossovers.forEach(c => {
+        // 检查是否为线路终点车站
+        if (!tailTrackStations.includes(c.stationId)) return;
+        
         const sPos = this.stationPositions[c.stationId];
         if (!sPos) return;
         
@@ -512,8 +686,8 @@ export class RendererManager {
       '已贯通': '#0078D4', '土方&主体施工': '#FFB900', '盾构施工中': '#FFB900',
       '架梁': '#FFB900', '隧道施工': '#FFB900', '建设中': '#FFB900',
       '附属结构施工': '#FF8C00', '围护施工': '#F7630C', '桩基施工': '#F7630C',
-      '已下井': '#CA5010', '已进场': '#DA3B01', '改造中': '#D13438',
-      '停运改造': '#D13438', '暂缓开通': '#D13438', '未施工': '#888888', '规划中': '#888888',
+      '已下井': '#CA5010', '已进场': '#DA3B01', '改造中': '#5b5b5bff',
+      '停运改造': '#5b5b5bff', '暂缓开通': '#5b5b5bff', '未施工': '#888888', '规划中': '#888888',
     };
     return map[status] || '#888888';
   }
@@ -527,9 +701,17 @@ export class RendererManager {
     const tooltipEl = d3.select(this.tooltip.value);
     let content = `<div class="tooltip-header">${type}信息</div><div class="tooltip-content">`;
     
+    // 获取车站名称的辅助函数
+    const getStationName = (stationId) => {
+      const station = this.data.stations.find(s => s.id === stationId);
+      return station ? station.name : stationId;
+    };
+    
     if (type === '区间') {
       const directionText = data.direction === 'up&down' ? '上下行' : (data.direction === 'up' ? '上行' : '下行');
-      content += `<div><span class="label">区间:</span> ${data.source} - ${data.target}</div>`;
+      const sourceName = getStationName(data.source);
+      const targetName = getStationName(data.target);
+      content += `<div><span class="label">区间:</span> ${sourceName} - ${targetName}</div>`;
       content += `<div><span class="label">类型:</span> ${data.type === 'single' ? '单线' : '双线'}</div>`;
       content += `<div><span class="label">方向:</span> ${directionText}</div>`;
       content += `<div><span class="label">状态:</span> ${data.status}</div>`;
@@ -538,10 +720,45 @@ export class RendererManager {
       content += `<div><span class="label">状态:</span> ${data.status}</div>`;
       if (data.note) content += `<div><span class="label">备注:</span> ${data.note}</div>`;
     } else if (type === '渡线/折返线') {
-      content += `<div>${data.stationId} ${data.location === 'exit' ? '东侧' : '西侧'}</div>`;
+      const stationName = getStationName(data.stationId);
+      
+      // 将位置转换为站前/站后描述
+      const getLocationText = (location, stationId) => {
+        // 获取车站信息以确定在线路中的位置
+        const station = this.data.stations.find(s => s.id === stationId);
+        if (!station) return location;
+        
+        // 获取所有车站的列号，判断当前位置
+        const allStations = this.data.stations.filter(s => !s.hide).sort((a, b) => a.column - b.column);
+        const stationIndex = allStations.findIndex(s => s.id === stationId);
+        
+        // 根据location和车站在线路中的位置判断站前/站后
+        if (location === 'west' || location === 'entry') {
+          // 如果是起点站或者西边是站前，否则是站后
+          return stationIndex === 0 ? '站前' : '站后';
+        } else {
+          // 如果是终点站或者东边是站后，否则是站前
+          return stationIndex === allStations.length - 1 ? '站后' : '站前';
+        }
+      };
+      
+      const locationText = getLocationText(data.location, data.stationId);
+      
+      // 获取渡线类型描述
+      const getCrossoverTypeText = (type) => {
+        if (type === 'up-down' || type === 'down-up') return '单渡线';
+        if (type === 'double' || type === 1) return '交叉渡线';
+        return '渡线';
+      };
+      
+      content += `<div><span class="label">位置:</span> ${stationName}${locationText}</div>`;
+      content += `<div><span class="label">类型:</span> ${getCrossoverTypeText(data.type)}</div>`;
     } else if (type === '车辆基地') {
       content += `<div><span class="label">名称:</span> ${data.name}</div>`;
       content += `<div><span class="label">状态:</span> ${data.status}</div>`;
+      if (data.connectionStationName) {
+        content += `<div><span class="label">连接车站:</span> ${data.connectionStationName}</div>`;
+      }
     }
     
     content += '</div>';

@@ -19,6 +19,10 @@ const props = defineProps({
     type: Number,
     required: true,
   },
+  tooltip: {
+    type: Object,
+    required: true,
+  },
 });
 
 const sidingGroup = ref(null);
@@ -47,8 +51,43 @@ onMounted(() => {
      
      const turnoutX = startX + (15 * dir);
      
+     // Create a group for each siding to handle interactions
+     const sidingGroup = group.append('g')
+       .attr('class', 'interactive-element')
+       .style('cursor', 'pointer')
+       .on('mouseover', function(event) {
+         // Highlight the siding lines
+         d3.select(this).selectAll('line')
+           .attr('stroke-width', 3);
+         
+         // Show tooltip with siding information
+         const directionText = s.direction === 'out-up' ? '上行引出线' : '下行引出线';
+         const styleText = s.style === 'dashed' ? ' (虚线)' : '';
+         const lengthText = s.length ? `长度: ${s.length}px` : '';
+         
+         d3.select(props.tooltip.value)
+           .style('opacity', 1)
+           .html(`
+             <div class="tooltip-header">侧线信息</div>
+             <div class="tooltip-content">
+               <div><span class="label">标签:</span> ${s.label || '未命名'}</div>
+               <div><span class="label">方向:</span> ${directionText}${styleText}</div>
+               ${lengthText ? `<div><span class="label">${lengthText}</span></div>` : ''}
+               ${s.stationId ? `<div><span class="label">关联车站:</span> ${s.stationId}</div>` : ''}
+             </div>
+           `)
+           .style('left', `${event.pageX + 15}px`)
+           .style('top', `${event.pageY - 28}px`);
+       })
+       .on('mouseout', function() {
+         // Reset the siding lines
+         d3.select(this).selectAll('line')
+           .attr('stroke-width', 2);
+         d3.select(props.tooltip.value).style('opacity', 0);
+       });
+     
      // Turnout
-     group.append('line')
+     sidingGroup.append('line')
        .attr('x1', startX).attr('y1', ySource)
        .attr('x2', turnoutX).attr('y2', yTarget)
        .attr('stroke', '#888')
@@ -56,7 +95,7 @@ onMounted(() => {
        .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
        
      // Siding body
-     group.append('line')
+     sidingGroup.append('line')
        .attr('x1', turnoutX).attr('y1', yTarget)
        .attr('x2', endX).attr('y2', yTarget)
        .attr('stroke', '#888')
@@ -64,13 +103,17 @@ onMounted(() => {
        .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
     
     if (s.label) {
-       group.append('text')
-         .attr('x', endX + (5 * dir))
-         .attr('y', yTarget + 4)
-         .attr('text-anchor', isWest ? 'end' : 'start')
-         .style('font-size', '10px')
-         .text(s.label);
-    }
+      // 使用自定义文本偏移量或默认值，增加默认的垂直偏移量避免与站名重合
+      const textOffsetX = s.textOffsetX !== undefined ? s.textOffsetX : 5;
+      const textOffsetY = s.textOffsetY !== undefined ? s.textOffsetY : 35; // 增加垂直偏移量
+      
+      sidingGroup.append('text')
+        .attr('x', endX + (textOffsetX * dir))
+        .attr('y', yTarget + textOffsetY)
+        .attr('text-anchor', isWest ? 'end' : 'start')
+        .style('font-size', '10px')
+        .text(s.label);
+   }
   });
 });
 </script>
