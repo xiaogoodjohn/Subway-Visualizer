@@ -195,11 +195,11 @@ export default {
     // 土城 (Tucheng)
     { stationId: 'tucheng', location: 'east', type: 'double-stub', length: 100 },
     
-    // 李楼 (Lilou)
-    { stationId: 'lilou', location: 'east', type: 'double-stub', length: 80 },
+    // 李楼 (Lilou) - 改为新的double-stub-return类型
+    { stationId: 'lilou', location: 'east', type: 'double-stub-return', length: 80 },
     
-    // 国家会展中心 (Guojiahuizhanzhongxin)
-    { stationId: 'guojiahuizhanzhongxin', location: 'east', type: 'double-stub', length: 80 },
+    // 国家会展中心 (Guojiahuizhanzhongxin) - 改为新的double-stub-return类型
+    { stationId: 'guojiahuizhanzhongxin', location: 'east', type: 'double-stub-return', length: 80 },
     
     // 咸水沽北 (Xianshuigubei)
     { stationId: 'xianshuigubei', location: 'east', type: 'double-stub', length: 100 },
@@ -232,16 +232,18 @@ export default {
     },
     
     // 双桥河车辆段
-    // Connects from end of Xianshuigubei double-stub.
-    { 
-      id: 'd_shuangqiaohe', 
-      name: '双桥河车辆段', 
-      status: '运营中', 
-      connectionTargetId: 'xianshuigubei', 
-      offset: 160, 
+    // 从咸水沽北站前渡线的两条引出线的最东边引出，随后旋转45度、再旋转45度引到双桥河车辆段
+    {
+      id: 'd_shuangqiaohe',
+      name: '双桥河车辆段',
+      status: '运营中',
+      connectionTargetId: 'xianshuigubei',
+      offset: 160,
       yOffset: 80,
-      // Center track end is at x+150.
-      path: 'M 150,0 L 200,0 L 200,80'
+      // 从双平行中心轨道末端开始：上轨道(150,-3)，下轨道(150,3)
+      // 第一次45度旋转：向右上方和右下方
+      // 第二次45度旋转：再次转向，汇聚到车辆段入口
+      path: 'M 150,-3 L 180,-18 L 210,-3 M 210,-3 L 240,10 L 270,10 M 150,3 L 180,18 L 210,3 M 210,3 L 240,10 L 270,10 L 270,80'
     },
   ]
 };

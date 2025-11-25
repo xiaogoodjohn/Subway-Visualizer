@@ -1,0 +1,85 @@
+// 布局计算工具函数
+import * as d3 from 'd3';
+
+export const calculateLayout = (data) => {
+  if (!data) return {};
+
+  const stationRadius = 15;
+  const stationSpacing = 100;
+  const yPosition = 150;
+  const trackSpacing = 8;
+  const width = (data.stations.filter(s => !s.hide).length * stationSpacing) + 200;
+  const height = 300;
+
+  const layoutConfig = { stationRadius, stationSpacing, yPosition, trackSpacing, width, height };
+
+  const stationPositions = {};
+  let visibleStationIndex = 0;
+  
+  data.stations.forEach((station) => {
+    const col = station.column !== undefined ? station.column : visibleStationIndex;
+    
+    stationPositions[station.id] = {
+      x: 100 + col * stationSpacing,
+      y: yPosition + (station.yOffset || 0),
+    };
+
+    if (!station.hide) {
+        if (station.column === undefined) visibleStationIndex++;
+        else visibleStationIndex = Math.max(visibleStationIndex, col + 1);
+    }
+  });
+
+  return { layoutConfig, stationPositions };
+};
+
+// 获取轨道在站点的 Y 轴位置
+export const getTrackYAtStation = (stationId, direction, type, stationPositions, trackSpacing) => {
+  const baseY = stationPositions[stationId]?.y || 0;
+  if (type === 'single') return baseY;
+  return direction === 'up' ? baseY - trackSpacing : baseY + trackSpacing;
+};
+
+// 初始化 SVG 和缩放功能
+export const initializeSVG = (svgContainer, layoutConfig, currentZoom) => {
+  if (!svgContainer) return null;
+
+  // 清除现有的 SVG
+  d3.select(svgContainer).select('svg').remove();
+
+  const svg = d3.select(svgContainer)
+    .append('svg')
+    .attr('width', '100%')
+    .attr('height', '100%')
+    .style('cursor', 'grab');
+
+  svg.append('defs');
+  const mainGroup = svg.append('g');
+
+  const zoom = d3.zoom()
+    .scaleExtent([0.1, 4])
+    .on('zoom', (event) => {
+      mainGroup.attr('transform', event.transform);
+      currentZoom.value = event.transform.k;
+    });
+
+  svg.call(zoom);
+
+  // 设置初始缩放和位置
+  const containerWidth = svgContainer.clientWidth;
+  const containerHeight = svgContainer.clientHeight;
+  let targetScale = Math.min(containerWidth / layoutConfig.width, containerHeight / layoutConfig.height) * 0.9;
+  const minReadableScale = 0.8;
+  
+  if (targetScale < minReadableScale) {
+    targetScale = minReadableScale;
+  }
+
+  const initialX = (containerWidth - layoutConfig.width * targetScale) / 2;
+  const initialY = (containerHeight - layoutConfig.height * targetScale) / 2;
+
+  svg.call(zoom.transform, d3.zoomIdentity.translate(initialX, initialY).scale(targetScale));
+  currentZoom.value = targetScale;
+
+  return { svg, mainGroup, zoom };
+};
