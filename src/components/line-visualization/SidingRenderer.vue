@@ -1,120 +1,159 @@
 <template>
-  <g ref="sidingGroup" class="sidings"></g>
+  <g ref="sidingContainer" class="sidings-container"></g>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch, onBeforeUnmount } from 'vue';
 import * as d3 from 'd3';
+import { elementPool } from './ElementPool.js';
+import { InteractionService } from './services/InteractionService.js';
+import { TooltipService } from './services/TooltipService.js';
 
 const props = defineProps({
   sidings: {
     type: Array,
-    required: true,
+    default: () => []
   },
   stationPositions: {
     type: Object,
-    required: true,
+    required: true
   },
-  trackSpacing: {
-    type: Number,
-    required: true,
+  layoutConfig: {
+    type: Object,
+    required: true
   },
   tooltip: {
     type: Object,
-    required: true,
+    required: true
   },
+  allStations: {
+    type: Array,
+    default: () => []
+  }
 });
 
-const sidingGroup = ref(null);
+const sidingContainer = ref(null);
+let createdElements = [];
+let container = null;
 
-const getStationPos = (id) => props.stationPositions[id] || { x: 0, y: 0 };
-
-onMounted(() => {
-  if (!sidingGroup.value || !props.sidings.length) return;
-
-  const group = d3.select(sidingGroup.value);
+const renderSidings = () => {
+  if (!sidingContainer.value || !props.sidings) return;
   
-  // --- Render Sidings/Spurs ---
+  container = d3.select(sidingContainer.value);
+  container.selectAll('*').remove();
+  
+  // 清理之前创建的元素
+  cleanup();
+  
   props.sidings.forEach(s => {
-     const sPos = getStationPos(s.stationId);
-     if (!sPos.x) return;
-     
-     const isWest = s.location === 'west';
-     const dir = isWest ? -1 : 1;
-     const startX = sPos.x + (s.offset || (isWest ? -30 : 30));
-     const length = s.length || 40;
-     const endX = startX + (length * dir);
-     
-     const ySource = s.fromTrack === 'up' ? (sPos.y - props.trackSpacing) : (sPos.y + props.trackSpacing);
-     const yTargetOffset = s.direction === 'out-up' ? -20 : 20;
-     const yTarget = ySource + yTargetOffset;
-     
-     const turnoutX = startX + (15 * dir);
-     
-     // Create a group for each siding to handle interactions
-     const sidingGroup = group.append('g')
-       .attr('class', 'interactive-element')
-       .style('cursor', 'pointer')
-       .on('mouseover', function(event) {
-         // Highlight the siding lines
-         d3.select(this).selectAll('line')
-           .attr('stroke-width', 3);
-         
-         // Show tooltip with siding information
-         const directionText = s.direction === 'out-up' ? '上行引出线' : '下行引出线';
-         const styleText = s.style === 'dashed' ? ' (虚线)' : '';
-         const lengthText = s.length ? `长度: ${s.length}px` : '';
-         
-         d3.select(props.tooltip.value)
-           .style('opacity', 1)
-           .html(`
-             <div class="tooltip-header">侧线信息</div>
-             <div class="tooltip-content">
-               <div><span class="label">标签:</span> ${s.label || '未命名'}</div>
-               <div><span class="label">方向:</span> ${directionText}${styleText}</div>
-               ${lengthText ? `<div><span class="label">${lengthText}</span></div>` : ''}
-               ${s.stationId ? `<div><span class="label">关联车站:</span> ${s.stationId}</div>` : ''}
-             </div>
-           `)
-           .style('left', `${event.pageX + 15}px`)
-           .style('top', `${event.pageY - 28}px`);
-       })
-       .on('mouseout', function() {
-         // Reset the siding lines
-         d3.select(this).selectAll('line')
-           .attr('stroke-width', 2);
-         d3.select(props.tooltip.value).style('opacity', 0);
-       });
-     
-     // Turnout
-     sidingGroup.append('line')
-       .attr('x1', startX).attr('y1', ySource)
-       .attr('x2', turnoutX).attr('y2', yTarget)
-       .attr('stroke', '#888')
-       .attr('stroke-width', 2)
-       .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
-       
-     // Siding body
-     sidingGroup.append('line')
-       .attr('x1', turnoutX).attr('y1', yTarget)
-       .attr('x2', endX).attr('y2', yTarget)
-       .attr('stroke', '#888')
-       .attr('stroke-width', 2)
-       .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
+    const sPos = props.stationPositions[s.stationId];
+    if (!sPos) return;
+    
+    // 创建交互组
+    const sidingGroup = InteractionService.createInteractiveGroup(container, 'siding-group');
+    
+    // 保存原始数据到元素上
+    sidingGroup.datum(s);
+    
+    // 按照备份文件的简单逻辑
+    const isWest = s.location === 'west';
+    const dir = isWest ? -1 : 1;
+    const startX = sPos.x + (s.offset || (isWest ? -40 : 40));
+    const length = s.length || 40;
+    const endX = startX + (length * dir);
+    
+    const ySource = s.fromTrack === 'up' ? (sPos.y - props.layoutConfig.trackSpacing) : (sPos.y + props.layoutConfig.trackSpacing);
+    const yTargetOffset = s.direction === 'out-up' ? -20 : 20;
+    const yTarget = ySource + yTargetOffset;
+    
+    const turnoutX = startX + (15 * dir);
+    
+    const sidingElements = [];
+    
+    // Turnout
+    const turnoutLine = elementPool.acquire('line', sidingGroup);
+    turnoutLine
+      .attr('x1', startX).attr('y1', ySource)
+      .attr('x2', turnoutX).attr('y2', yTarget)
+      .attr('stroke', '#888')
+      .attr('stroke-width', 2)
+      .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
+    sidingElements.push(turnoutLine);
+      
+    // Siding body
+    const bodyLine = elementPool.acquire('line', sidingGroup);
+    bodyLine
+      .attr('x1', turnoutX).attr('y1', yTarget)
+      .attr('x2', endX).attr('y2', yTarget)
+      .attr('stroke', '#888')
+      .attr('stroke-width', 2)
+      .attr('stroke-dasharray', s.style === 'dashed' ? '4,2' : 'none');
+    sidingElements.push(bodyLine);
     
     if (s.label) {
       // 使用自定义文本偏移量或默认值，增加默认的垂直偏移量避免与站名重合
       const textOffsetX = s.textOffsetX !== undefined ? s.textOffsetX : 5;
       const textOffsetY = s.textOffsetY !== undefined ? s.textOffsetY : 35; // 增加垂直偏移量
       
-      sidingGroup.append('text')
+      const textElement = elementPool.acquire('text', sidingGroup);
+      textElement
         .attr('x', endX + (textOffsetX * dir))
         .attr('y', yTarget + textOffsetY)
         .attr('text-anchor', isWest ? 'end' : 'start')
         .style('font-size', '10px')
         .text(s.label);
-   }
+      sidingElements.push(textElement);
+    }
+    
+    // 保存创建的元素以便复用
+    createdElements.push(...sidingElements);
   });
+  
+  // 设置交互事件
+  setupInteractions();
+};
+
+const setupInteractions = () => {
+  if (!container) return;
+  
+  // 使用交互服务设置事件委托
+  InteractionService.setupEventDelegation(container, props.tooltip, { stations: props.allStations }, {
+    elementType: 'siding',
+    highlightCallback: (element, data) => {
+      // 高亮侧线线条
+      element.selectAll('line')
+        .attr('stroke-width', 3);
+    },
+    unhighlightCallback: (element, data) => {
+      // 重置侧线线条
+      element.selectAll('line')
+        .attr('stroke-width', 2);
+    }
+  });
+};
+
+const cleanup = () => {
+  if (createdElements.length > 0) {
+    // 按类型分组释放元素
+    const lines = createdElements.filter(el => el.node().tagName === 'line');
+    const texts = createdElements.filter(el => el.node().tagName === 'text');
+    
+    if (lines.length > 0) elementPool.releaseAll(lines, 'line');
+    if (texts.length > 0) elementPool.releaseAll(texts, 'text');
+    
+    createdElements = [];
+  }
+};
+
+onMounted(renderSidings);
+watch(() => props.sidings, renderSidings, { deep: true });
+watch(() => props.stationPositions, renderSidings, { deep: true });
+onBeforeUnmount(cleanup);
+
+// 暴露方法给父组件
+defineExpose({
+  render: renderSidings,
+  cleanup
 });
 </script>
 

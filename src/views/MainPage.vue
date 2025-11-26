@@ -61,8 +61,21 @@ const isDarkMode = ref(false);
 const showBackground = ref(true);
 const legendVisible = ref(false);
 
+// 从localStorage恢复主题设置
+const restoreTheme = () => {
+  const savedTheme = localStorage.getItem('subway-theme');
+  if (savedTheme === 'dark') {
+    isDarkMode.value = true;
+    document.documentElement.setAttribute('data-theme', 'dark');
+  } else {
+    isDarkMode.value = false;
+    document.documentElement.removeAttribute('data-theme');
+  }
+};
+
 const toggleBackground = () => {
   showBackground.value = !showBackground.value;
+  localStorage.setItem('subway-background', showBackground.value.toString());
 };
 
 const toggleTheme = () => {
@@ -70,8 +83,10 @@ const toggleTheme = () => {
   const root = document.documentElement;
   if (isDarkMode.value) {
     root.setAttribute('data-theme', 'dark');
+    localStorage.setItem('subway-theme', 'dark');
   } else {
     root.removeAttribute('data-theme');
+    localStorage.setItem('subway-theme', 'light');
   }
 };
 
@@ -81,6 +96,12 @@ const toggleLegend = () => {
 
 const closeLegend = () => {
   legendVisible.value = false;
+};
+
+// 清除本地存储中的城市和线路选择
+const clearSelectionStorage = () => {
+  localStorage.removeItem('subway-city');
+  localStorage.removeItem('subway-line');
 };
 
 // onMounted removed to default to light mode
@@ -98,15 +119,49 @@ const handleGlobalMouseMove = (e) => {
 
 // 使用导入的 cityLineData
 
-const selectedCityCode = ref('tianjin');
-const selectedLineCode = ref('line1');
+const selectedCityCode = ref('');
+const selectedLineCode = ref('');
 const lineData = ref(null);
 
+// 恢复城市和线路选择
+const restoreSelection = () => {
+  const savedCity = localStorage.getItem('subway-city');
+  const savedLine = localStorage.getItem('subway-line');
+  
+  // 只有当保存的城市在配置中存在时才恢复
+  if (savedCity && cityLineData[savedCity]) {
+    selectedCityCode.value = savedCity;
+    
+    // 只有当保存的线路在该城市中存在时才恢复
+    if (savedLine && cityLineData[savedCity].lines[savedLine]) {
+      selectedLineCode.value = savedLine;
+    } else {
+      // 如果线路不存在，但城市只有一条线路，自动选择它
+      const cityLines = Object.keys(cityLineData[savedCity].lines);
+      if (cityLines.length === 1) {
+        selectedLineCode.value = cityLines[0];
+      }
+    }
+  }
+  // 移除else块，不设置默认城市和线路，保持空白状态让用户选择
+};
+
 onMounted(() => {
+  // 恢复主题设置
+  restoreTheme();
+  
+  // 恢复背景设置
+  const savedBackground = localStorage.getItem('subway-background');
+  if (savedBackground !== null) {
+    showBackground.value = savedBackground === 'true';
+  }
+  
+  // 恢复城市和线路选择
+  restoreSelection();
+  
   if (selectedCityCode.value && selectedLineCode.value) {
     onLineChange();
   }
-  
 });
 
 const currentLogoUrl = computed(() => {
@@ -136,6 +191,11 @@ const lines = computed(() => {
 const onCityChange = () => {
   selectedLineCode.value = '';
   lineData.value = null;
+  
+  // 保存城市选择到本地存储
+  if (selectedCityCode.value) {
+    localStorage.setItem('subway-city', selectedCityCode.value);
+  }
 
   // Auto-select line if there's only one option
   const availableLines = lines.value;
@@ -150,6 +210,9 @@ const onLineChange = async () => {
     try {
       const dataModule = await import(`../data/${selectedCityCode.value}/${selectedLineCode.value}.js`);
       lineData.value = dataModule.default;
+      
+      // 保存线路选择到本地存储
+      localStorage.setItem('subway-line', selectedLineCode.value);
     } catch (error) {
       console.error('Failed to load line data:', error);
       lineData.value = null;
@@ -188,13 +251,7 @@ const onLineChange = async () => {
   background-size: 40px 40px;
 }
 
-/* 优化后的玻璃面板样式 */
-.glass-panel {
-  background: var(--fluent-surface);
-  backdrop-filter: blur(var(--glass-blur-amount)) saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur-amount)) saturate(var(--glass-saturation));
-  border: 1px solid rgba(255, 255, 255, 0.5);
-}
+/* 毛玻璃效果样式已移至 GlassEffectController.vue */
 
 .header {
   padding: 0.5rem 2rem;
@@ -332,16 +389,12 @@ const onLineChange = async () => {
 
 .fluent-select option {
   background-color: rgba(255, 255, 255, 0.9); /* Semi-transparent white */
-  backdrop-filter: blur(20px) saturate(125%);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
   color: #202020;
 }
 
 @media (prefers-color-scheme: dark) {
   .fluent-select option {
     background-color: rgba(45, 45, 45, 0.9); /* Semi-transparent dark grey */
-    backdrop-filter: blur(20px) saturate(125%);
-    -webkit-backdrop-filter: blur(20px) saturate(125%);
     color: #f5f5f5;
   }
 }

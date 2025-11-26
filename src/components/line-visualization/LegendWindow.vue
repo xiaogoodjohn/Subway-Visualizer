@@ -336,4 +336,27 @@ const closeLegend = () => {
 .legend-content::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.3);
 }
+
+/* Dark Mode滚动条样式 */
+[data-theme='dark'] .legend-content::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='dark'] .legend-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+[data-theme='dark'] .legend-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Dark Mode下的一些样式调整 */
+[data-theme='dark'] .legend-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='dark'] .close-button:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
 </style>

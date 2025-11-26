@@ -67,42 +67,5 @@ export const isLoopLine = (data) => {
   return hasLoopConnection;
 };
 
-// 检测是否为Chromium内核浏览器（Chrome, Edge, Opera等）
-export const isChromiumBased = () => {
-  const userAgent = navigator.userAgent;
-  return /Chrome/.test(userAgent) && /Google Inc/.test(navigator.vendor) || 
-         /Edg/.test(userAgent);
-};
-
-// 检测是否支持backdrop-filter
-export const supportsBackdropFilter = () => {
-  return CSS.supports('backdrop-filter', 'blur(10px)') || 
-         CSS.supports('-webkit-backdrop-filter', 'blur(10px)');
-};
-
-// 获取适合当前浏览器的毛玻璃效果参数
-export const getGlassEffectParams = () => {
-  if (isChromiumBased()) {
-    // Chrome/Edge专用参数 - 进一步降低模糊强度以提高性能
-    return {
-      blur: '4px',
-      saturation: '105%',
-      background: 'rgba(255, 255, 255, 0.8)',
-      // 添加额外的CSS属性以确保渲染
-      transform: 'translateZ(0)',
-      isolation: 'isolate',
-      // 性能优化属性
-      willChange: 'transform',
-      contain: 'layout style paint'
-    };
-  } else {
-    // Firefox/Safari等其他浏览器使用原始参数
-    return {
-      blur: '10px',
-      saturation: '125%',
-      background: 'rgba(255, 255, 255, 0.5)',
-      transform: 'translateZ(0)',
-      isolation: 'auto'
-    };
-  }
-};
+// 毛玻璃效果相关函数已移至 GlassEffectController.vue
+// 如需使用毛玻璃效果，请导入 GlassEffectController 组件

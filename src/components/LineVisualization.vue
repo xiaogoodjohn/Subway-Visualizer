@@ -17,7 +17,7 @@ import { ref, onMounted, watch, shallowRef, onBeforeUnmount } from 'vue';
 import * as d3 from 'd3';
 import { calculateLayout, initializeSVG } from './line-visualization/layout.js';
 import { RendererManager } from './line-visualization/RendererManager.js';
-import { isChromiumBased, getGlassEffectParams } from './line-visualization/utils.js';
+// 毛玻璃效果逻辑已移至 GlassEffectController.vue
 import { startPerformanceMonitoring, stopPerformanceMonitoring, recordInteractionPerformance } from './line-visualization/PerformanceMonitor.js';
 
 const props = defineProps({
@@ -182,22 +182,7 @@ onMounted(() => {
   // 启动性能监控
   startPerformanceMonitoring();
   
-  // 检测浏览器类型并应用相应的CSS变量
-  const applyBrowserSpecificStyles = () => {
-    const params = getGlassEffectParams();
-    const root = document.documentElement;
-    
-    // 设置毛玻璃效果参数
-    root.style.setProperty('--glass-blur-amount', params.blur);
-    root.style.setProperty('--glass-saturation', params.saturation);
-    
-    // 如果是Chromium浏览器，添加额外的CSS类
-    if (isChromiumBased()) {
-      document.body.classList.add('chromium-browser');
-    }
-  };
-  
-  applyBrowserSpecificStyles();
+  // 毛玻璃效果逻辑已移至 GlassEffectController.vue，无需在此重复设置
 });
 
 onMounted(renderVisualization);
@@ -208,42 +193,22 @@ watch(() => props.data, renderVisualization, { deep: true });
 .svg-container { width: 100%; height: 100%; overflow: hidden; position: relative; cursor: grab; z-index: 0; }
 .svg-container:active { cursor: grabbing; }
 
-/* 优化后的毛玻璃效果样式 - 减少在Chrome中的性能影响 */
+/* 毛玻璃效果样式已移至 GlassEffectController.vue */
+
+/* Tooltip 基础样式（不含毛玻璃效果） */
 .tooltip {
   position: absolute;
   text-align: left;
   padding: 12px;
   font-family: 'Segoe UI Variable', 'Segoe UI', sans-serif;
   font-size: 12px;
-  background: var(--fluent-surface);
-  /* 在Chrome中使用更轻量的毛玻璃效果 */
-  backdrop-filter: blur(6px) saturate(110%);
-  -webkit-backdrop-filter: blur(6px) saturate(110%);
-  /* Chrome/Edge 渲染优化: 强制 GPU 加速并减少重绘 */
-  transform: translateZ(0);
-  will-change: transform;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: var(--depth-shadow-hover);
-  border-radius: var(--radius-sm);
+  min-width: 120px;
   pointer-events: none;
   transition: opacity 0.2s var(--motion-spring);
   z-index: 1000;
-  min-width: 120px;
 }
 
-/* 优化后的玻璃面板样式 - 减少在Chrome中的性能影响 */
-.glass-panel {
-  background: var(--fluent-surface);
-  /* 在Chrome中使用更轻量的毛玻璃效果 */
-  backdrop-filter: blur(8px) saturate(110%);
-  -webkit-backdrop-filter: blur(8px) saturate(110%);
-  /* Chrome/Edge 渲染优化: 强制 GPU 加速并减少重绘 */
-  transform: translateZ(0);
-  will-change: transform;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: var(--depth-shadow-rest);
-}
-
+/* Logo 容器样式 */
 .logo-container {
   position: absolute;
   top: 20px;
@@ -258,8 +223,7 @@ watch(() => props.data, renderVisualization, { deep: true });
   border: 1px solid rgba(0, 0, 0, 0.1) !important;
 }
 
-.logo-image { height: 48px; width: auto; display: block; }
-
+/* 缩放控件容器样式 */
 .zoom-controls {
   position: absolute;
   bottom: 20px;
@@ -270,6 +234,13 @@ watch(() => props.data, renderVisualization, { deep: true });
   border-radius: var(--radius-lg);
   gap: 8px;
   z-index: 10;
+}
+
+/* Logo 图片样式 */
+.logo-image {
+  height: 48px;
+  width: auto;
+  display: block;
 }
 
 .zoom-btn {
@@ -287,7 +258,19 @@ watch(() => props.data, renderVisualization, { deep: true });
   transition: background-color 0.2s;
 }
 
-.zoom-btn:hover { background-color: rgba(0, 0, 0, 0.05); }
+.zoom-btn:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .zoom-btn:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Dark Mode下的样式 */
+[data-theme='dark'] .logo-container {
+  background: rgba(32, 32, 32, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
 
 .zoom-level {
   font-variant-numeric: tabular-nums;

@@ -1,95 +1,124 @@
 <template>
-  <g ref="tunnelGroup" class="tunnels"></g>
+  <g ref="tunnelContainer" class="tunnels-container"></g>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch, onBeforeUnmount } from 'vue';
 import * as d3 from 'd3';
-import { getStatusColor, getTrackStyle } from './utils.js';
+import { getTrackYAtStation } from './layout.js';
+import { elementPool } from './ElementPool.js';
+import { InteractionService } from './services/InteractionService.js';
+import { TooltipService } from './services/TooltipService.js';
+import { StatusColorService } from './services/StatusColorService.js';
 
 const props = defineProps({
   tunnels: {
     type: Array,
-    required: true,
+    default: () => []
   },
   stationPositions: {
     type: Object,
-    required: true,
+    required: true
   },
-  getTrackYAtStation: {
-    type: Function,
-    required: true,
+  layoutConfig: {
+    type: Object,
+    required: true
   },
   tooltip: {
     type: Object,
-    required: true,
+    required: true
   },
+  allStations: {
+    type: Array,
+    default: () => []
+  }
 });
 
-const tunnelGroup = ref(null);
+const tunnelContainer = ref(null);
+let createdElements = [];
+let container = null;
 
-const getStationPos = (id) => props.stationPositions[id] || { x: 0, y: 0 };
-
-onMounted(() => {
-  if (!tunnelGroup.value || !props.tunnels.length) return;
-
-  const group = d3.select(tunnelGroup.value);
-
-  // --- Render Tunnels (Tracks) ---
-  const tunnelGroupSelection = group.selectAll('g')
+const renderTunnels = () => {
+  if (!tunnelContainer.value || !props.tunnels) return;
+  
+  container = d3.select(tunnelContainer.value);
+  container.selectAll('*').remove();
+  
+  // 清理之前创建的元素
+  cleanup();
+  
+  const tunnelGroup = container.selectAll('g')
     .data(props.tunnels)
     .enter()
     .append('g')
-    .attr('class', 'interactive-element')
-    .style('cursor', 'pointer')
-    .on('mouseover', function(event, d) {
-      d3.select(this).select('.main-track').attr('stroke-width', d.type === 'single' ? 10 : 6);
-      const directionText = d.direction === 'up&down' ? '上下行' : (d.direction === 'up' ? '上行' : '下行');
-      d3.select(props.tooltip.value).style('opacity', 1)
-        .html(`
-          <div class="tooltip-header">区间信息</div>
-          <div class="tooltip-content">
-            <div><span class="label">区间:</span> ${d.source} - ${d.target}</div>
-            <div><span class="label">类型:</span> ${d.type === 'single' ? '单线' : '双线'}</div>
-            <div><span class="label">方向:</span> ${directionText}</div>
-            <div><span class="label">状态:</span> ${d.status}</div>
-          </div>
-        `)
-        .style('left', `${event.pageX + 15}px`)
-        .style('top', `${event.pageY - 28}px`);
-    })
-    .on('mouseout', function() {
-      const d = d3.select(this).datum();
-      d3.select(this).select('.main-track').attr('stroke-width', d.type === 'single' ? 8 : 4);
-      d3.select(props.tooltip.value).style('opacity', 0);
-    });
-
-  // Draw Track Lines
-  tunnelGroupSelection.each(function(d) {
-    const el = d3.select(this);
-    const sPos = getStationPos(d.source);
-    const tPos = getStationPos(d.target);
+    .attr('class', 'tunnel-group interactive-element');
     
-    // Calculate Y for both ends to allow diagonal lines (e.g. branch connections)
-    const y1 = props.getTrackYAtStation(d.source, d.direction, d.type);
-    const y2 = props.getTrackYAtStation(d.target, d.direction, d.type);
-
-    // Background (bed)
-    el.append('line')
+  tunnelGroup.each((d, i, nodes) => {
+    const el = d3.select(nodes[i]);
+    const sPos = props.stationPositions[d.source];
+    const tPos = props.stationPositions[d.target];
+    
+    if (!sPos || !tPos) return;
+    
+    const y1 = getTrackYAtStation(d.source, d.direction, d.type, props.stationPositions, props.layoutConfig.trackSpacing);
+    const y2 = getTrackYAtStation(d.target, d.direction, d.type, props.stationPositions, props.layoutConfig.trackSpacing);
+    
+    // 背景轨道
+    const bgLine = elementPool.acquire('line', el);
+    bgLine
       .attr('x1', sPos.x).attr('y1', y1)
       .attr('x2', tPos.x).attr('y2', y2)
       .attr('stroke', '#e0e0e0')
       .attr('stroke-width', 4);
+    createdElements.push(bgLine);
 
-    // Actual Track (with status color and dash)
-    el.append('line')
+    // 主轨道
+    const mainLine = elementPool.acquire('line', el);
+    mainLine
       .attr('class', 'main-track')
       .attr('x1', sPos.x).attr('y1', y1)
       .attr('x2', tPos.x).attr('y2', y2)
-      .attr('stroke', getStatusColor(d.status))
-      .attr('stroke-width', d.type === 'single' ? 8 : 4) // Thicker for single track
-      .attr('stroke-dasharray', getTrackStyle(d.status));
+      .attr('stroke', StatusColorService.getStatusColor(d.status))
+      .attr('stroke-width', d.type === 'single' ? 8 : 4)
+      .attr('stroke-dasharray', StatusColorService.getTrackStyle(d.status));
+    createdElements.push(mainLine);
   });
+  
+  // 设置交互事件
+  setupInteractions();
+};
+
+const setupInteractions = () => {
+  if (!container) return;
+  
+  // 使用交互服务设置事件委托
+  InteractionService.setupEventDelegation(container, props.tooltip, { stations: props.allStations }, {
+    elementType: 'tunnel',
+    highlightCallback: (element, data) => {
+      element.select('.main-track').attr('stroke-width', data.type === 'single' ? 10 : 6);
+    },
+    unhighlightCallback: (element, data) => {
+      element.select('.main-track').attr('stroke-width', data.type === 'single' ? 8 : 4);
+    }
+  });
+};
+
+const cleanup = () => {
+  if (createdElements.length > 0) {
+    elementPool.releaseAll(createdElements, 'line');
+    createdElements = [];
+  }
+};
+
+onMounted(renderTunnels);
+watch(() => props.tunnels, renderTunnels, { deep: true });
+watch(() => props.stationPositions, renderTunnels, { deep: true });
+onBeforeUnmount(cleanup);
+
+// 暴露方法给父组件
+defineExpose({
+  render: renderTunnels,
+  cleanup
 });
 </script>
 

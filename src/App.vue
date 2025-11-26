@@ -1,9 +1,11 @@
 <template>
+  <GlassEffectController />
   <router-view />
 </template>
 
 <script setup>
 import { onMounted, onUnmounted } from 'vue';
+import GlassEffectController from './components/GlassEffectController.vue';
 
 const updateMousePosition = (e) => {
   // We'll set these variables on the body so they are globally available
@@ -58,10 +60,6 @@ onUnmounted(() => {
   /* Dynamic Mouse Position for Reveal Effects */
   --mouse-x: 0px;
   --mouse-y: 0px;
-  
-  /* 毛玻璃效果变量 */
-  --glass-blur-amount: 10px;
-  --glass-saturation: 125%;
 }
 
 :root[data-theme='dark'] {
@@ -133,46 +131,4 @@ body::after {
 }
 </style>
 
-<style>
-/* Chromium浏览器专用样式 - 进一步优化性能 */
-.chromium-browser .glass-panel {
-  /* 使用更保守的参数确保渲染 */
-  background: rgba(255, 255, 255, 0.8) !important;
-  backdrop-filter: blur(4px) saturate(105%) !important;
-  -webkit-backdrop-filter: blur(4px) saturate(105%) !important;
-  /* 强制创建新的合成层 */
-  isolation: isolate;
-  /* 确保GPU加速 */
-  transform: translateZ(0);
-  will-change: transform;
-  /* 减少重绘区域 */
-  contain: layout style paint;
-}
-
-.chromium-browser .tooltip {
-  background: rgba(255, 255, 255, 0.85) !important;
-  backdrop-filter: blur(3px) saturate(105%) !important;
-  -webkit-backdrop-filter: blur(3px) saturate(105%) !important;
-  isolation: isolate;
-  transform: translateZ(0);
-  /* 减少重绘区域 */
-  contain: layout style paint;
-}
-
-/* 极端情况下的降级方案 */
-@supports not (backdrop-filter: blur(10px)) {
-  .glass-panel {
-    /* 完全不使用毛玻璃效果，改用半透明背景 */
-    background: rgba(255, 255, 255, 0.9) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(0, 0, 0, 0.1) !important;
-  }
-  
-  .tooltip {
-    background: rgba(255, 255, 255, 0.95) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-}
-</style>
+<!-- 毛玻璃效果样式已移至 GlassEffectController.vue 组件 -->

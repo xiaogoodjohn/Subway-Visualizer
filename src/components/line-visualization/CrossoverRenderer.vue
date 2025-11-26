@@ -1,79 +1,128 @@
 <template>
-  <g ref="crossoverGroup" class="crossovers"></g>
+  <g ref="crossoverContainer" class="crossovers-container"></g>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch, onBeforeUnmount } from 'vue';
 import * as d3 from 'd3';
-import { getTrackStyle } from './utils.js';
+import { elementPool } from './ElementPool.js';
+import { InteractionService } from './services/InteractionService.js';
+import { TooltipService } from './services/TooltipService.js';
 
 const props = defineProps({
   crossovers: {
     type: Array,
-    required: true,
+    default: () => []
   },
   stationPositions: {
     type: Object,
-    required: true,
+    required: true
   },
-  trackSpacing: {
-    type: Number,
-    required: true,
+  layoutConfig: {
+    type: Object,
+    required: true
   },
   tooltip: {
     type: Object,
-    required: true,
+    required: true
   },
+  allStations: {
+    type: Array,
+    default: () => []
+  }
 });
 
-const crossoverGroup = ref(null);
+const crossoverContainer = ref(null);
+let createdElements = [];
+let container = null;
 
-const getStationPos = (id) => props.stationPositions[id] || { x: 0, y: 0 };
-
-onMounted(() => {
-  if (!crossoverGroup.value || !props.crossovers.length) return;
-
-  const group = d3.select(crossoverGroup.value);
+const renderCrossovers = () => {
+  if (!crossoverContainer.value || !props.crossovers) return;
   
-  // --- Render Crossovers (渡线) ---
+  container = d3.select(crossoverContainer.value);
+  container.selectAll('*').remove();
+  
+  // 清理之前创建的元素
+  cleanup();
+  
   props.crossovers.forEach(c => {
-    const sPos = getStationPos(c.stationId);
-    if (!sPos.x) return;
+    const sPos = props.stationPositions[c.stationId];
+    if (!sPos) return;
 
-    // Determine position: left (before station) or right (after station)
-    // Default interval length is stationSpacing (150).
-    // Let's place crossover at +/- 40px from station center.
-    const baseOffset = c.location === 'west' || c.location === 'entry' ? -40 : 40;
-    const xCenter = sPos.x + baseOffset + (c.offset || 0);
+    // 根据备份文件的逻辑：使用location确定位置，offset进行微调
+    const xOffset = c.location === 'west' || c.location === 'entry' ? -40 : 40;
+    const xCenter = sPos.x + xOffset + (c.offset || 0);
     
-    const yUp = sPos.y - props.trackSpacing;
-    const yDown = sPos.y + props.trackSpacing;
+    const yUp = sPos.y - props.layoutConfig.trackSpacing;
+    const yDown = sPos.y + props.layoutConfig.trackSpacing;
 
+    // 创建交互组
+    const crossoverGroup = InteractionService.createInteractiveGroup(container, 'crossover-group');
+    
+    // 保存原始数据到元素上
+    crossoverGroup.datum(c);
+    
     const path = d3.path();
-    // Simple X or Slash crossover
-    path.moveTo(xCenter - 10, yUp);
-    path.lineTo(xCenter + 10, yDown);
     
-    // If it's a double crossover (X shape), add the other line
-    if (c.type === 'double' || c.type === 1) { // Assuming type 1 is scissors/X for now
-       path.moveTo(xCenter + 10, yUp);
-       path.lineTo(xCenter - 10, yDown);
+    // 按照备份文件的逻辑：Up to Down (\) - "上行至下行"
+    if (c.type === 'up-down' || c.type === 'double' || c.type === 1) {
+        path.moveTo(xCenter - 6, yUp);
+        path.lineTo(xCenter + 6, yDown);
     }
 
-    group.append('path')
+    // 按照备份文件的逻辑：Down to Up (/) - "下行至上行"  
+    if (c.type === 'down-up' || c.type === 'double' || c.type === 1) {
+        path.moveTo(xCenter - 6, yDown);
+        path.lineTo(xCenter + 6, yUp);
+    }
+
+    const pathElement = elementPool.acquire('path', crossoverGroup);
+    pathElement
       .attr('d', path.toString())
       .attr('stroke', '#666')
       .attr('stroke-width', 2)
-      .attr('fill', 'none')
-      .attr('class', 'interactive-element')
-      .style('cursor', 'pointer')
-      .on('mouseover', (event) => {
-         d3.select(props.tooltip.value).style('opacity', 1)
-          .html(`<div class="tooltip-header">渡线/折返线</div><div>${c.stationId} ${c.location === 'exit' ? '东侧' : '西侧'}</div>`)
-          .style('left', `${event.pageX + 15}px`).style('top', `${event.pageY - 28}px`);
-      })
-      .on('mouseout', () => d3.select(props.tooltip.value).style('opacity', 0));
+      .attr('fill', 'none');
+    
+    createdElements.push(pathElement);
   });
+  
+  // 设置交互事件
+  setupInteractions();
+};
+
+const setupInteractions = () => {
+  if (!container) return;
+  
+  // 使用交互服务设置事件委托
+  InteractionService.setupEventDelegation(container, props.tooltip, { stations: props.allStations }, {
+    elementType: 'crossover',
+    highlightCallback: (element, data) => {
+      // 渡线的高亮效果：增加线条宽度
+      element.select('path').attr('stroke-width', 3);
+    },
+    unhighlightCallback: (element, data) => {
+      // 恢复原始线条宽度
+      element.select('path').attr('stroke-width', 2);
+    }
+  });
+};
+
+const cleanup = () => {
+  if (createdElements.length > 0) {
+    elementPool.releaseAll(createdElements, 'path');
+    createdElements = [];
+  }
+};
+
+onMounted(renderCrossovers);
+watch(() => props.crossovers, renderCrossovers, { deep: true });
+watch(() => props.stationPositions, renderCrossovers, { deep: true });
+onBeforeUnmount(cleanup);
+
+// 暴露方法给父组件
+defineExpose({
+  render: renderCrossovers,
+  cleanup
 });
 </script>
 

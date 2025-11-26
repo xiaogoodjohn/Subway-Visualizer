@@ -21,10 +21,24 @@
 
 <script setup>
 import { useRouter } from 'vue-router';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 
 const router = useRouter();
 const btnRef = ref(null);
+
+// 恢复主题设置
+const restoreTheme = () => {
+  const savedTheme = localStorage.getItem('subway-theme');
+  if (savedTheme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+};
+
+onMounted(() => {
+  restoreTheme();
+});
 
 const enterMainPage = () => {
   router.push('/main');
@@ -51,10 +65,16 @@ const handleButtonLeave = () => {
   justify-content: center;
   align-items: center;
   height: 100vh;
-  background-color: #f3f3f3;
+  background-color: var(--fluent-bg);
   background-image:
     radial-gradient(circle at 20% 20%, rgba(0, 120, 212, 0.1), transparent 40%),
     radial-gradient(circle at 80% 80%, rgba(100, 100, 255, 0.1), transparent 40%);
+}
+
+[data-theme='dark'] .landing-container {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(96, 205, 255, 0.1), transparent 40%),
+    radial-gradient(circle at 80% 80%, rgba(122, 206, 255, 0.1), transparent 40%);
 }
 
 .content {
@@ -77,14 +97,7 @@ const handleButtonLeave = () => {
   }
 }
 
-.glass-panel {
-  background: var(--fluent-surface);
-  backdrop-filter: blur(20px) saturate(125%);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: var(--depth-shadow-rest);
-  transition: box-shadow 0.3s var(--motion-spring), transform 0.3s var(--motion-spring);
-}
+/* 毛玻璃效果样式已移至 GlassEffectController.vue */
 
 .glass-panel:hover {
   box-shadow: var(--depth-shadow-hover);
