@@ -86,10 +86,34 @@ export const initializeSVG = (svgContainer, layoutConfig, currentZoom, cityCode,
     .append('svg')
     .attr('width', '100%')
     .attr('height', '100%')
-    .style('cursor', 'grab');
+    .style('cursor', 'grab')
+    // 性能优化：强制 GPU 加速并减少重绘
+    .style('will-change', 'transform')
+    .style('transform', 'translateZ(0)')
+    .style('contain', 'layout style paint');
 
-  svg.append('defs');
-  const mainGroup = svg.append('g');
+  // 添加定义元素，用于性能优化
+  const defs = svg.append('defs');
+  
+  // 添加阴影滤镜定义，减少重复计算
+  defs.append('filter')
+    .attr('id', 'drop-shadow')
+    .attr('height', '130%')
+    .html(`
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dx="0" dy="2" result="offsetblur"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.2"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    `);
+
+  const mainGroup = svg.append('g')
+    // 性能优化：减少重绘区域
+    .style('contain', 'layout style paint');
 
   const zoom = d3.zoom()
     .scaleExtent([0.1, 4])

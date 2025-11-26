@@ -23,6 +23,10 @@
           <div class="reveal-border"></div>
         </div>
       </div>
+      <!-- Legend Toggle Button -->
+      <button class="theme-toggle reveal-effect" @click="toggleLegend" title="图例说明">
+        📋
+      </button>
       <!-- Background Toggle Button -->
       <button class="theme-toggle reveal-effect" @click="toggleBackground" title="切换背景">
         {{ showBackground ? '🖼️' : '⬜' }}
@@ -43,16 +47,19 @@
         </div>
       </div>
     </main>
+    <LegendWindow :isVisible="legendVisible" @close="closeLegend" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import LineVisualization from '../components/LineVisualization.vue';
+import LegendWindow from '../components/line-visualization/LegendWindow.vue';
 import { cityLineData } from '../data/city-line-config'; // 导入配置
 
 const isDarkMode = ref(false);
 const showBackground = ref(true);
+const legendVisible = ref(false);
 
 const toggleBackground = () => {
   showBackground.value = !showBackground.value;
@@ -66,6 +73,14 @@ const toggleTheme = () => {
   } else {
     root.removeAttribute('data-theme');
   }
+};
+
+const toggleLegend = () => {
+  legendVisible.value = !legendVisible.value;
+};
+
+const closeLegend = () => {
+  legendVisible.value = false;
 };
 
 // onMounted removed to default to light mode
@@ -91,6 +106,7 @@ onMounted(() => {
   if (selectedCityCode.value && selectedLineCode.value) {
     onLineChange();
   }
+  
 });
 
 const currentLogoUrl = computed(() => {
@@ -153,16 +169,30 @@ const onLineChange = async () => {
   background-repeat: no-repeat;
 }
 
-.main-page:not([style*="background-image"]) {
-  background-image:
-    linear-gradient(135deg, rgba(255,255,255,0.5) 0%, transparent 100%),
-    radial-gradient(circle at 90% 10%, rgba(0, 120, 212, 0.05), transparent 40%);
+.main-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #f3f3f3;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
+.main-page:not([style*="background-image"]) {
+  /* 默认背景：使用淡雅的网格图案，确保能体现毛玻璃效果 */
+  background-color: #f5f7fa;
+  background-image:
+      linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* 优化后的玻璃面板样式 */
 .glass-panel {
   background: var(--fluent-surface);
-  backdrop-filter: blur(20px) saturate(125%);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  backdrop-filter: blur(var(--glass-blur-amount)) saturate(var(--glass-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur-amount)) saturate(var(--glass-saturation));
   border: 1px solid rgba(255, 255, 255, 0.5);
 }
 

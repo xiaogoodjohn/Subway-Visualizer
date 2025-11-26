@@ -1,5 +1,6 @@
 import * as d3 from 'd3';
 import { getTrackYAtStation } from './layout.js';
+import { elementPool } from './ElementPool.js';
 
 // 渲染器类，负责管理所有子组件的渲染
 export class RendererManager {
@@ -12,6 +13,16 @@ export class RendererManager {
     
     // 创建渲染容器
     this.containers = this.createContainers();
+    
+    // 存储创建的元素以便复用
+    this.createdElements = {
+      tunnels: [],
+      stations: [],
+      crossovers: [],
+      centerTracks: [],
+      sidings: [],
+      depots: []
+    };
   }
 
   createContainers() {
@@ -27,36 +38,63 @@ export class RendererManager {
     };
   }
 
+  // 清理之前创建的元素
+  cleanup() {
+    Object.keys(this.createdElements).forEach(type => {
+      if (this.createdElements[type] && this.createdElements[type].length > 0) {
+        elementPool.releaseAll(this.createdElements[type], type);
+        this.createdElements[type] = [];
+      }
+    });
+  }
+
   renderAll() {
-    this.renderTunnels();
-    this.renderStations();
-    this.renderCrossovers();
-    this.renderCenterTracks();
-    this.renderSidings();
-    this.renderDepots();
-    this.renderLoopIndicators();
-    this.renderTailTracks();
+    // 清理之前的元素
+    this.cleanup();
+    
+    // 使用 requestAnimationFrame 优化渲染性能
+    requestAnimationFrame(() => {
+      this.renderTunnels();
+      this.renderStations();
+      this.renderCrossovers();
+      this.renderCenterTracks();
+      this.renderSidings();
+      this.renderDepots();
+      this.renderLoopIndicators();
+      this.renderTailTracks();
+      
+      // 输出元素池统计信息
+      elementPool.logStats();
+    });
   }
 
   renderTunnels() {
     const container = this.containers.tunnels;
     const tunnels = this.data.tunnels || [];
     
+    // 使用事件委托减少事件监听器数量
+    container.on('mouseover', (event) => {
+      const target = event.target.closest('.interactive-element');
+      if (target) {
+        const d = d3.select(target).datum();
+        d3.select(target).select('.main-track').attr('stroke-width', d.type === 'single' ? 10 : 6);
+        this.showTooltip(event, d, '区间');
+      }
+    }).on('mouseout', (event) => {
+      const target = event.target.closest('.interactive-element');
+      if (target) {
+        const d = d3.select(target).datum();
+        d3.select(target).select('.main-track').attr('stroke-width', d.type === 'single' ? 8 : 4);
+        this.hideTooltip();
+      }
+    });
+    
     const tunnelGroup = container.selectAll('g')
       .data(tunnels)
       .enter()
       .append('g')
       .attr('class', 'interactive-element')
-      .style('cursor', 'pointer')
-      .on('mouseover', (event, d) => {
-        d3.select(event.currentTarget).select('.main-track').attr('stroke-width', d.type === 'single' ? 10 : 6);
-        this.showTooltip(event, d, '区间');
-      })
-      .on('mouseout', (event) => {
-        const d = d3.select(event.currentTarget).datum();
-        d3.select(event.currentTarget).select('.main-track').attr('stroke-width', d.type === 'single' ? 8 : 4);
-        this.hideTooltip();
-      });
+      .style('cursor', 'pointer');
 
     tunnelGroup.each((d, i, nodes) => {
       const el = d3.select(nodes[i]);
@@ -67,22 +105,31 @@ export class RendererManager {
       
       const y1 = getTrackYAtStation(d.source, d.direction, d.type, this.stationPositions, this.layoutConfig.trackSpacing);
       const y2 = getTrackYAtStation(d.target, d.direction, d.type, this.stationPositions, this.layoutConfig.trackSpacing);
+      
+      const tunnelElements = [];
 
       // 背景轨道
-      el.append('line')
+      const bgLine = elementPool.acquire('line', el);
+      bgLine
         .attr('x1', sPos.x).attr('y1', y1)
         .attr('x2', tPos.x).attr('y2', y2)
         .attr('stroke', '#e0e0e0')
         .attr('stroke-width', 4);
+      tunnelElements.push(bgLine);
 
       // 主轨道
-      el.append('line')
+      const mainLine = elementPool.acquire('line', el);
+      mainLine
         .attr('class', 'main-track')
         .attr('x1', sPos.x).attr('y1', y1)
         .attr('x2', tPos.x).attr('y2', y2)
         .attr('stroke', this.getStatusColor(d.status))
         .attr('stroke-width', d.type === 'single' ? 8 : 4)
         .attr('stroke-dasharray', this.getTrackStyle(d.status));
+      tunnelElements.push(mainLine);
+      
+      // 保存创建的元素以便复用
+      this.createdElements.tunnels.push(...tunnelElements);
     });
   }
 
@@ -90,43 +137,54 @@ export class RendererManager {
     const container = this.containers.stations;
     const stations = this.data.stations?.filter(s => !s.hide) || [];
     
+    // 使用事件委托减少事件监听器数量
+    container.on('mouseover', (event) => {
+      const target = event.target.closest('.interactive-element');
+      if (target) {
+        const d = d3.select(target).datum();
+        if (d.type === 'ventilation_shaft') {
+          d3.select(target).select('rect')
+            .attr('x', -this.layoutConfig.stationRadius - 3)
+            .attr('y', -this.layoutConfig.stationRadius - 3)
+            .attr('width', (this.layoutConfig.stationRadius + 3) * 2)
+            .attr('height', (this.layoutConfig.stationRadius + 3) * 2);
+        } else {
+          d3.select(target).select('circle').attr('r', this.layoutConfig.stationRadius + 3);
+        }
+        this.showTooltip(event, d, d.type === 'ventilation_shaft' ? '区间风井' : '车站');
+      }
+    }).on('mouseout', (event) => {
+      const target = event.target.closest('.interactive-element');
+      if (target) {
+        const d = d3.select(target).datum();
+        if (d.type === 'ventilation_shaft') {
+          d3.select(target).select('rect')
+            .attr('x', -this.layoutConfig.stationRadius)
+            .attr('y', -this.layoutConfig.stationRadius)
+            .attr('width', this.layoutConfig.stationRadius * 2)
+            .attr('height', this.layoutConfig.stationRadius * 2);
+        } else {
+          d3.select(target).select('circle').attr('r', this.layoutConfig.stationRadius);
+        }
+        this.hideTooltip();
+      }
+    });
+    
     const stationGroup = container.selectAll('g')
       .data(stations)
       .enter()
       .append('g')
       .attr('class', 'interactive-element')
       .style('cursor', 'pointer')
-      .attr('transform', d => `translate(${this.stationPositions[d.id].x}, ${this.stationPositions[d.id].y})`)
-      .on('mouseover', (event, d) => {
-        if (d.type === 'ventilation_shaft') {
-          d3.select(event.currentTarget).select('rect')
-            .attr('x', -this.layoutConfig.stationRadius - 3)
-            .attr('y', -this.layoutConfig.stationRadius - 3)
-            .attr('width', (this.layoutConfig.stationRadius + 3) * 2)
-            .attr('height', (this.layoutConfig.stationRadius + 3) * 2);
-        } else {
-          d3.select(event.currentTarget).select('circle').attr('r', this.layoutConfig.stationRadius + 3);
-        }
-        this.showTooltip(event, d, d.type === 'ventilation_shaft' ? '区间风井' : '车站');
-      })
-      .on('mouseout', (event, d) => {
-        if (d.type === 'ventilation_shaft') {
-          d3.select(event.currentTarget).select('rect')
-            .attr('x', -this.layoutConfig.stationRadius)
-            .attr('y', -this.layoutConfig.stationRadius)
-            .attr('width', this.layoutConfig.stationRadius * 2)
-            .attr('height', this.layoutConfig.stationRadius * 2);
-        } else {
-          d3.select(event.currentTarget).select('circle').attr('r', this.layoutConfig.stationRadius);
-        }
-        this.hideTooltip();
-      });
+      .attr('transform', d => `translate(${this.stationPositions[d.id].x}, ${this.stationPositions[d.id].y})`);
 
     stationGroup.each((d, i, nodes) => {
       const el = d3.select(nodes[i]);
+      const stationElements = [];
       
       if (d.type === 'ventilation_shaft') {
-        el.append('rect')
+        const rect = elementPool.acquire('rect', el);
+        rect
           .attr('x', -this.layoutConfig.stationRadius)
           .attr('y', -this.layoutConfig.stationRadius)
           .attr('width', this.layoutConfig.stationRadius * 2)
@@ -135,21 +193,30 @@ export class RendererManager {
           .attr('stroke', '#fff')
           .attr('stroke-width', 2)
           .attr('rx', 2);
+        stationElements.push(rect);
       } else {
-        el.append('circle')
+        const circle = elementPool.acquire('circle', el);
+        circle
           .attr('r', this.layoutConfig.stationRadius)
           .attr('fill', this.getStatusColor(d.status))
           .attr('stroke', '#fff')
           .attr('stroke-width', 2);
+        stationElements.push(circle);
       }
+      
+      // 添加车站名称文本
+      const text = elementPool.acquire('text', el);
+      text
+        .attr('y', 30)
+        .attr('text-anchor', 'middle')
+        .style('font-size', '12px')
+        .style('fill', 'var(--fluent-text-primary)')
+        .text(d.name);
+      stationElements.push(text);
+      
+      // 保存创建的元素以便复用
+      this.createdElements.stations.push(...stationElements);
     });
-
-    stationGroup.append('text')
-      .attr('y', 30)
-      .attr('text-anchor', 'middle')
-      .style('font-size', '12px')
-      .style('fill', 'var(--fluent-text-primary)')
-      .text(d => d.name);
   }
 
   renderCrossovers() {
@@ -268,7 +335,6 @@ export class RendererManager {
               <div class="tooltip-content">
                 <div><span class="label">位置:</span> ${getStationName(ct.stationId)}${getLocationText(ct.location, ct.stationId)}</div>
                 <div><span class="label">类型:</span> ${getTypeText(ct.type)}</div>
-                <div><span class="label">长度:</span> ${ct.length || 60}px</div>
               </div>
             `)
             .style('left', `${event.pageX + 15}px`)

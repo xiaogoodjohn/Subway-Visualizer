@@ -17,6 +17,8 @@ import { ref, onMounted, watch, shallowRef, onBeforeUnmount } from 'vue';
 import * as d3 from 'd3';
 import { calculateLayout, initializeSVG } from './line-visualization/layout.js';
 import { RendererManager } from './line-visualization/RendererManager.js';
+import { isChromiumBased, getGlassEffectParams } from './line-visualization/utils.js';
+import { startPerformanceMonitoring, stopPerformanceMonitoring, recordInteractionPerformance } from './line-visualization/PerformanceMonitor.js';
 
 const props = defineProps({
   data: { type: Object, required: true },
@@ -105,18 +107,25 @@ const setupZoomEventListeners = () => {
 };
 
 const zoomIn = () => {
+  const startTime = performance.now();
   if (svgInstance && zoomBehavior) {
     svgInstance.transition().duration(300).call(zoomBehavior.scaleBy, 1.2);
   }
+  recordInteractionPerformance('zoom-in', startTime);
 };
 
 const zoomOut = () => {
+  const startTime = performance.now();
   if (svgInstance && zoomBehavior) {
     svgInstance.transition().duration(300).call(zoomBehavior.scaleBy, 0.8);
   }
+  recordInteractionPerformance('zoom-out', startTime);
 };
 
 const renderVisualization = () => {
+  const renderStartTime = performance.now();
+  console.time('render-visualization');
+  
   if (!props.data || !svgContainer.value) return;
   
   const { layoutConfig: calculatedLayout, stationPositions: calculatedPositions } = calculateLayout(props.data);
@@ -143,6 +152,9 @@ const renderVisualization = () => {
   
   // 设置缩放事件监听器
   setupZoomEventListeners();
+  
+  console.timeEnd('render-visualization');
+  recordInteractionPerformance('render-visualization', renderStartTime);
 };
 
 // 在页面卸载前也保存状态（防止刷新丢失）
@@ -154,10 +166,38 @@ const handleBeforeUnload = () => {
 onBeforeUnmount(() => {
   saveViewState();
   window.removeEventListener('beforeunload', handleBeforeUnload);
+  
+  // 停止性能监控
+  stopPerformanceMonitoring();
+  
+  // 在控制台输出性能报告
+  if (window.performanceMonitor) {
+    window.performanceMonitor.logPerformanceReport();
+  }
 });
 
 onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload);
+  
+  // 启动性能监控
+  startPerformanceMonitoring();
+  
+  // 检测浏览器类型并应用相应的CSS变量
+  const applyBrowserSpecificStyles = () => {
+    const params = getGlassEffectParams();
+    const root = document.documentElement;
+    
+    // 设置毛玻璃效果参数
+    root.style.setProperty('--glass-blur-amount', params.blur);
+    root.style.setProperty('--glass-saturation', params.saturation);
+    
+    // 如果是Chromium浏览器，添加额外的CSS类
+    if (isChromiumBased()) {
+      document.body.classList.add('chromium-browser');
+    }
+  };
+  
+  applyBrowserSpecificStyles();
 });
 
 onMounted(renderVisualization);
@@ -165,14 +205,95 @@ watch(() => props.data, renderVisualization, { deep: true });
 </script>
 
 <style scoped>
-.svg-container { width: 100%; height: 100%; overflow: hidden; position: relative; cursor: grab; }
+.svg-container { width: 100%; height: 100%; overflow: hidden; position: relative; cursor: grab; z-index: 0; }
 .svg-container:active { cursor: grabbing; }
-.tooltip { position: absolute; text-align: left; padding: 12px; font-family: 'Segoe UI Variable', 'Segoe UI', sans-serif; font-size: 12px; background: var(--fluent-surface); backdrop-filter: blur(20px) saturate(125%); -webkit-backdrop-filter: blur(20px) saturate(125%); border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: var(--depth-shadow-hover); border-radius: var(--radius-sm); pointer-events: none; transition: opacity 0.2s var(--motion-spring); z-index: 1000; min-width: 120px; }
-.glass-panel { background: var(--fluent-surface); backdrop-filter: blur(20px) saturate(125%); -webkit-backdrop-filter: blur(20px) saturate(125%); border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: var(--depth-shadow-rest); }
-.logo-container { position: absolute; top: 20px; right: 20px; padding: 8px 16px; border-radius: var(--radius-lg); pointer-events: none; z-index: 10; background: #ffffff !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 1px solid rgba(0, 0, 0, 0.1) !important; }
+
+/* 优化后的毛玻璃效果样式 - 减少在Chrome中的性能影响 */
+.tooltip {
+  position: absolute;
+  text-align: left;
+  padding: 12px;
+  font-family: 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  background: var(--fluent-surface);
+  /* 在Chrome中使用更轻量的毛玻璃效果 */
+  backdrop-filter: blur(6px) saturate(110%);
+  -webkit-backdrop-filter: blur(6px) saturate(110%);
+  /* Chrome/Edge 渲染优化: 强制 GPU 加速并减少重绘 */
+  transform: translateZ(0);
+  will-change: transform;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: var(--depth-shadow-hover);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  transition: opacity 0.2s var(--motion-spring);
+  z-index: 1000;
+  min-width: 120px;
+}
+
+/* 优化后的玻璃面板样式 - 减少在Chrome中的性能影响 */
+.glass-panel {
+  background: var(--fluent-surface);
+  /* 在Chrome中使用更轻量的毛玻璃效果 */
+  backdrop-filter: blur(8px) saturate(110%);
+  -webkit-backdrop-filter: blur(8px) saturate(110%);
+  /* Chrome/Edge 渲染优化: 强制 GPU 加速并减少重绘 */
+  transform: translateZ(0);
+  will-change: transform;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: var(--depth-shadow-rest);
+}
+
+.logo-container {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 8px 16px;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+  z-index: 10;
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+
 .logo-image { height: 48px; width: auto; display: block; }
-.zoom-controls { position: absolute; bottom: 20px; right: 20px; display: flex; align-items: center; padding: 4px; border-radius: var(--radius-lg); gap: 8px; z-index: 10; }
-.zoom-btn { background: transparent; border: none; color: var(--fluent-text-primary); width: 32px; height: 32px; border-radius: var(--radius-sm); cursor: pointer; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s; }
+
+.zoom-controls {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  gap: 8px;
+  z-index: 10;
+}
+
+.zoom-btn {
+  background: transparent;
+  border: none;
+  color: var(--fluent-text-primary);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s;
+}
+
 .zoom-btn:hover { background-color: rgba(0, 0, 0, 0.05); }
-.zoom-level { font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; font-size: 0.9rem; color: var(--fluent-text-secondary); }
+
+.zoom-level {
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--fluent-text-secondary);
+}
 </style>
