@@ -5,21 +5,21 @@ export default {
   // ----------------------------------------------------------------
   stations: [
     // --- 北段：蓝色 (装修) ---
-    { id: 'zhaishang', name: '寨上', status: '试运行', column: 1, note: '营城街 | 接汉沽车辆段' },
-    { id: 'binhaizongyiyuan', name: '滨海总医院', status: '装修', column: 2 },
-    
-    { id: 'zhongxinyugang', name: '中心渔港', status: '装修', column: 3 },
-    { id: 'yushadao', name: '玉砂道', status: '装修', column: 4, note: '工业园' },
-    { id: 'hangmugongyuan', name: '航母公园', status: '装修', column: 5 },
-    { id: 'ruanjianyuan', name: '软件园', status: '装修', column: 6, note: '航安道' },
-    { id: 'lvchuangyuan', name: '绿创园', status: '装修', column: 7, note: '南开中学' },
-    { id: 'heshunlu', name: '和顺路', status: '装修', column: 8, note: '玉林道' },
-    { id: 'zhongxinshengtaicheng', name: '中新生态城', status: '装修', column: 9, note: '生态城' },
-    { id: 'beitang', name: '北塘', status: '装修', column: 10, note: '换乘Z2线' },
+    { id: 'zhaishang', name: '寨上', status: '试运行', column: 1 },
+    { id: 'binhaizongyiyuan', name: '滨海总医院', status: '试运行', column: 2 },
+
+    { id: 'zhongxinyugang', name: '中心渔港', status: '试运行', column: 3 },
+    { id: 'yushadao', name: '玉砂道', status: '试运行', column: 4, note: '工业园' },
+    { id: 'hangmugongyuan', name: '航母公园', status: '试运行', column: 5 },
+    { id: 'ruanjianyuan', name: '软件园', status: '试运行', column: 6, note: '航安道' },
+    { id: 'lvchuangyuan', name: '绿创园', status: '试运行', column: 7, note: '南开中学' },
+    { id: 'heshunlu', name: '和顺路', status: '试运行', column: 8, note: '玉林道' },
+    { id: 'zhongxinshengtaicheng', name: '中新生态城', status: '试运行', column: 9, note: '生态城' },
+    { id: 'beitang', name: '北塘', status: '试运行', column: 10, note: '换乘Z2线' },
 
     // --- 中段混合区 ---
-    { id: 'kejidaxue', name: '科技大学', status: '运营中', column: 11 }, // 深绿
-    { id: 'dungoujing_1', name: '盾构井', status: '盾构施工中', column: 12, type: 'ventilation_shaft' }, // 黄
+    { id: 'kejidaxue', name: '科技大学', status: '装修', column: 11 }, // 深绿
+    { id: 'dungoujing_1', name: '盾构井', status: '已完工', column: 12, type: 'ventilation_shaft' }, // 黄
     { id: 'dijiudajie', name: '第九大街', status: '运营中', column: 13 }, // 深绿
     { id: 'diwudajie', name: '第五大街', status: '盾构施工中', column: 14 }, // 黄
     { id: 'disandajie', name: '第三大街', status: '运营中', column: 15 }, // 深绿

@@ -23,6 +23,15 @@
           <div class="reveal-border"></div>
         </div>
       </div>
+      <!-- Sidebar Toggle Button -->
+      <button
+        class="theme-toggle reveal-effect"
+        @click="toggleSidebar"
+        title="施工进度"
+        :disabled="!selectedCityCode || !selectedLineCode"
+      >
+        📅
+      </button>
       <!-- Legend Toggle Button -->
       <button class="theme-toggle reveal-effect" @click="toggleLegend" title="图例说明">
         📋
@@ -48,6 +57,13 @@
       </div>
     </main>
     <LegendWindow :isVisible="legendVisible" @close="closeLegend" />
+    <Sidebar
+      :is-open="sidebarVisible"
+      :city-code="selectedCityCode"
+      :line-code="selectedLineCode"
+      :line-data="lineData"
+      @close="closeSidebar"
+    />
   </div>
 </template>
 
@@ -55,11 +71,13 @@
 import { ref, computed, onMounted } from 'vue';
 import LineVisualization from '../components/LineVisualization.vue';
 import LegendWindow from '../components/line-visualization/LegendWindow.vue';
+import Sidebar from '../components/Sidebar.vue';
 import { cityLineData } from '../data/city-line-config'; // 导入配置
 
 const isDarkMode = ref(false);
 const showBackground = ref(true);
 const legendVisible = ref(false);
+const sidebarVisible = ref(false);
 
 // 从localStorage恢复主题设置
 const restoreTheme = () => {
@@ -96,6 +114,14 @@ const toggleLegend = () => {
 
 const closeLegend = () => {
   legendVisible.value = false;
+};
+
+const toggleSidebar = () => {
+  sidebarVisible.value = !sidebarVisible.value;
+};
+
+const closeSidebar = () => {
+  sidebarVisible.value = false;
 };
 
 // 清除本地存储中的城市和线路选择
