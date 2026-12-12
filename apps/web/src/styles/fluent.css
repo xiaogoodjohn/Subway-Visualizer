@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+:root {
+  --fluent-bg: #f3f3f3;
+  --fluent-bg-canvas: #f8fafc;
+  --fluent-surface: rgba(255, 255, 255, 0.84);
+  --fluent-surface-solid: #ffffff;
+  --fluent-surface-hover: rgba(255, 255, 255, 0.96);
+  --fluent-border: rgba(0, 0, 0, 0.08);
+  --fluent-border-strong: rgba(0, 0, 0, 0.16);
+  --fluent-text-primary: #1b1b1b;
+  --fluent-text-secondary: #5c5c5c;
+  --fluent-accent: #0078d4;
+  --fluent-accent-hover: #106ebe;
+  --fluent-accent-text: #ffffff;
+  --fluent-shadow-rest: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --fluent-shadow-elevated: 0 8px 28px rgba(0, 0, 0, 0.12);
+  --fluent-grid-line: rgba(0, 0, 0, 0.04);
+  --fluent-focus-ring: 0 0 0 2px #0078d4;
+  --fluent-station-stroke: #ffffff;
+  --fluent-depot-bg: #f1f5f9;
+  --fluent-depot-border: #64748b;
+  --motion-spring: cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+:root[data-theme='dark'] {
+  --fluent-bg: #181818;
+  --fluent-bg-canvas: #141414;
+  --fluent-surface: rgba(32, 32, 32, 0.88);
+  --fluent-surface-solid: #242424;
+  --fluent-surface-hover: rgba(45, 45, 45, 0.96);
+  --fluent-border: rgba(255, 255, 255, 0.1);
+  --fluent-border-strong: rgba(255, 255, 255, 0.2);
+  --fluent-text-primary: #f5f5f5;
+  --fluent-text-secondary: #b8b8b8;
+  --fluent-accent: #4cb3ff;
+  --fluent-accent-hover: #70c3ff;
+  --fluent-accent-text: #0b1929;
+  --fluent-shadow-rest: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --fluent-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --fluent-grid-line: rgba(255, 255, 255, 0.04);
+  --fluent-focus-ring: 0 0 0 2px #4cb3ff;
+  --fluent-station-stroke: #181818;
+  --fluent-depot-bg: #262b33;
+  --fluent-depot-border: #94a3b8;
+}
+
+:root[data-theme='high-contrast'] {
+  --fluent-bg: #000000;
+  --fluent-bg-canvas: #000000;
+  --fluent-surface: #000000;
+  --fluent-surface-solid: #000000;
+  --fluent-surface-hover: #1a1a1a;
+  --fluent-border: #ffffff;
+  --fluent-border-strong: #ffffff;
+  --fluent-text-primary: #ffffff;
+  --fluent-text-secondary: #f0f0f0;
+  --fluent-accent: #1aebff;
+  --fluent-accent-hover: #70f3ff;
+  --fluent-accent-text: #000000;
+  --fluent-shadow-rest: none;
+  --fluent-shadow-elevated: 0 0 0 2px #ffffff;
+  --fluent-grid-line: rgba(255, 255, 255, 0.12);
+  --fluent-focus-ring: 0 0 0 3px #ffff00;
+  --fluent-station-stroke: #000000;
+  --fluent-depot-bg: #000000;
+  --fluent-depot-border: #ffffff;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--fluent-bg);
+  color: var(--fluent-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.fluent-card {
+  background-color: var(--fluent-surface);
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
+  border: 1px solid var(--fluent-border);
+  box-shadow: var(--fluent-shadow-rest);
+}
+
+:root[data-theme='high-contrast'] .fluent-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-width: 2px;
+}
+
+.fluent-btn {
+  background-color: var(--fluent-surface-solid);
+  color: var(--fluent-text-primary);
+  border: 1px solid var(--fluent-border-strong);
+  transition: background-color 150ms var(--motion-spring), transform 120ms var(--motion-spring);
+}
+
+.fluent-btn:hover:not(:disabled) {
+  background-color: var(--fluent-surface-hover);
+}
+
+.fluent-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.fluent-btn-primary {
+  background-color: var(--fluent-accent);
+  color: var(--fluent-accent-text);
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+.fluent-btn-primary:hover:not(:disabled) {
+  background-color: var(--fluent-accent-hover);
+}
+
+.canvas-grid-bg {
+  background-color: var(--fluent-bg-canvas);
+  background-image:
+    linear-gradient(var(--fluent-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fluent-grid-line) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--fluent-focus-ring);
+}
+
+select option {
+  background-color: var(--fluent-surface-solid);
+  color: var(--fluent-text-primary);
+}
+

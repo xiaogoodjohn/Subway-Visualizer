@@ -1,0 +1,271 @@
+import { z } from 'zod';
+
+export const StationTypeSchema = z.enum([
+  'station',
+  'ventilation_shaft',
+  'virtual_end',
+]);
+
+export const PlatformTypeSchema = z.enum([
+  'island',
+  'side',
+  'double-island-4',
+  'double-island-3',
+  'island-2side-3',
+  'stacked',
+  'single',
+]);
+
+export const StationSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: z.string().min(1),
+  type: StationTypeSchema.default('station'),
+  platformType: PlatformTypeSchema.default('island'),
+  hide: z.boolean().default(false),
+  branchId: z.string().optional(),
+  yLevel: z.number().default(0),
+  transferLines: z.array(z.string()).default([]),
+  note: z.string().optional(),
+  progress: z.number().min(0).max(100).optional(),
+});
+
+export const SegmentDirectionSchema = z.enum([
+  'up',
+  'down',
+  'up&down',
+  'express-up',
+  'express-down',
+]);
+
+export const SegmentSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1),
+  target: z.string().min(1),
+  direction: SegmentDirectionSchema.default('up'),
+  trackType: z.enum(['double', 'single']).default('double'),
+  status: z.string().min(1),
+  progress: z.number().min(0).max(100).optional(),
+  style: z.enum(['solid', 'dashed', 'abandoned']).optional(),
+  note: z.string().optional(),
+});
+
+export const SideSchema = z.enum(['west', 'east']);
+
+const FacilityBaseSchema = z.object({
+  id: z.string().min(1),
+  stationId: z.string().min(1),
+  side: SideSchema,
+  order: z.number().int().min(0).default(0),
+  status: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export const CrossoverFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('crossover'),
+  crossoverType: z.enum([
+    'up-down',
+    'down-up',
+    'double',
+    'scissors',
+    'double-slip',
+  ]),
+});
+
+export const CenterTrackFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('center-track'),
+  trackLayout: z.enum([
+    'single-stub',
+    'through',
+    'double-stub',
+    'double-stub-return',
+    'triple-stub',
+  ]),
+  length: z.number().positive().default(70),
+  hasScissors: z.boolean().optional(),
+});
+
+export const SidingFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('siding'),
+  fromTrack: z.enum(['up', 'down']).default('down'),
+  direction: z.enum(['out-up', 'out-down']),
+  sidingType: z.enum(['siding', 'safety', 'connecting', 'abandoned']).default('siding'),
+  hasBufferStop: z.boolean().optional(),
+  length: z.number().positive().default(46),
+  label: z.string().optional(),
+  targetLineName: z.string().optional(),
+});
+
+export const TailTrackFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('tail-track'),
+  length: z.number().positive().default(68),
+  hasBufferStop: z.boolean().default(true),
+  trackCount: z.union([z.literal(1), z.literal(2)]).default(2),
+});
+
+export const BalloonLoopFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('balloon-loop'),
+  radius: z.number().positive().default(28),
+  throughTrack: z
+    .object({
+      label: z.string().min(1),
+      targetLineName: z.string().optional(),
+      length: z.number().positive().default(54),
+      style: z.enum(['solid', 'dashed', 'abandoned']).default('dashed'),
+      status: z.string().optional(),
+    })
+    .optional(),
+});
+
+export const PassingLoopFacilitySchema = FacilityBaseSchema.extend({
+  kind: z.literal('passing-loop'),
+  sides: z.enum(['both', 'up-only', 'down-only']).default('both'),
+  length: z.number().positive().default(72),
+});
+
+export const FacilitySchema = z.discriminatedUnion('kind', [
+  CrossoverFacilitySchema,
+  CenterTrackFacilitySchema,
+  SidingFacilitySchema,
+  TailTrackFacilitySchema,
+  BalloonLoopFacilitySchema,
+  PassingLoopFacilitySchema,
+]);
+
+export const DepotAnchorSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('station'),
+    stationId: z.string().min(1),
+    side: SideSchema,
+    leadType: z.enum(['single', 'double', 'eight-way']).default('single'),
+    ySide: z.enum(['up', 'down']).default('up'),
+    leadLength: z.number().positive().default(56),
+    yDistance: z.number().positive().default(74),
+  }),
+  z.object({
+    type: z.literal('facility-end'),
+    facilityId: z.string().min(1),
+    ySide: z.enum(['up', 'down']).default('down'),
+    bendLength: z.number().positive().default(34),
+    yDistance: z.number().positive().default(64),
+  }),
+]);
+
+export const DepotSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: z.string().min(1),
+  note: z.string().optional(),
+  anchor: DepotAnchorSchema,
+});
+
+export const CustomTrackPointSchema = z.object({
+  stationId: z.string().min(1),
+  dx: z.number(),
+  trackSlot: z.number(),
+});
+
+export const CustomTrackSchema = z.object({
+  id: z.string().min(1),
+  points: z.array(CustomTrackPointSchema).min(2),
+  status: z.string().min(1),
+  style: z.enum(['solid', 'dashed', 'abandoned']).optional(),
+  hasBridgeGap: z.boolean().default(false),
+  label: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export const LineTopologySchema = z.enum(['linear', 'branch', 'loop']);
+
+export const LineDataSchema = z.object({
+  topology: LineTopologySchema.default('linear'),
+  stations: z.array(StationSchema).min(1),
+  segments: z.array(SegmentSchema).default([]),
+  facilities: z.array(FacilitySchema).default([]),
+  depots: z.array(DepotSchema).default([]),
+  customTracks: z.array(CustomTrackSchema).default([]),
+});
+
+export type Station = z.infer<typeof StationSchema>;
+export type StationInput = z.input<typeof StationSchema>;
+export type Segment = z.infer<typeof SegmentSchema>;
+export type SegmentInput = z.input<typeof SegmentSchema>;
+export type Facility = z.infer<typeof FacilitySchema>;
+export type FacilityInput = z.input<typeof FacilitySchema>;
+export type Depot = z.infer<typeof DepotSchema>;
+export type DepotInput = z.input<typeof DepotSchema>;
+export type CustomTrack = z.infer<typeof CustomTrackSchema>;
+export type LineData = z.infer<typeof LineDataSchema>;
+export type LineDataInput = z.input<typeof LineDataSchema>;
+
+// API DTO Schemas
+export const StatusSummarySchema = z.object({
+  completionPercent: z.number(),
+  totalStations: z.number(),
+  operatingStations: z.number(),
+  totalSegments: z.number(),
+  operatingSegments: z.number(),
+  statusBreakdown: z.record(z.string(), z.number()),
+});
+
+export const LineSummarySchema = z.object({
+  id: z.number(),
+  cityCode: z.string(),
+  code: z.string(),
+  name: z.string(),
+  lineColor: z.string(),
+  topology: LineTopologySchema,
+  backgroundUrl: z.string().nullable().optional(),
+  published: z.boolean(),
+  updatedAt: z.string(),
+  statusSummary: StatusSummarySchema,
+});
+
+export const CityWithLinesSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  logoUrl: z.string().nullable().optional(),
+  sortOrder: z.number(),
+  lines: z.array(LineSummarySchema),
+});
+
+export const MilestoneSchema = z.object({
+  id: z.number(),
+  lineId: z.number(),
+  eventDate: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  targetType: z.enum(['station', 'segment', 'facility', 'depot', 'line']),
+  targetId: z.string().nullable().optional(),
+  sourceUrl: z.string().nullable().optional(),
+  createdAt: z.string(),
+});
+
+export const SubmissionTargetTypeSchema = z.enum([
+  'station',
+  'segment',
+  'facility',
+  'depot',
+]);
+
+export const SubmissionCreateSchema = z.object({
+  cityCode: z.string().min(1),
+  lineCode: z.string().min(1),
+  targetType: SubmissionTargetTypeSchema,
+  targetId: z.string().min(1),
+  targetLabel: z.string().min(1),
+  proposedStatus: z.string().min(1),
+  proposedProgress: z.number().min(0).max(100).optional(),
+  eventDate: z.string().optional(),
+  description: z.string().min(2).max(1000),
+  sourceUrl: z.string().url().optional().or(z.literal('')),
+  evidenceImageUrl: z.string().optional(),
+  submitterNickname: z.string().min(1).max(60).default('热心网友'),
+  contact: z.string().max(120).optional(),
+});
+
+export type StatusSummary = z.infer<typeof StatusSummarySchema>;
+export type LineSummary = z.infer<typeof LineSummarySchema>;
+export type CityWithLines = z.infer<typeof CityWithLinesSchema>;
+export type Milestone = z.infer<typeof MilestoneSchema>;
+export type SubmissionCreate = z.infer<typeof SubmissionCreateSchema>;

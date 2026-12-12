@@ -1,20 +1,25 @@
 {
-  "name": "subway",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "subway-monorepo",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "concurrently -n api,web -c cyan,green \"npm run dev -w @subway/api\" \"npm run dev -w @subway/web\"",
+    "dev:api": "npm run dev -w @subway/api",
+    "dev:web": "npm run dev -w @subway/web",
+    "start": "node apps/api/dist/index.js",
+    "seed": "npm run build -w @subway/shared && npm run seed -w @subway/api",
+    "test": "vitest run",
+    "build": "npm run build -w @subway/shared && npm run build -w @subway/api && npm run build -w @subway/web"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "@vitejs/plugin-vue": "^6.0.2",
-    "d3": "^7.9.0",
-    "vue": "^3.5.24",
-    "vue-router": "^4.6.3"
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
   }
 }
