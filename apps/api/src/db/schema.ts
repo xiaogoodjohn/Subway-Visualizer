@@ -51,6 +51,7 @@ export const milestones = sqliteTable('milestones', {
   targetType: text('target_type').notNull().default('line'),
   targetId: text('target_id'),
   sourceUrl: text('source_url'),
+  isSeed: integer('is_seed', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
 });
 

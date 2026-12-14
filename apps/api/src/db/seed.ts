@@ -1,10 +1,36 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { LineDataSchema, computeLineStats } from '@subway/shared';
-import { db, ensureSchema, DB_PATH } from './index.js';
+import { db, ensureSchema, DB_PATH, sqlite } from './index.js';
 import { admins, cities, lineRevisions, lines, milestones } from './schema.js';
-import { SEED_CITIES, SEED_LINES } from './seed-data.js';
+import { SEED_CITIES, SEED_LINES, type SeedMilestone } from './seed-data.js';
+
+const INITIAL_REVISION_NOTE = '初始迁移导入（基于原有线路数据）';
+const REFERENCE_REVISION_NOTE = '核对天津配线参考图及百科进度';
+const BEIJING_REFERENCE_REVISION_NOTE = '核对北京2号线配线图及百科资料';
+
+// Lines whose seed layout has been re-audited against published reference diagrams.
+function isAuditedSeedLine(cityCode: string, code: string): boolean {
+  return cityCode === 'tianjin' || (cityCode === 'beijing' && code === 'line2');
+}
+
+// Published seed layouts before this audit (f0de8a9). Reseeding did not update revision history.
+const LEGACY_TIANJIN_SEED_DIGESTS: Readonly<Record<string, string>> = {
+  line1: '68d9cee2c874f4e8fcc3e6a088126626675bb176ed057763a6a7108072781e05',
+  line2: 'ab7f0e2b4c69cef423690a8c1285e12995f0e64edc560d4c718d10ad4e3347a1',
+  line3: '936d430a1eb5fbad00051bbab02245604adfa86edd5454d3522c8ff3f7685248',
+  line4: '2aacca7a5a2884651bd60a1750c7997b11736e7a095c75b7ac56a126298df8d7',
+  line5: '753097a987130226dedb32356077f8594a09853b1e6d4e5c8636658665399719',
+  line6: '784e2adda52ae648af07353373b3ab52d097cfdc0d2e555dbd2eb186c849a922',
+  line7: '37de8ce0167fcf15a937c12c11ff2e1fc3da69f11c2cf3920111da9ef0c0be3d',
+  line8: '0f8850b46c504d755afc0b7242826984ba970432ec3ddfee9b18f5ffe871fb5d',
+  line9: '3f8756f1477b598760a9e4aaf38cbdd5780cb2fcc6bcb23e13bd9191ade23eca',
+  line10: '6cb2e41f3e120991834b871a112de6be271cc4f809d2af52d89b2e2e78543144',
+  line11: '4fd38f3c9fdafa1d4e5819c76f79f91bcda99627bbee55ea0fb715731c5fa8e9',
+  jinjing: '630aebbe2707d26e164ed980a018b86151446d055c75055ea82e41a299f1b010',
+  lineZ4: '156b5acfc5f2cc2a4f95c8ef20536b0aceb15f0fd5c42162193b845876a6388e',
+};
 
 const LEGACY_TIANJIN_COLORS: Readonly<Record<string, string>> = {
   line1: '#D13438',
@@ -32,6 +58,108 @@ export function updateLegacyTianjinLineColors(): void {
         .set({ lineColor })
         .where(and(eq(lines.cityCode, cityCode), eq(lines.code, code), eq(lines.lineColor, legacyColor)))
         .run();
+    }
+  });
+}
+
+function syncSeedMilestones(
+  tx: Pick<typeof db, 'select' | 'insert' | 'delete'>,
+  lineId: number,
+  entries: SeedMilestone[],
+  now: string,
+): void {
+  const seedFilter = and(eq(milestones.lineId, lineId), eq(milestones.isSeed, true));
+  const current = tx.select({
+    eventDate: milestones.eventDate,
+    title: milestones.title,
+    description: milestones.description,
+    targetType: milestones.targetType,
+    targetId: milestones.targetId,
+    sourceUrl: milestones.sourceUrl,
+  }).from(milestones).where(seedFilter).orderBy(milestones.id).all();
+  const next = entries.map((entry) => ({
+    eventDate: entry.eventDate,
+    title: entry.title,
+    description: entry.description ?? null,
+    targetType: entry.targetType,
+    targetId: entry.targetId ?? null,
+    sourceUrl: entry.sourceUrl ?? null,
+  }));
+  if (JSON.stringify(current) === JSON.stringify(next)) return;
+
+  tx.delete(milestones).where(seedFilter).run();
+  if (next.length > 0) {
+    tx.insert(milestones).values(next.map((entry) => ({
+      ...entry,
+      lineId,
+      isSeed: true,
+      createdAt: now,
+    }))).run();
+  }
+}
+
+export function updateSeedReferences(): void {
+  const now = new Date().toISOString();
+  db.transaction((tx) => {
+    // The old seed also replaced Beijing Line 1 and demo timelines during full batch imports.
+    sqlite.exec(`
+      UPDATE milestones SET is_seed = 1
+      WHERE is_seed = 0 AND source_url IS NULL AND description IS NULL AND EXISTS (
+        SELECT 1 FROM lines l WHERE l.id = milestones.line_id
+          AND ((l.city_code = 'beijing' AND l.code = 'line1') OR l.city_code = 'demo')
+          AND l.updated_at = milestones.created_at
+          AND (SELECT COUNT(*) FROM lines batch WHERE batch.updated_at = l.updated_at) > 1
+      );
+    `);
+    for (const seed of SEED_LINES) {
+      const line = tx.select().from(lines)
+        .where(and(eq(lines.cityCode, seed.cityCode), eq(lines.code, seed.code))).get();
+      if (!line) continue;
+
+      syncSeedMilestones(tx, line.id, seed.milestones, now);
+      if (!isAuditedSeedLine(seed.cityCode, seed.code)) continue;
+      const referenceNote = seed.cityCode === 'tianjin'
+        ? REFERENCE_REVISION_NOTE
+        : BEIJING_REFERENCE_REVISION_NOTE;
+
+      // Only migrate untouched imported diagrams; preserve published editor changes.
+      const revision = tx.select().from(lineRevisions).where(eq(lineRevisions.lineId, line.id))
+        .orderBy(desc(lineRevisions.version)).get();
+      const untouchedImport = revision?.dataJson === line.currentDataJson && revision.operatorId === null && (
+        (revision.version === 1 && revision.changeNote === INITIAL_REVISION_NOTE) ||
+        revision.changeNote === REFERENCE_REVISION_NOTE ||
+        revision.changeNote === BEIJING_REFERENCE_REVISION_NOTE
+      );
+      const legacySeed = seed.cityCode === 'tianjin' &&
+        crypto.createHash('sha256').update(line.currentDataJson).digest('hex') ===
+          LEGACY_TIANJIN_SEED_DIGESTS[seed.code];
+      if (!untouchedImport && !legacySeed) continue;
+
+      const data = LineDataSchema.parse(seed.data);
+      const dataJson = JSON.stringify(data);
+      if (dataJson === line.currentDataJson) continue;
+      let version = (revision?.version ?? 0) + 1;
+      if (revision?.dataJson !== line.currentDataJson) {
+        tx.insert(lineRevisions).values({
+          lineId: line.id,
+          version: version++,
+          dataJson: line.currentDataJson,
+          changeNote: '保留核对前的种子配线',
+          createdAt: now,
+        }).run();
+      }
+      tx.update(lines).set({
+        currentDataJson: dataJson,
+        statusSummaryJson: JSON.stringify(computeLineStats(data)),
+        updatedAt: now,
+      }).where(eq(lines.id, line.id)).run();
+      tx.insert(lineRevisions).values({
+        lineId: line.id,
+        version,
+        dataJson,
+        changeNote: referenceNote,
+        createdAt: now,
+      }).run();
     }
   });
 }
@@ -118,41 +246,13 @@ export function runSeed(): void {
           lineId,
           version: 1,
           dataJson,
-          changeNote: '初始迁移导入（基于原有线路数据）',
+          changeNote: INITIAL_REVISION_NOTE,
           createdAt: now,
         })
         .run();
     }
 
-    // Seed milestones if none exist yet for this line (refresh demo & verified showcase lines)
-    const existingMilestones = db
-      .select()
-      .from(milestones)
-      .where(eq(milestones.lineId, lineId))
-      .all();
-    const shouldRefreshMilestones =
-      existingMilestones.length === 0 ||
-      line.cityCode === 'demo' ||
-      (line.cityCode === 'beijing' && line.code === 'line1');
-    if (shouldRefreshMilestones) {
-      if (existingMilestones.length > 0) {
-        db.delete(milestones).where(eq(milestones.lineId, lineId)).run();
-      }
-      for (const m of line.milestones) {
-        db.insert(milestones)
-          .values({
-            lineId,
-            eventDate: m.eventDate,
-            title: m.title,
-            description: m.description ?? null,
-            targetType: m.targetType,
-            targetId: m.targetId ?? null,
-            sourceUrl: m.sourceUrl ?? null,
-            createdAt: now,
-          })
-          .run();
-      }
-    }
+    db.transaction((tx) => syncSeedMilestones(tx, lineId, line.milestones, now));
   }
 
   // Ensure default local dev admin exists

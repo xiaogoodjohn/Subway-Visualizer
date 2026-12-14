@@ -1,8 +1,9 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
 
 const tianjinJinjingData: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'tuanboyixueyuan', down: 'jinghuadongdao', upRail: 'bottom' },
   stations: [
     {
       id: 'jinghuadongdao',
@@ -40,41 +41,37 @@ const tianjinJinjingData: LineDataInput = {
     ['tuanbojiankangcheng', 'tuanboyixueyuan', '运营中', 100],
   ]),
   facilities: [
-    // 京华东道站：西侧单渡线 (down-up /) + 跨线贯通5号线双线尾轨（无车挡，借用梨园头车辆段）
+    // 京华东道与5号线共用站，两侧各一副同向单渡线。
     {
       id: 'c_jinghuadongdao_w',
       kind: 'crossover',
       stationId: 'jinghuadongdao',
       side: 'west',
       order: 0,
-      crossoverType: 'down-up',
+      crossoverType: 'up-down',
       status: '运营中',
-      note: '梨园头车辆段出入段及折返渡线',
+      note: '京华东道李七庄南侧单渡线',
     },
     {
-      id: 'sid_jinjing_line5',
-      kind: 'siding',
+      id: 'c_jinghuadongdao_e',
+      kind: 'crossover',
       stationId: 'jinghuadongdao',
-      side: 'west',
-      order: 1,
-      fromTrack: 'up',
-      direction: 'out-up',
-      sidingType: 'connecting',
-      length: 54,
-      label: '5号线跨线贯通联络线',
-      targetLineName: '5号线',
+      side: 'east',
+      order: 0,
+      crossoverType: 'up-down',
       status: '运营中',
-      note: '与5号线实现跨线贯通运营，并借用5号线梨园头车辆段',
+      note: '京华东道精武侧单渡线',
     },
     {
       id: 'tail_jinghuadongdao_w',
       kind: 'tail-track',
       stationId: 'jinghuadongdao',
       side: 'west',
-      order: 2,
+      order: 1,
       length: 76,
       trackCount: 2,
       hasBufferStop: false,
+      targetLineName: '5号线',
       status: '运营中',
       note: '西端跨线贯通直通5号线正线（无车挡）',
     },
@@ -157,7 +154,8 @@ const tianjinJinjingData: LineDataInput = {
       note: '本站下行预留道岔（末端设车挡），通往津静线主线（规划）',
     },
 
-    // 团泊医学园站东/南侧：交叉渡线 + 双线尽头折返尾轨
+    // 团泊医学园：进站侧单渡线，站后交叉渡线和双线尽头。
+    { id: 'c_tuanboyixueyuan_w', kind: 'crossover', stationId: 'tuanboyixueyuan', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '团泊医学园站前单渡线' },
     {
       id: 'c_tuanboyixueyuan_e',
       kind: 'crossover',
@@ -181,23 +179,7 @@ const tianjinJinjingData: LineDataInput = {
       note: '南端尽头折返尾轨',
     },
   ],
-  depots: [
-    {
-      id: 'd_liyuantou_jinjing',
-      name: '梨园头车辆段（借用5号线）',
-      status: '运营中',
-      note: '5号线/10号线共址，津静线借用5号线部分出入段线及库线',
-      anchor: {
-        type: 'station',
-        stationId: 'jinghuadongdao',
-        side: 'west',
-        leadType: 'double',
-        ySide: 'down',
-        leadLength: 56,
-        yDistance: 84,
-      },
-    },
-  ],
+  depots: [],
   customTracks: [],
 };
 
@@ -212,9 +194,11 @@ export const tianjinJinjing: SeedLine = {
   milestones: [
     {
       eventDate: '2024-09-28',
-      title: '天津市域（郊）铁路津静线首开段（京华东道站至团泊医学园站）正式开通运营，并与地铁5号线跨线贯通',
+      title: '京华东道至团泊医学园开通',
       targetType: 'station',
       targetId: 'tuanboyixueyuan',
+      sourceUrl: wikipediaArticle('天津轨道交通津静线'),
     },
+    { eventDate: '2021-02-11', title: '津静线首开段开工', targetType: 'line', sourceUrl: wikipediaArticle('天津轨道交通津静线') },
   ],
 };

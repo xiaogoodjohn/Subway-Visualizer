@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
+
+const sourceUrl = baiduArticle('天津轨道交通2号线', 24068158);
 
 const tianjinLine2Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'binhaiguojijichang', down: 'caozhuang', upRail: 'bottom' },
   stations: [
     {
       id: 'caozhuang',
@@ -107,7 +110,7 @@ const tianjinLine2Data: LineDataInput = {
       name: '滨海国际机场',
       status: '运营中',
       platformType: 'island',
-      note: '东端终点站；站后设交叉渡线及双线尽头折返尾轨',
+      note: '东端终点站；站后中央双股折返线设交叉渡线',
     },
   ],
   segments: buildDoubleSegments([
@@ -132,10 +135,11 @@ const tianjinLine2Data: LineDataInput = {
     ['konggangjingjiqu', 'binhaiguojijichang', '运营中', 100],
   ]),
   facilities: [
-    // 曹庄站：西侧单渡线 (down-up /) + 西延预留双线尾轨；东侧单渡线 (up-down \)
-    { id: 'c_caozhuang_west', kind: 'crossover', stationId: 'caozhuang', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
+    // 曹庄站：两侧单渡线与站两侧的出入场线分别接轨
+    { id: 'c_caozhuang_west', kind: 'crossover', stationId: 'caozhuang', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
     { id: 'tail_caozhuang_west', kind: 'tail-track', stationId: 'caozhuang', side: 'west', order: 1, length: 80, trackCount: 2, hasBufferStop: false, status: '运营中', note: '曹庄站西延预留尾轨' },
-    { id: 'c_caozhuang_east', kind: 'crossover', stationId: 'caozhuang', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中' },
+    { id: 'c_caozhuang_east', kind: 'crossover', stationId: 'caozhuang', side: 'east', order: 0, crossoverType: 'down-up', status: '运营中' },
+    { id: 'c_gulou_l2', kind: 'crossover', stationId: 'gulou', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中' },
 
     // 咸阳路站西侧：双股折返停车线（带交叉渡线）
     { id: 'ct_xianyanglu', kind: 'center-track', stationId: 'xianyanglu', side: 'west', order: 0, trackLayout: 'double-stub', length: 76, hasScissors: true, status: '运营中', note: '咸阳路西侧双股折返停车线' },
@@ -158,8 +162,8 @@ const tianjinLine2Data: LineDataInput = {
     // 空港经济区站东侧：双股出入段线引出李明庄车辆段
     { id: 'ct_konggangjingjiqu', kind: 'center-track', stationId: 'konggangjingjiqu', side: 'east', order: 0, trackLayout: 'double-stub', length: 84, hasScissors: true, status: '运营中', note: '引出双线连接李明庄车辆段，另延伸西向牵出/试车线' },
 
-    // 滨海国际机场站东侧：交叉渡线 (double X) + 双线尽头尾轨
-    { id: 'c_binhaiguojijichang', kind: 'crossover', stationId: 'binhaiguojijichang', side: 'east', order: 0, crossoverType: 'double', status: '运营中' },
+    // 滨海国际机场站后：交叉渡线在中央折返线之间。
+    { id: 'c_binhaiguojijichang', kind: 'center-track', stationId: 'binhaiguojijichang', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 68, status: '运营中', note: '滨海国际机场站后中央双股折返线' },
     { id: 'tail_binhaiguojijichang', kind: 'tail-track', stationId: 'binhaiguojijichang', side: 'east', order: 1, length: 72, trackCount: 2, hasBufferStop: true, status: '运营中', note: '滨海国际机场站后双线尽头折返尾轨' },
   ],
   depots: [
@@ -173,6 +177,7 @@ const tianjinLine2Data: LineDataInput = {
         stationId: 'caozhuang',
         side: 'west',
         leadType: 'eight-way',
+        straddleStation: true,
         ySide: 'up',
         leadLength: 56,
         yDistance: 80,
@@ -204,17 +209,10 @@ export const tianjinLine2: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine2Data),
   milestones: [
-    {
-      eventDate: '2024-09-28',
-      title: '建国道站正式更名为建国道意风区站，全线常态化运营',
-      targetType: 'station',
-      targetId: 'jianguodaoyifengqu',
-    },
-    {
-      eventDate: '2014-08-28',
-      title: '空港经济区至滨海国际机场东延段开通，2号线全线贯通运营',
-      targetType: 'station',
-      targetId: 'binhaiguojijichang',
-    },
+    { eventDate: '2014-08-28', title: '空港经济区至滨海国际机场段开通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl },
+    { eventDate: '2014-02-28', title: '东延段轨道贯通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl },
+    { eventDate: '2013-08-28', title: '曹庄至空港经济区贯通运营', targetType: 'line', sourceUrl },
+    { eventDate: '2012-12-24', title: '建国道至天津站区间隧道贯通', targetType: 'station', targetId: 'jianguodaoyifengqu', sourceUrl },
+    { eventDate: '2012-07-01', title: '一期东西两段分段试运营', targetType: 'line', sourceUrl },
   ],
 };

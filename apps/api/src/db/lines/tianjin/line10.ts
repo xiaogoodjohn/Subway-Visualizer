@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+
+const sourceUrl = wikipediaArticle('天津地铁10号线');
 
 const tianjinLine10Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'yudongcheng', down: 'yutai', upRail: 'bottom' },
   stations: [
     {
       id: 'yutai',
@@ -114,11 +117,13 @@ const tianjinLine10Data: LineDataInput = {
     // 于台西侧：交叉渡线 + 双股尾轨接轨梨园头车辆段
     {
       id: 'c_yutai_w',
-      kind: 'crossover',
+      kind: 'center-track',
       stationId: 'yutai',
       side: 'west',
       order: 0,
-      crossoverType: 'double',
+      trackLayout: 'double-stub',
+      hasScissors: true,
+      length: 68,
       status: '运营中',
       note: '于台西侧交叉渡线（衔接梨园头车辆段出入段线）',
     },
@@ -128,20 +133,21 @@ const tianjinLine10Data: LineDataInput = {
       stationId: 'yutai',
       side: 'west',
       order: 1,
-      length: 110,
+      length: 26,
       trackCount: 2,
-      hasBufferStop: true,
+      hasBufferStop: false,
+      extendPastFacilities: false,
       status: '运营中',
       note: '于台西侧衔接梨园头车辆段双股尾轨',
     },
-    // 于台东侧：上行至下行单渡线
+    // 于台往瑶环路侧单渡线：左下接右上。
     {
       id: 'c_yutai_e',
       kind: 'crossover',
       stationId: 'yutai',
       side: 'east',
       order: 0,
-      crossoverType: 'up-down',
+      crossoverType: 'down-up',
       status: '运营中',
       note: '于台东侧单渡线',
     },
@@ -279,12 +285,9 @@ const tianjinLine10Data: LineDataInput = {
       status: '运营中',
       note: '5号线/10号线共址，津静线借用5号线部分；双股出入段线接于台西侧',
       anchor: {
-        type: 'station',
-        stationId: 'yutai',
-        side: 'west',
-        leadType: 'double',
-        ySide: 'up',
-        leadLength: 56,
+        type: 'facility-end',
+        facilityId: 'c_yutai_w',
+        ySide: 'down',
         yDistance: 84,
       },
     },
@@ -303,20 +306,12 @@ export const tianjinLine10: SeedLine = {
   milestones: [
     {
       eventDate: '2022-11-18',
-      title: '天津地铁10号线一期工程（于台站至屿东城站，共21座车站）正式开通初期运营',
+      title: '一期于台至屿东城开通',
       targetType: 'line',
+      sourceUrl,
     },
-    {
-      eventDate: '2022-11-18',
-      title: '梨园头车辆段（与5号线共址）随10号线一期同步投入运营',
-      targetType: 'depot',
-      targetId: 'd_liyuantou',
-    },
-    {
-      eventDate: '2023-12-28',
-      title: '环宇道站实现与11号线一期东段站内换乘，沙柳南路站持续承担4/10号线联络调度任务',
-      targetType: 'station',
-      targetId: 'huanyudao',
-    },
+    { eventDate: '2022-06-15', title: '一期启动空载试运行', targetType: 'line', sourceUrl },
+    { eventDate: '2022-03-28', title: '一期全线长轨贯通', targetType: 'line', sourceUrl },
+    { eventDate: '2022-01-03', title: '一期全线隧道贯通', targetType: 'line', sourceUrl },
   ],
 };

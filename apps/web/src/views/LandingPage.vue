@@ -160,7 +160,7 @@
                       <span class="font-semibold text-xs truncate">{{ l.name }}</span>
                     </div>
                     <span class="text-xs font-bold tabular-nums" :style="{ color: l.lineColor }">
-                      {{ l.statusSummary.completionPercent }}%
+                      估算 {{ l.statusSummary.completionPercent }}%
                     </span>
                   </div>
                   <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -197,7 +197,7 @@
                   <span class="font-medium text-sm truncate">{{ l.cityName }} · {{ l.name }}</span>
                 </div>
                 <div class="text-xs text-[var(--fluent-text-secondary)] shrink-0 tabular-nums">
-                  综合进度 {{ l.statusSummary.completionPercent }}%
+                  估算进度 {{ l.statusSummary.completionPercent }}%
                 </div>
               </router-link>
             </div>

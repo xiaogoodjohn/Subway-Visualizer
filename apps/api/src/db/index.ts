@@ -64,6 +64,7 @@ export function ensureSchema(): void {
       target_type TEXT NOT NULL DEFAULT 'line',
       target_id TEXT,
       source_url TEXT,
+      is_seed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -142,6 +143,22 @@ export function ensureSchema(): void {
       created_at TEXT NOT NULL
     );
   `);
+
+  const milestoneColumns = sqlite.prepare('PRAGMA table_info(milestones)').all() as Array<{ name: string }>;
+  if (!milestoneColumns.some((column) => column.name === 'is_seed')) {
+    sqlite.transaction(() => {
+      sqlite.exec(`
+        ALTER TABLE milestones ADD COLUMN is_seed INTEGER NOT NULL DEFAULT 0;
+        UPDATE milestones SET is_seed = 1
+        WHERE source_url IS NULL AND description IS NULL AND EXISTS (
+          SELECT 1 FROM line_revisions r
+          WHERE r.line_id = milestones.line_id AND r.version = 1
+            AND r.change_note = '初始迁移导入（基于原有线路数据）'
+            AND r.created_at = milestones.created_at
+        );
+      `);
+    })();
+  }
 
   // Safe schema migration for existing SQLite databases
   const adminColumns = sqlite.prepare('PRAGMA table_info(admins)').all() as Array<{ name: string }>;

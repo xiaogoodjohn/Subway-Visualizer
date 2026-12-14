@@ -83,12 +83,15 @@ export const CenterTrackFacilitySchema = FacilityBaseSchema.extend({
   ]),
   length: z.number().positive().default(70),
   hasScissors: z.boolean().optional(),
+  hasReturnScissors: z.boolean().optional(),
+  outerTracks: z.boolean().optional(),
 });
 
 export const SidingFacilitySchema = FacilityBaseSchema.extend({
   kind: z.literal('siding'),
   fromTrack: z.enum(['up', 'down']).default('down'),
   direction: z.enum(['out-up', 'out-down']),
+  facing: z.enum(['away-from-station', 'toward-station']).optional(),
   sidingType: z.enum(['siding', 'safety', 'connecting', 'abandoned']).default('siding'),
   hasBufferStop: z.boolean().optional(),
   length: z.number().positive().default(46),
@@ -101,6 +104,8 @@ export const TailTrackFacilitySchema = FacilityBaseSchema.extend({
   length: z.number().positive().default(68),
   hasBufferStop: z.boolean().default(true),
   trackCount: z.union([z.literal(1), z.literal(2)]).default(2),
+  extendPastFacilities: z.boolean().optional(),
+  targetLineName: z.string().optional(),
 });
 
 export const BalloonLoopFacilitySchema = FacilityBaseSchema.extend({
@@ -138,6 +143,9 @@ export const DepotAnchorSchema = z.discriminatedUnion('type', [
     stationId: z.string().min(1),
     side: SideSchema,
     leadType: z.enum(['single', 'double', 'eight-way']).default('single'),
+    straddleStation: z.boolean().optional(),
+    straddleCrossoverId: z.string().min(1).optional(),
+    tapCrossoverIds: z.tuple([z.string().min(1), z.string().min(1)]).optional(),
     ySide: z.enum(['up', 'down']).default('up'),
     leadLength: z.number().positive().default(56),
     yDistance: z.number().positive().default(74),
@@ -146,6 +154,7 @@ export const DepotAnchorSchema = z.discriminatedUnion('type', [
     type: z.literal('facility-end'),
     facilityId: z.string().min(1),
     ySide: z.enum(['up', 'down']).default('down'),
+    nonConnectingCrossing: z.boolean().optional(),
     bendLength: z.number().positive().default(34),
     yDistance: z.number().positive().default(64),
   }),
@@ -179,6 +188,11 @@ export const LineTopologySchema = z.enum(['linear', 'branch', 'loop']);
 
 export const LineDataSchema = z.object({
   topology: LineTopologySchema.default('linear'),
+  directions: z.object({
+    up: z.string().min(1),
+    down: z.string().min(1),
+    upRail: z.enum(['top', 'bottom']).optional(),
+  }).optional(),
   stations: z.array(StationSchema).min(1),
   segments: z.array(SegmentSchema).default([]),
   facilities: z.array(FacilitySchema).default([]),

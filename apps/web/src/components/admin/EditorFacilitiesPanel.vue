@@ -81,8 +81,8 @@
         <!-- Kind-specific fields -->
         <div v-if="f.kind === 'crossover'" class="grid grid-cols-2 gap-1.5">
           <select v-model="f.crossoverType" class="fluent-btn rounded px-2 py-1 text-[11px]">
-            <option value="up-down">单渡线 (\ 上→下)</option>
-            <option value="down-up">单渡线 (/ 下→上)</option>
+            <option value="up-down">单渡线 (\ 左上接右下)</option>
+            <option value="down-up">单渡线 (/ 左下接右上)</option>
             <option value="double">交叉渡线 (X)</option>
             <option value="scissors">剪刀渡线</option>
             <option value="double-slip">复式交分道岔</option>
@@ -99,13 +99,16 @@
             <option value="triple-stub">三股折返线</option>
           </select>
           <input v-model.number="f.length" type="number" min="30" max="200" placeholder="长度" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+          <label v-if="f.trackLayout === 'double-stub-return'" class="col-span-2 flex items-center gap-1 text-[11px]">
+            <input v-model="f.outerTracks" type="checkbox" /> 两侧另设停车线
+          </label>
         </div>
 
         <div v-else-if="f.kind === 'siding'" class="space-y-1.5">
           <div class="grid grid-cols-3 gap-1.5">
             <select v-model="f.fromTrack" class="fluent-btn rounded px-2 py-1 text-[11px]">
-              <option value="up">从上行引出</option>
-              <option value="down">从下行引出</option>
+              <option value="up">从图面上股引出</option>
+              <option value="down">从图面下股引出</option>
             </select>
             <select v-model="f.direction" class="fluent-btn rounded px-2 py-1 text-[11px]">
               <option value="out-up">向上外引</option>
@@ -122,6 +125,10 @@
             <input v-model="f.label" placeholder="标签文字 (如 海光寺存车线)" class="fluent-btn rounded px-2 py-1 text-[11px]" />
             <input v-model.number="f.length" type="number" min="20" max="150" placeholder="长度" class="fluent-btn rounded px-2 py-1 text-[11px]" />
           </div>
+          <select v-model="f.facing" aria-label="引出线走向" class="fluent-btn rounded px-2 py-1 text-[11px] w-full">
+            <option :value="undefined">背离锚定站引出</option>
+            <option value="toward-station">朝向锚定站引出</option>
+          </select>
         </div>
 
         <div v-else-if="f.kind === 'tail-track'" class="grid grid-cols-3 gap-1.5 items-center">
@@ -207,7 +214,29 @@
             <option value="up">向上45°引出</option>
             <option value="down">向下45°引出</option>
           </select>
+          <label class="col-span-2 flex items-center gap-1 text-[11px]">
+            <input v-model="d.anchor.nonConnectingCrossing" type="checkbox" /> 与正线交越处不接轨
+          </label>
         </div>
+        <label
+          v-if="d.anchor.type === 'station' && d.anchor.leadType === 'eight-way'"
+          class="flex items-center gap-1 text-[11px]"
+        >
+          <input v-model="d.anchor.straddleStation" type="checkbox" />
+          站台两侧分别接轨
+        </label>
+        <label
+          v-if="d.anchor.type === 'station' && d.anchor.leadType === 'double'"
+          class="flex flex-wrap items-center gap-1 text-[11px]"
+        >
+          渡线两端分别接轨
+          <select v-model="d.anchor.straddleCrossoverId" class="fluent-btn min-w-0 flex-1 rounded px-1.5 py-1">
+            <option :value="undefined">不指定渡线</option>
+            <option v-for="f in stationCrossovers(d.anchor)" :key="f.id" :value="f.id">
+              {{ f.note || `由近及远 ${f.order + 1}` }}
+            </option>
+          </select>
+        </label>
       </div>
     </div>
   </div>
@@ -215,7 +244,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { ALL_CANONICAL_STATUSES, type Facility, type LineData } from '@subway/shared';
+import { ALL_CANONICAL_STATUSES, type Depot, type Facility, type LineData } from '@subway/shared';
 
 const props = defineProps<{
   data: LineData;
@@ -224,6 +253,11 @@ const props = defineProps<{
 const filterStationId = ref('');
 const stations = computed(() => props.data.stations.filter((s) => !s.hide && s.type !== 'virtual_end'));
 const centerTracks = computed(() => props.data.facilities.filter((f) => f.kind === 'center-track'));
+function stationCrossovers(anchor: Extract<Depot['anchor'], { type: 'station' }>) {
+  return props.data.facilities.filter((f) =>
+    f.kind === 'crossover' && f.stationId === anchor.stationId && f.side === anchor.side,
+  ).sort((a, b) => a.order - b.order);
+}
 
 const addForm = reactive({
   stationId: '',

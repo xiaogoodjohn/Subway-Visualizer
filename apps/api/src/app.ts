@@ -6,7 +6,7 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { ensureSchema, db } from './db/index.js';
 import { cities } from './db/schema.js';
-import { runSeed, updateLegacyTianjinLineColors } from './db/seed.js';
+import { runSeed, updateLegacyTianjinLineColors, updateSeedReferences } from './db/seed.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerSubmissionRoutes } from './routes/submissions.js';
 import { registerAdminRoutes } from './routes/admin.js';
@@ -32,6 +32,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     runSeed();
   } else {
     updateLegacyTianjinLineColors();
+    updateSeedReferences();
   }
 
   if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {

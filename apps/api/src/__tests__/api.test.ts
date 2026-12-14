@@ -10,6 +10,7 @@ process.env.SUBWAY_UPLOADS_DIR = path.join(tmpDir, 'uploads');
 
 const { buildApp } = await import('../app.js');
 const { sqlite } = await import('../db/index.js');
+const { updateSeedReferences } = await import('../db/seed.js');
 
 let app: FastifyInstance;
 let adminCookie = '';
@@ -110,6 +111,38 @@ describe('Subway API Integration Tests', () => {
       setColor.run(originalCustom.line_color, 'tianjin', 'line2');
       setColor.run(originalBeijing.line_color, 'beijing', 'line1');
       await restarted?.close();
+    }
+  });
+
+  it('refreshes seeded timeline entries while keeping manual records and edits', async () => {
+    const line = sqlite.prepare(`
+      SELECT id, current_data_json FROM lines WHERE city_code = 'tianjin' AND code = 'line1'
+    `).get() as { id: number; current_data_json: string };
+    const current = JSON.parse(line.current_data_json);
+    current.stations[0].note = 'Edited station';
+    sqlite.prepare('UPDATE lines SET current_data_json = ? WHERE id = ?').run(JSON.stringify(current), line.id);
+    const insertMilestone = sqlite.prepare(`
+      INSERT INTO milestones (line_id, event_date, title, is_seed, created_at)
+      VALUES (?, '2026-01-01', ?, ?, '2026-01-01T00:00:00.000Z')
+    `);
+    insertMilestone.run(line.id, 'Obsolete seed', 1);
+    const { lastInsertRowid } = insertMilestone.run(line.id, 'Manual note', 0);
+
+    try {
+      updateSeedReferences();
+      const detail = await app.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
+      const response = detail.json();
+      expect(response.data.stations[0].note).toBe('Edited station');
+      expect(response.milestones.map((m: { title: string }) => m.title)).not.toContain('Obsolete seed');
+      expect(response.milestones.find((m: { title: string }) => m.title === 'Manual note')?.id).toBe(Number(lastInsertRowid));
+      expect(response.milestones.find((m: { targetId: string }) => m.targetId === 'xinhualu')?.sourceUrl)
+        .toMatch(/^https:\/\/zh\.wikipedia\.org\/wiki\//);
+      updateSeedReferences();
+      const repeated = await app.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
+      expect(repeated.json().milestones).toEqual(response.milestones);
+    } finally {
+      sqlite.prepare('UPDATE lines SET current_data_json = ? WHERE id = ?').run(line.current_data_json, line.id);
+      sqlite.prepare('DELETE FROM milestones WHERE id = ?').run(lastInsertRowid);
     }
   });
 
@@ -221,7 +254,7 @@ describe('Subway API Integration Tests', () => {
     });
     expect(subRes.statusCode).toBe(201);
     const subId = subRes.json().id;
-    expect(subRes.json().beforeStatus).toBe('装修');
+    expect(subRes.json().beforeStatus).toBe('建设中');
 
     const pubList = await app.inject({ method: 'GET', url: '/api/submissions/public' });
     expect(pubList.statusCode).toBe(200);

@@ -27,6 +27,14 @@ export interface SeedLine {
   milestones: SeedMilestone[];
 }
 
+export function baiduArticle(title: string, id: number): string {
+  return `https://baike.baidu.com/item/${encodeURIComponent(title)}/${id}`;
+}
+
+export function wikipediaArticle(title: string): string {
+  return `https://zh.wikipedia.org/wiki/${encodeURIComponent(title)}`;
+}
+
 export function buildDoubleSegments(
   pairs: Array<[string, string, string, number?]>,
 ): NonNullable<LineDataInput['segments']> {

@@ -30,9 +30,9 @@
               stroke-linejoin="round"
             />
             <!-- Selected highlight halo -->
-            <polyline
+            <path
               v-if="isSelected(tr.entityKind, tr.entityId)"
-              :points="pointsToString(tr.points)"
+              :d="trackSvgPath(tr)"
               fill="none"
               stroke="var(--fluent-accent)"
               :stroke-width="tr.width + 7"
@@ -42,8 +42,8 @@
               class="selection-pulse"
             />
             <!-- Actual colored track -->
-            <polyline
-              :points="pointsToString(tr.points)"
+            <path
+              :d="trackSvgPath(tr)"
               fill="none"
               :stroke="getStatusColor(tr.status, theme)"
               :stroke-width="hoveredId === tr.entityId ? tr.width + 2 : tr.width"
@@ -139,6 +139,7 @@
               :fill="getStatusColor(pt.status, theme)"
             />
             <text
+              v-if="!pt.hideLabel"
               :x="pt.dir === 1 ? 10 : -10"
               y="4"
               :text-anchor="pt.dir === 1 ? 'start' : 'end'"
@@ -324,6 +325,7 @@ import {
   type ThemeMode,
 } from '@subway/shared';
 import type { SelectedEntity } from '../../stores/app';
+import { trackSvgPath } from '../../utils/trackSvg';
 
 export interface CanvasViewport {
   x: number;

@@ -1,8 +1,12 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
+
+const sourceUrl = baiduArticle('天津轨道交通8号线', 53448721);
+const phaseOneSource = baiduArticle('天津地铁8号线一期工程', 69346745);
 
 const tianjinLine8Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'xianshuiguxi', down: 'zhongbei', upRail: 'bottom' },
   stations: [
     { id: 'zhongbei', name: '中北', status: '运营中', note: '西端起点站（8号线西延工程），2026年11月28日开通' },
     { id: 'fujianglu', name: '福姜路', status: '运营中' },
@@ -69,17 +73,17 @@ const tianjinLine8Data: LineDataInput = {
   facilities: [
     // 中北站：西端尾轨 + 东侧折返交叉渡线
     { id: 'tail_zhongbei_west', kind: 'tail-track', stationId: 'zhongbei', side: 'west', order: 0, length: 24, trackCount: 2, hasBufferStop: true, status: '运营中', note: '中北西端尽头尾轨' },
-    { id: 'c_zhongbei', kind: 'crossover', stationId: 'zhongbei', side: 'east', order: 0, crossoverType: 'double', status: '运营中', note: '中北站后折返交叉渡线' },
+    { id: 'c_zhongbei', kind: 'crossover', stationId: 'zhongbei', side: 'east', order: 0, crossoverType: 'double', status: '运营中', note: '中北东侧交叉渡线' },
 
     // 绿水公园西侧：双股存车折返线（含剪刀渡）
     { id: 'ct_lvshuigongyuan', kind: 'center-track', stationId: 'lvshuigongyuan', side: 'west', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 76, status: '运营中', note: '绿水公园站前双股存车折返线' },
 
     // 天津大学六里台西侧：单渡线 + 预留7号线联络线
     { id: 'c_tiandaliulitai_w', kind: 'crossover', stationId: 'tiandaliulitai', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
-    { id: 'sid_liulitai_7_conn', kind: 'siding', stationId: 'tiandaliulitai', side: 'west', order: 1, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 36, label: '预留7号线联络线', targetLineName: '7号线', status: '规划中' },
+    { id: 'sid_liulitai_7_conn', kind: 'siding', stationId: 'tiandaliulitai', side: 'west', order: 1, fromTrack: 'down', direction: 'out-down', facing: 'toward-station', sidingType: 'connecting', length: 36, label: '预留7号线联络线', targetLineName: '7号线', status: '规划中' },
 
-    // 西康路东侧：单渡线
-    { id: 'c_xikanglu', kind: 'crossover', stationId: 'xikanglu', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中' },
+    // 西康路至成都道区间：单渡线靠近成都道
+    { id: 'c_xikanglu', kind: 'crossover', stationId: 'chengdoudao', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
 
     // 湘江道东侧：双股折返存车线（含剪刀渡）
     { id: 'ct_xiangjiangdao', kind: 'center-track', stationId: 'xiangjiangdao', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 72, status: '运营中', note: '湘江道双股折返存车线' },
@@ -92,16 +96,16 @@ const tianjinLine8Data: LineDataInput = {
 
     // 长泰河东西侧：单渡线 + 预留12号线联络线
     { id: 'c_changtaihedong_w', kind: 'crossover', stationId: 'changtaihedong', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
-    { id: 'sid_changtai_12_conn', kind: 'siding', stationId: 'changtaihedong', side: 'west', order: 1, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 36, label: '预留12号线联络线', targetLineName: '12号线(规划)', status: '规划中' },
+    { id: 'sid_changtai_12_conn', kind: 'siding', stationId: 'changtaihedong', side: 'west', order: 1, fromTrack: 'down', direction: 'out-down', facing: 'toward-station', sidingType: 'connecting', length: 36, label: '预留12号线联络线', targetLineName: '12号线(规划)', status: '规划中' },
 
     // 渌水道西侧：单渡线
     { id: 'c_lushuidao_w', kind: 'crossover', stationId: 'lushuidao', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
 
     // 景荷道东侧：双股存车折返线（含剪刀渡）
-    { id: 'ct_jinghedao', kind: 'center-track', stationId: 'jinghedao', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 74, status: '运营中', note: '景荷道双股存车折返线' },
+    { id: 'ct_jinghedao', kind: 'center-track', stationId: 'jinghedao', side: 'east', order: 0, trackLayout: 'double-stub-return', hasScissors: true, length: 74, status: '运营中', note: '景荷道至景荔道区间中央双股停车线，两端接正线' },
 
-    // 海河教育园区东侧：海教园车辆段出入段交叉渡线
-    { id: 'c_haihejiaoyu', kind: 'crossover', stationId: 'haihejiaoyuyuanqu', side: 'east', order: 0, crossoverType: 'double', status: '运营中', note: '海教园车辆段出入段接轨交叉渡线' },
+    // 海河教育园区东侧：双线由正线之间引出，向图面下侧进入车辆段
+    { id: 'ct_haihejiaoyu_depot', kind: 'center-track', stationId: 'haihejiaoyuyuanqu', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 74, status: '运营中', note: '海教园车辆段中央出入段线' },
 
     // 咸水沽西站：站前折返交叉渡线 + 东端尽头尾轨
     { id: 'c_xianshuiguxi', kind: 'crossover', stationId: 'xianshuiguxi', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '咸水沽西站前折返交叉渡线' },
@@ -114,11 +118,10 @@ const tianjinLine8Data: LineDataInput = {
       status: '运营中',
       note: '位于津南区海河教育园区，双股出入段线接轨海河教育园区站东侧',
       anchor: {
-        type: 'station',
-        stationId: 'haihejiaoyuyuanqu',
-        side: 'east',
-        leadType: 'double',
+        type: 'facility-end',
+        facilityId: 'ct_haihejiaoyu_depot',
         ySide: 'down',
+        nonConnectingCrossing: true,
         yDistance: 84,
       },
     },
@@ -135,9 +138,10 @@ export const tianjinLine8: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine8Data),
   milestones: [
-    { eventDate: '2026-11-28', title: '8号线一期及西延线（中北至渌水道）正式开通初期运营，并与南段（渌水道至咸水沽西）全线贯通', targetType: 'station', targetId: 'zhongbei' },
-    { eventDate: '2026-10-15', title: '8号线一期及延伸线启动GoA4全自动无人驾驶空载试运行', targetType: 'line' },
-    { eventDate: '2025-12-15', title: '绿水公园至中北镇段铺轨及西康路—六里台区间联络通道工程顺利完成', targetType: 'station', targetId: 'lvshuigongyuan' },
-    { eventDate: '2021-12-28', title: '8号线南段（以6号线二期名义，渌水道至咸水沽西）与海教园车辆段开通运营', targetType: 'depot', targetId: 'd_haijiaoyuan' },
+    { eventDate: '2026-11-28', title: '中北至渌水道开通，贯通咸水沽西', targetType: 'station', targetId: 'zhongbei', sourceUrl },
+    { eventDate: '2025-06-11', title: '一期及延伸线盾构区间全部贯通', targetType: 'line', sourceUrl: phaseOneSource },
+    { eventDate: '2021-12-28', title: '渌水道至咸水沽西以6号线二期名义开通', targetType: 'station', targetId: 'lushuidao', sourceUrl },
+    { eventDate: '2021-04-22', title: '长泰河东至渌水道区间左线贯通', targetType: 'station', targetId: 'changtaihedong', sourceUrl },
+    { eventDate: '2021-02-28', title: '南段隧道全线贯通', targetType: 'line', sourceUrl },
   ],
 };

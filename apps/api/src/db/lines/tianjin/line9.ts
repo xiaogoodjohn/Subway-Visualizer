@@ -1,8 +1,9 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
 
 const tianjinLine9Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'tianjinzhan', down: 'donghailu', upRail: 'top' },
   stations: [
     {
       id: 'tianjinzhan',
@@ -155,9 +156,8 @@ const tianjinLine9Data: LineDataInput = {
     // 钢管公司西侧：下行外侧存车避让配线
     { id: 'sid_gangguangongsi_west', kind: 'siding', stationId: 'gangguangongsi', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'siding', hasBufferStop: true, length: 48, label: '钢管公司存车线', status: '运营中', note: '西侧下行旁侧存车及折返安全配线' },
 
-    // 胡家园西侧：咽喉交叉渡线 + 双股出入段线连接胡家园车辆段
-    { id: 'c_hujiayuan_west', kind: 'crossover', stationId: 'hujiayuan', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '胡家园西侧双岛四线咽喉渡线' },
-    { id: 'ct_hujiayuan_west', kind: 'center-track', stationId: 'hujiayuan', side: 'west', order: 1, trackLayout: 'double-stub', length: 80, hasScissors: false, status: '运营中', note: '双股出入段线及段前渡线连接胡家园车辆段' },
+    // 胡家园西侧：交叉渡线设在出入段线的咽喉内。
+    { id: 'ct_hujiayuan_west', kind: 'center-track', stationId: 'hujiayuan', side: 'west', order: 0, trackLayout: 'double-stub', length: 80, hasScissors: true, status: '运营中', note: '胡家园站西侧双股出入段线及咽喉渡线' },
 
     // 塘沽西侧：单渡线 (up-down \)
     { id: 'c_tanggu', kind: 'crossover', stationId: 'tanggu', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
@@ -179,6 +179,7 @@ const tianjinLine9Data: LineDataInput = {
         type: 'facility-end',
         facilityId: 'ct_xinli',
         ySide: 'down',
+        nonConnectingCrossing: true,
         bendLength: 32,
         yDistance: 76,
       },
@@ -192,6 +193,7 @@ const tianjinLine9Data: LineDataInput = {
         type: 'facility-end',
         facilityId: 'ct_hujiayuan_west',
         ySide: 'down',
+        nonConnectingCrossing: true,
         bendLength: 32,
         yDistance: 80,
       },
@@ -210,21 +212,19 @@ export const tianjinLine9: SeedLine = {
   data: LineDataSchema.parse(tianjinLine9Data),
   milestones: [
     {
-      eventDate: '2024-12-28',
-      title: '9号线完成信号系统更新改造及新车投用，早晚直达快车大幅提速',
-      targetType: 'line',
-    },
-    {
       eventDate: '2016-12-31',
-      title: '全线恢复运营并同步开通张贵庄站与太湖路站',
-      targetType: 'station',
-      targetId: 'taihulu',
+      title: '全线恢复运营',
+      targetType: 'line',
+      sourceUrl: wikipediaArticle('天津地铁'),
     },
     {
       eventDate: '2012-10-15',
-      title: '十一经路至天津站段开通，9号线实现天津站至东海路全线贯通',
+      title: '延伸至天津站',
       targetType: 'station',
       targetId: 'tianjinzhan',
+      sourceUrl: baiduArticle('天津轨道交通9号线', 24151405),
     },
+    { eventDate: '2011-05-01', title: '中山门至十一经路段开通', targetType: 'line', sourceUrl: baiduArticle('天津轨道交通9号线', 24151405) },
+    { eventDate: '2004-03-28', title: '津滨轻轨首段试运营', targetType: 'line', sourceUrl: baiduArticle('天津轨道交通9号线', 24151405) },
   ],
 };

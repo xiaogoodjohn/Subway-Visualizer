@@ -348,10 +348,18 @@
             </div>
           </div>
 
+          <dl v-if="lineDirections" class="m-0 grid grid-cols-2 gap-2 text-xs">
+            <div v-for="item in lineDirections" :key="item.label">
+              <dt class="inline text-[var(--fluent-text-secondary)]">{{ item.label }}：</dt>
+              <dd class="inline m-0 font-medium">往{{ item.station }}</dd>
+              <dd v-if="item.rail" class="m-0 mt-0.5 text-[11px] text-[var(--fluent-text-secondary)]">{{ item.rail }}</dd>
+            </div>
+          </dl>
+
           <!-- Completion Progress & Multi-Status Breakdown -->
           <div class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2.5">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--fluent-text-secondary)]">全线综合工程进度</span>
+              <span class="text-[var(--fluent-text-secondary)]">按状态估算的进度</span>
               <span class="font-bold tabular-nums" :style="{ color: store.currentLineDetail.line.lineColor }">
                 {{ store.currentLineDetail.line.statusSummary.completionPercent }}%
               </span>
@@ -421,6 +429,9 @@
               </span>
             </div>
 
+            <p v-if="selectedTrackDirection" class="m-0 text-xs text-[var(--fluent-text-secondary)]">
+              {{ selectedTrackDirection.label }} · 往{{ selectedTrackDirection.station }}
+            </p>
             <p v-if="store.selectedEntity.note" class="text-xs text-[var(--fluent-text-secondary)] m-0 leading-relaxed">
               {{ store.selectedEntity.note }}
             </p>
@@ -477,16 +488,29 @@
               暂无工程动态记录
             </div>
             <div v-else class="space-y-2">
-              <button
+              <article
                 v-for="m in store.currentLineDetail.milestones"
                 :key="m.id"
-                type="button"
-                class="w-full text-left p-3 rounded-lg border border-[var(--fluent-border)] hover:bg-[var(--fluent-surface-hover)] cursor-pointer bg-transparent text-[var(--fluent-text-primary)]"
-                @click="focusMilestone(m)"
+                class="p-2.5 rounded-lg border border-[var(--fluent-border)] space-y-1"
               >
-                <div class="text-[11px] text-[var(--fluent-text-secondary)] mb-1">{{ m.eventDate }}</div>
-                <div class="text-xs font-medium leading-relaxed">{{ m.title }}</div>
-              </button>
+                <div class="flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-[var(--fluent-text-secondary)]">
+                  <time :datetime="m.eventDate">{{ m.eventDate }}</time>
+                  <a
+                    v-if="milestoneSource(m.sourceUrl)"
+                    :href="m.sourceUrl ?? undefined"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline underline-offset-2"
+                  >{{ milestoneSource(m.sourceUrl) }}</a>
+                </div>
+                <button
+                  v-if="m.targetId"
+                  type="button"
+                  class="text-xs font-medium text-left leading-relaxed hover:underline cursor-pointer"
+                  @click="focusMilestone(m)"
+                >{{ m.title }}</button>
+                <p v-else class="m-0 text-xs font-medium leading-relaxed">{{ m.title }}</p>
+              </article>
             </div>
           </div>
         </div>
@@ -534,6 +558,19 @@ import LegendPanel from '../components/panels/LegendPanel.vue';
 import CityLineSelector from '../components/panels/CityLineSelector.vue';
 import { downloadTrackPng, downloadTrackSvg } from '../utils/exportTrack';
 
+function milestoneSource(value: Milestone['sourceUrl']): string | undefined {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+    if (url.hostname === 'baike.baidu.com') return '百度百科';
+    if (url.hostname === 'zh.wikipedia.org') return '维基百科';
+    return '来源';
+  } catch {
+    return;
+  }
+}
+
 const route = useRoute();
 const router = useRouter();
 const store = useAppStore();
@@ -552,6 +589,28 @@ const exportMenuOpen = ref(false);
 const copiedLink = ref(false);
 const drawerOpen = ref(window.innerWidth >= 1024);
 const stationQuery = ref('');
+
+const lineDirections = computed(() => {
+  const data = store.currentLineDetail?.data;
+  if (!data?.directions) return;
+  const { up, down, upRail } = data.directions;
+  const upStation = data.stations.find((station) => station.id === up);
+  const downStation = data.stations.find((station) => station.id === down);
+  if (upStation && downStation) {
+    return [
+      { key: 'up', label: '上行', station: upStation.name, rail: upRail && (upRail === 'top' ? '图面上股' : '图面下股') },
+      { key: 'down', label: '下行', station: downStation.name, rail: upRail && (upRail === 'top' ? '图面下股' : '图面上股') },
+    ];
+  }
+});
+
+const selectedTrackDirection = computed(() => {
+  const selected = store.selectedEntity;
+  const data = store.currentLineDetail?.data;
+  if (!data?.directions?.upRail || selected?.entityKind !== 'segment') return;
+  const direction = data.segments.find((segment) => segment.id === selected.entityId)?.direction;
+  return lineDirections.value?.find((item) => item.key === direction);
+});
 
 const currentIR = computed(() => {
   if (!store.currentLineDetail) return null;

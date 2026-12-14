@@ -1,8 +1,9 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
 
 const tianjinLine7Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'xifengdao', down: 'saidalu', upRail: 'bottom' },
   stations: [
     { id: 'saidalu', name: '赛达路', status: '运营中', note: '一期南段起点站，西侧接轨大寺车辆段' },
     { id: 'lubeilu', name: '芦北路', status: '运营中' },
@@ -43,18 +44,18 @@ const tianjinLine7Data: LineDataInput = {
       ['haiguangsi', 'fuandajie', '运营中', 100],
       ['fuandajie', 'gulou', '运营中', 100],
       // 北段（鼓楼以北至喜峰道）
-      ['gulou', 'guangdonghuiguan', '已贯通', 100],
-      ['guangdonghuiguan', 'dongbeijiao', '盾构施工中', 45],
-      ['dongbeijiao', 'jinweilu', '未施工', 0],
-      ['jinweilu', 'zhongshanlu', '盾构施工中', 40],
-      ['zhongshanlu', 'waiyuanfuzhong', '未施工', 0],
-      ['waiyuanfuzhong', 'xifengdao', '盾构施工中', 45],
+      ['gulou', 'guangdonghuiguan', '已贯通'],
+      ['guangdonghuiguan', 'dongbeijiao', '建设中'],
+      ['dongbeijiao', 'jinweilu', '建设中'],
+      ['jinweilu', 'zhongshanlu', '建设中'],
+      ['zhongshanlu', 'waiyuanfuzhong', '建设中'],
+      ['waiyuanfuzhong', 'xifengdao', '已贯通'],
     ]),
   ],
   facilities: [
     // 赛达路西侧：大寺车辆段出入段交叉渡线 + 尽头尾轨
-    { id: 'c_saidalu', kind: 'crossover', stationId: 'saidalu', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '大寺车辆段出入段交叉渡线' },
-    { id: 'tail_saidalu_west', kind: 'tail-track', stationId: 'saidalu', side: 'west', order: 1, length: 110, trackCount: 2, hasBufferStop: true, status: '运营中', note: '大寺车辆段方向延伸尾轨' },
+    { id: 'c_saidalu', kind: 'center-track', stationId: 'saidalu', side: 'west', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 68, status: '运营中', note: '大寺车辆段中央出入段线及其交叉渡线' },
+    { id: 'tail_saidalu_west', kind: 'tail-track', stationId: 'saidalu', side: 'west', order: 1, length: 26, trackCount: 2, hasBufferStop: false, extendPastFacilities: false, status: '运营中' },
 
     // 芦北路、兴华道东侧单渡线
     { id: 'c_lubeilu', kind: 'crossover', stationId: 'lubeilu', side: 'east', order: 0, crossoverType: 'down-up', status: '运营中' },
@@ -68,7 +69,7 @@ const tianjinLine7Data: LineDataInput = {
     { id: 'ct_tiandaliulitai', kind: 'center-track', stationId: 'tiandaliulitai', side: 'west', order: 1, trackLayout: 'double-stub', hasScissors: true, length: 72, status: '运营中', note: '双股折返存车线' },
 
     // 鼓楼站前单渡线（南段临时折返节点）
-    { id: 'c_gulou_w', kind: 'crossover', stationId: 'gulou', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '南段终点站前单渡线' },
+    { id: 'c_gulou_w', kind: 'crossover', stationId: 'gulou', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中', note: '南段终点站前单渡线' },
 
     // 东北角西侧单渡线
     { id: 'c_dongbeijiao_w', kind: 'crossover', stationId: 'dongbeijiao', side: 'west', order: 0, crossoverType: 'up-down', status: '围护施工', note: '东北角西侧单渡线' },
@@ -84,10 +85,8 @@ const tianjinLine7Data: LineDataInput = {
       status: '运营中',
       note: '位于西青区大寺镇，双股出入段线接轨赛达路西侧',
       anchor: {
-        type: 'station',
-        stationId: 'saidalu',
-        side: 'west',
-        leadType: 'double',
+        type: 'facility-end',
+        facilityId: 'c_saidalu',
         ySide: 'down',
         yDistance: 84,
       },
@@ -105,9 +104,8 @@ export const tianjinLine7: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine7Data),
   milestones: [
-    { eventDate: '2026-10-17', title: '肿瘤医院站地下三线换乘通道正式投用，实现5/6/7号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan' },
-    { eventDate: '2026-03-01', title: '7号线一期北段全面加快征拆、管线切改与东北角等站围护主体施工', targetType: 'station', targetId: 'dongbeijiao' },
-    { eventDate: '2025-09-28', title: '7号线一期南段（赛达路至鼓楼，共15座车站）正式开通初期运营', targetType: 'station', targetId: 'gulou' },
-    { eventDate: '2022-08-30', title: '一期北端终点喜峰道站主体结构顺利封顶', targetType: 'station', targetId: 'xifengdao' },
+    { eventDate: '2026-10-17', title: '肿瘤医院站开放5、6号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
+    { eventDate: '2026-04-19', title: '肿瘤医院站换乘通道明挖段封顶', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
+    { eventDate: '2025-09-28', title: '南段赛达路至鼓楼开通', targetType: 'station', targetId: 'gulou', sourceUrl: wikipediaArticle('天津地铁7号线') },
   ],
 };

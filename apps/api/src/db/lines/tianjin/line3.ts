@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
+
+const sourceUrl = baiduArticle('天津轨道交通3号线', 24130067);
 
 const tianjinLine3Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'nanzhan', down: 'xiaodian', upRail: 'bottom' },
   stations: [
     {
       id: 'xiaodian',
@@ -98,7 +101,7 @@ const tianjinLine3Data: LineDataInput = {
       name: '高新区',
       status: '运营中',
       platformType: 'side',
-      note: '高架侧式站台；南站方向站后设交叉渡线及双股出入段线接华苑车辆段',
+      note: '高架侧式站台；往学府工业区一侧由正线之间引出双股出入段线接华苑车辆段。',
     },
     { id: 'xuefugongyequ', name: '学府工业区', status: '运营中', platformType: 'side', note: '高架侧式站台' },
     { id: 'yangwuzhuang', name: '杨伍庄', status: '运营中', platformType: 'side', note: '高架侧式站台' },
@@ -154,10 +157,10 @@ const tianjinLine3Data: LineDataInput = {
     { id: 'ct_xikanglu', kind: 'center-track', stationId: 'xikanglu', side: 'west', order: 0, trackLayout: 'single-stub', length: 58, status: '运营中', note: '西康路单股存车线（由上行正线引出伸入站台间）' },
 
     // 红旗南路站（南站方向，对应east侧）：双股停车折返线
-    { id: 'ct_hongqinanlu', kind: 'center-track', stationId: 'hongqinanlu', side: 'east', order: 0, trackLayout: 'double-stub', length: 76, hasScissors: true, status: '运营中', note: '红旗南路西侧双股折返停车线（末端兼渡线接正线）' },
+    { id: 'ct_hongqinanlu', kind: 'center-track', stationId: 'hongqinanlu', side: 'east', order: 0, trackLayout: 'double-stub-return', length: 76, hasScissors: true, status: '运营中', note: '红旗南路往南站方向的中央双股停车线，两端接正线' },
 
-    // 高新区站（南站方向，对应east侧）：交叉渡线 (double X)
-    { id: 'c_gaoxinqu', kind: 'crossover', stationId: 'gaoxinqu', side: 'east', order: 0, crossoverType: 'double', status: '运营中', note: '高新区站南站方向交叉渡线' },
+    // 高新区往学府工业区侧：交叉渡线位于双股出入段线上。
+    { id: 'c_gaoxinqu', kind: 'center-track', stationId: 'gaoxinqu', side: 'east', order: 0, trackLayout: 'double-stub', length: 68, hasScissors: true, status: '运营中', note: '华苑车辆段中央出入段线' },
 
     // 南站（南端终点，对应east侧）：交叉渡线 (double X) + 双线尽头尾轨
     { id: 'c_nanzhan', kind: 'crossover', stationId: 'nanzhan', side: 'east', order: 0, crossoverType: 'double', status: '运营中' },
@@ -174,6 +177,7 @@ const tianjinLine3Data: LineDataInput = {
         stationId: 'xiaodian',
         side: 'west',
         leadType: 'double',
+        tapCrossoverIds: ['c_xiaodian_w2', 'c_xiaodian'],
         ySide: 'down',
         leadLength: 56,
         yDistance: 80,
@@ -185,12 +189,10 @@ const tianjinLine3Data: LineDataInput = {
       status: '运营中',
       note: '华苑控制中心位于段内；双股出入段线接高新区站南侧（含出入段试车线与环形线）',
       anchor: {
-        type: 'station',
-        stationId: 'gaoxinqu',
-        side: 'east',
-        leadType: 'double',
+        type: 'facility-end',
+        facilityId: 'c_gaoxinqu',
         ySide: 'up',
-        leadLength: 56,
+        nonConnectingCrossing: true,
         yDistance: 80,
       },
     },
@@ -209,15 +211,17 @@ export const tianjinLine3: SeedLine = {
   milestones: [
     {
       eventDate: '2013-12-28',
-      title: '高新区至南站南延段开通运营，衔接天津南站高铁枢纽',
+      title: '高新区至南站段开通',
       targetType: 'station',
       targetId: 'nanzhan',
+      sourceUrl,
     },
     {
       eventDate: '2012-10-01',
-      title: '小淀至高新区首通段正式开通试运营',
+      title: '小淀至高新区段开通',
       targetType: 'station',
       targetId: 'xiaodian',
+      sourceUrl,
     },
   ],
 };

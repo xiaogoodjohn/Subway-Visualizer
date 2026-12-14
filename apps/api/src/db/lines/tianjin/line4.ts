@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+
+const sourceUrl = wikipediaArticle('天津地铁4号线');
 
 const tianjinLine4Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'xiaojie', down: 'xinxingcun', upRail: 'top' },
   stations: [
     // 北段（小街—西站，2025-07-08 开通初期运营）
     { id: 'xiaojie', name: '小街', status: '运营中', platformType: 'island', note: '北段起点站，西侧衔接小街停车场' },
@@ -66,7 +69,6 @@ const tianjinLine4Data: LineDataInput = {
       direction: 'up',
       trackType: 'double',
       status: '暂缓开通',
-      progress: 85,
       note: '受中段施工及折返条件限制，北段初期采用西沽公园—西站单线双向过渡运营，本线待全线贯通启用',
     },
     {
@@ -86,7 +88,6 @@ const tianjinLine4Data: LineDataInput = {
       direction: 'up',
       trackType: 'double',
       status: '暂缓开通',
-      progress: 85,
       note: '受中段施工及折返条件限制，北段初期采用西沽公园—西站单线双向过渡运营，本线待全线贯通启用',
     },
     {
@@ -150,9 +151,9 @@ const tianjinLine4Data: LineDataInput = {
     { id: 'ct_shaliunanlu', kind: 'center-track', stationId: 'shaliunanlu', side: 'east', order: 0, trackLayout: 'double-stub-return', length: 84, hasScissors: true, status: '运营中', note: '沙柳南路东侧双股折返存车线' },
     { id: 'sid_shaliunanlu_10', kind: 'siding', stationId: 'shaliunanlu', side: 'east', order: 1, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 52, label: '10号线联络线', targetLineName: '10号线', status: '运营中', note: '连接4号线与10号线' },
 
-    // 新兴村站：西侧站前单渡线 (down-up /)；东侧单股出入段线衔接民航大学车辆段
+    // 新兴村站：站前单渡线，站后中央双股出入段线及交叉渡线。
     { id: 'c_xinxingcun_w', kind: 'crossover', stationId: 'xinxingcun', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中', note: '新兴村站前单渡线' },
-    { id: 'ct_xinxingcun', kind: 'center-track', stationId: 'xinxingcun', side: 'east', order: 0, trackLayout: 'single-stub', length: 68, status: '运营中', note: '新兴村东侧单股出入段线衔接民航大学车辆段' },
+    { id: 'ct_xinxingcun', kind: 'center-track', stationId: 'xinxingcun', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 68, status: '运营中', note: '新兴村站后中央双股出入段线接民航大学车辆段' },
   ],
   depots: [
     {
@@ -172,7 +173,7 @@ const tianjinLine4Data: LineDataInput = {
       id: 'd_minhangdaxue',
       name: '民航大学车辆段',
       status: '运营中',
-      note: '单股出入段线由新兴村站东侧引出',
+      note: '新兴村站后由正线之间引出双线，先经交叉渡线，再向图面下侧进入车辆段。',
       anchor: {
         type: 'facility-end',
         facilityId: 'ct_xinxingcun',
@@ -216,22 +217,21 @@ export const tianjinLine4: SeedLine = {
   data: LineDataSchema.parse(tianjinLine4Data),
   milestones: [
     {
-      eventDate: '2026-06-01',
-      title: '4号线中段东北角站地连墙围护结构全面启动施工，东南角站换乘改造完成设计评标',
-      targetType: 'station',
-      targetId: 'dongbeijiao',
-    },
-    {
       eventDate: '2025-07-08',
-      title: '4号线北段（小街站至西站站，共16座车站）正式开通初期运营',
+      title: '北段小街至西站开通',
       targetType: 'station',
       targetId: 'xiaojie',
+      sourceUrl,
     },
+    { eventDate: '2024-01-24', title: '中段环评征求意见稿公开', targetType: 'line', sourceUrl },
+    { eventDate: '2022-11-15', title: '延吉道站主体结构封顶', targetType: 'station', targetId: 'yanjidao', sourceUrl: baiduArticle('延吉道站', 24261992) },
     {
       eventDate: '2021-12-28',
-      title: '4号线南段（东南角站至新兴村站，共14座车站）正式开通初期运营',
+      title: '南段东南角至新兴村开通',
       targetType: 'station',
       targetId: 'dongnanjiao',
+      sourceUrl,
     },
+    { eventDate: '2021-08-25', title: '南段启动空载试运行', targetType: 'line', sourceUrl: baiduArticle('天津地铁4号线', 0) },
   ],
 };

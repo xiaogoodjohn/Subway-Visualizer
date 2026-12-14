@@ -1,6 +1,6 @@
 # 中国地铁配线与施工进度可视化 (v2.0)
 
-一个以**工程级 45° 轨道配线图精确绘制**为核心、前后端分离、适配桌面 / 平板 / 手机多场景的地铁施工进度可视化与协作维护平台。
+一个以 **45° 轨道配线示意图**为核心，适配桌面、平板和手机的地铁施工进度可视化与协作维护平台。示意图用于表达股道连接和相对位置，不是工程竣工图。
 
 - **技术栈**：TypeScript Monorepo · Vue 3 + Vite + Tailwind CSS v4 + Pinia + `d3-zoom` · Fastify + Drizzle ORM + SQLite (`better-sqlite3`) · Zod · Vitest
 - **视觉体系**：Microsoft Fluent Design（支持 **浅色 / 深色 / 高对比度** 三主题一键切换）
@@ -48,10 +48,10 @@ subway/
 # 1. 安装全部工作区依赖
 npm install
 
-# 2. 编译共享内核并初始化 SQLite 种子数据（含默认测试管理员 admin / admin123）
-npm run seed
+# 2. 编译共享内核
+npm run build -w @subway/shared
 
-# 3. 同时启动后端 API (3001) 与前端 Vite (3000)
+# 3. 启动 API (3001) 和 Vite (3000)；空库启动时会自动导入内置数据
 npm run dev
 ```
 
@@ -60,7 +60,7 @@ npm run dev
 | 命令 | 说明 |
 | :--- | :--- |
 | `npm run dev` | 并发启动 `@subway/api`（3001）与 `@subway/web`（3000，已配置 `/api` 与 `/uploads` 代理） |
-| `npm run seed` | 构建 `@subway/shared` 并导入/刷新京津及演示线路种子数据到 `apps/api/data/subway.db` |
+| `npm run seed` | 构建并强制重新导入内置数据。会覆盖数据库中同名线路的配线数据，仅对可重建的数据库使用 |
 | `npm test` | 运行 Vitest 全量测试（共享配线几何单测 + Fastify 接口集成测试） |
 | `npm run build` | 按依赖顺序编译 `@subway/shared` → `@subway/api` → `@subway/web` |
 | `npm start` | 启动生产模式单进程服务（Fastify 同时托管 `/api`、`/uploads` 与 `apps/web/dist`） |
@@ -72,7 +72,7 @@ npm run dev
 - **首页**：`http://localhost:3000/`（系统概览、近期更新线路与最新工程动态）
 - **配线与施工进度主图**：`http://localhost:3000/map/tianjin/line1`
   - 天津 1 号线（配线基准）：`/map/tianjin/line1`
-  - 天津 Z4 线（多施工状态 + 上下行异步）：`/map/tianjin/lineZ4`
+  - 天津 Z4 线（区分已开通北段与未开通区段）：`/map/tianjin/lineZ4`
   - 北京 1 号线（含八通线及 9 站支线 + 高井灯泡线国铁联络线）：`/map/beijing/line1`
   - 北京 2 号线（环线衔接箭头 + 跨线联络线）：`/map/beijing/line2`
   - 全特性演示线：`/map/demo/demo-line`
@@ -81,7 +81,9 @@ npm run dev
 
 ---
 
-## 延伸阅读
+## 接手资料
 
-- **给开发者与新 AI 上下文的交接手册**：[ARCHITECTURE.md](./ARCHITECTURE.md)
+- **新会话先读**：[AGENTS.md](./AGENTS.md)
+- **布局、数据库与维护流程**：[ARCHITECTURE.md](./ARCHITECTURE.md)
+- **天津 13 条线路复核记录和待核项**：[TIANJIN-TRACK-AUDIT.md](./TIANJIN-TRACK-AUDIT.md)
 - **服务器生产部署指南**：[DEPLOY.md](./DEPLOY.md)

@@ -1,6 +1,6 @@
 # 项目架构与维护指南（ARCHITECTURE）
 
-> 本文档面向后续接手开发的工程师或新建 AI 对话上下文，完整说明本项目的**重构背景与改动、前后端分离架构、45° 配线几何引擎原理、数据契约、加城加线操作流与开发禁忌**。
+> 新会话先读 [AGENTS.md](./AGENTS.md)。天津线路的方向表、核对结果和未确认项见 [TIANJIN-TRACK-AUDIT.md](./TIANJIN-TRACK-AUDIT.md)。本页说明共享引擎、前端、数据库和维护流程。
 
 ---
 
@@ -18,7 +18,7 @@
 3. **所见即所得可视化维护后台 `/admin`**：支持城市/线路 CRUD、配线积木搭建、**进度画笔批量染色**、JSON 导入导出与版本一键回滚。
 4. **多端自适应与三套 Fluent 主题**：支持电脑端侧边抽屉、平板触控、手机端 Bottom Sheet 与 20px 轨道隐形触控热区，并提供 **浅色 / 深色 / 高对比度** 三主题及底图磨砂可读性遮罩。
 5. **全线配线基准验证**：
-   - 以 **天津 1 号线（`tianjin/line1`）** 为事实与逻辑黄金基准，完整保留所有单/双渡线、存车线、废弃联络线、`through`/`double-stub`/`double-stub-return` 停车线及双桥河车辆段末端双线 45° 引出逻辑；
+   - 以 **天津 1 号线（`tianjin/line1`）** 为配线回归基准，覆盖刘园两条出入场线、新华路历史站位、双桥河车辆段双线接轨等场景；
    - 以 **北京 1 号线（`beijing/line1`，47 站含八通线与 9 站支线）** 和 **全特性演示线（`demo/demo-line`）** 完成全谱系配线压力测试与 Chrome DevTools 无重叠实测验证。
 
 ---
@@ -52,7 +52,7 @@
 配线渲染采用**「业务拓扑声明 → 编译期中间表示（IR）→ 声明式视图渲染」**两层编译式架构：
 
 ### 1. 数据流水线
-`LineData`（Zod 校验） → `compileLineLayout(data)`（[compiler.ts](file:///c:/Users/JulesLieu/Documents/subway/packages/shared/src/layout-engine/compiler.ts)） → `CompiledLineIR`（[types.ts](file:///c:/Users/JulesLieu/Documents/subway/packages/shared/src/layout-engine/types.ts)） → `TrackCanvas.vue`（[TrackCanvas.vue](file:///c:/Users/JulesLieu/Documents/subway/apps/web/src/components/canvas/TrackCanvas.vue)）。
+`LineData`（Zod 校验） → `compileLineLayout(data)`（[compiler.ts](./packages/shared/src/layout-engine/compiler.ts)） → `CompiledLineIR`（[types.ts](./packages/shared/src/layout-engine/types.ts)） → [TrackCanvas.vue](./apps/web/src/components/canvas/TrackCanvas.vue)。
 
 `CompiledLineIR` 只包含 **7 类平台无关基础图元 + 边界框**：
 1. `tracks`（正线、配线、车辆段引出线、自定义跨线）
@@ -63,62 +63,74 @@
 6. `depots`（车辆段 / 停车场矩形框）
 7. `portals` & `labels`（环线接驳箭头、跨线联络箭头、分级 LOD 标注）
 
-> 未来接入微信小程序时，只需编写一个消费 `CompiledLineIR` 的 `<canvas type="2d">` 绘制器，配合共享的 `hitTestIR(x, y, ir)`（[hitTest.ts](file:///c:/Users/JulesLieu/Documents/subway/packages/shared/src/layout-engine/hitTest.ts)），即可实现像素级一致的交互与画面。
+> 其他渲染端可消费同一个 `CompiledLineIR`，并用共享的 `hitTestIR(x, y, ir)`（[hitTest.ts](./packages/shared/src/layout-engine/hitTest.ts)）复用命中测试。
 
 ### 2. 自适应站距与分叉避让算法
 - **水平间距自适应**：`estimateFacilityFootprint()` 会扫描每个站 `west` 和 `east` 挂载的所有配线及车辆段所需宽度，相邻两站间距取 `Math.max(BASE_SPACING, prevEast + currWest + SAFE_GAP)`（`BASE_SPACING = 112`、`SAFE_GAP = 34`）。彻底告别手调 `column` 跳号。
 - **支线布局与站名避让**：`yLevel !== 0` 的支线站根据接轨区间自动对齐主线接轨站并以 45° 折线汇入；凡向下引出支线的枢纽站（如 `八角游乐园`、`支线分叉站`），引擎自动将该站主标签移至圆圈上方（`y - 24`），防止支线轨道横穿站名。
 - **环线展开处理**：`topology: 'loop'` 会过滤末站回连首站的横跨长直线，改在首末站外侧生成 `loop-wrap` 箭头指示器（如北京 2 号线）。
 
-### 3. 全谱系配线原语清单（[schema.ts](file:///c:/Users/JulesLieu/Documents/subway/packages/shared/src/schema.ts)）
+### 3. 全谱系配线原语清单（[schema.ts](./packages/shared/src/schema.ts)）
+
+`directions.up` / `directions.down` 表示行车目的端，不是图面上下。`directions.upRail` 明确经过核对的上行正线在图面上股还是下股；同侧配线的 `west` / `east` 仍表示图面左 / 右。核对依据为[交通运输部《城市轨道交通行车组织管理办法》第五条](https://xxgk.mot.gov.cn/xzgfxwj/202504/t20250414_4166929.html)和 `.cankao/` 中的天津线路方向表、配线图。天津 1 号线图面从左向右为上行（图下股，往双桥河），从右向左为下行（图上股，往刘园）。
+
+`upRail` 未设置时沿用上行画在图上股的旧默认；这是渲染兼容，不是对未核对线路的事实认定。配线 `order` 表示同侧由近及远；`ySide`、渡线斜向和侧线 `fromTrack` 都基于图面，不随上下行定义翻转。
 
 | 类别 | `kind` / 字段 | 支持子类型与效果 |
 | :--- | :--- | :--- |
 | **渡线** | `crossover` | `up-down` (`\`)、`down-up` (`/`)、`double` / `scissors` (`X`)、`double-slip`（复式交分道岔含交分节点）；支持同侧按 `order` 自动串联（如八字单渡线组） |
-| **中间停车/折返线** | `center-track` | `single-stub`（单股尽头）、`through`（通过式）、`double-stub`（双股+剪刀渡线）、`double-stub-return`（双股+剪刀渡+末端 45° 汇回正线）、`triple-stub`（三股存车群） |
-| **侧线/引出/安全线** | `siding` | 区分 `fromTrack`（`up`/`down`）与 `direction`（`out-up`/`out-down`），支持 `siding`（存车）、`safety`（安全线带车挡）、`connecting`（跨线联络线带末端箭头，标签自动居中避让）、`abandoned`（废弃虚线） |
-| **尽头尾轨** | `tail-track` | 单线/双线延伸与可选车挡，自动包络同侧最外端渡线与车辆段接轨点 |
+| **中间停车/折返线** | `center-track` | `single-stub`、`through`、`double-stub`、`double-stub-return`、`triple-stub`；双股回接可加 `hasReturnScissors`（远端交叉渡线）和 `outerTracks`（两条外侧停车线），如尖山路 |
+| **侧线/引出/安全线** | `siding` | `fromTrack`（`up`/`down`）表示图面上股/下股，`direction`（`out-up`/`out-down`）表示向图上/图下引出；支持存车线、安全线、跨线联络线、废弃线 |
+| **尾轨与贯通** | `tail-track` | 正线延伸与可选车挡；默认延过同侧配线，`extendPastFacilities: false` 保留短轨；`targetLineName` 在股道末端画贯通箭头，可表示京华东道两股正线直连津静线，不额外生成岔线 |
 | **快慢车越行线** | `passing-loop` | 支持 `both` / `up-only` / `down-only` 站外并行越行股道 |
 | **环形灯泡线** | `balloon-loop` | 与车站上下行正线无缝相切闭合；支持可选 `throughTrack` 从车站经灯泡圈中心穿出直连外部联络线（如北京 1 号线高井站黑石头/491 国铁联络线） |
-| **车辆段/停车场** | `depots` | `anchor.type: 'station'` 支持 `single` / `double` / `eight-way`（八字接轨）；`anchor.type: 'facility-end'` 直接锚定到指定 `center-track` 末端，自动生成平行 45° 双线并取消该端口车挡（如双桥河车辆段） |
-| **任意奇葩配线兜底** | `customTracks` | 以 `(stationId, dx, trackSlot)` 逻辑槽位声明任意折线，支持 `hasBridgeGap: true` 自动绘制立交上跨断口遮罩（如花庄-环球左侧行车立体换边） |
+| **车辆段/停车场** | `depots` | `straddleStation` 让八字线分接站台两侧（曹庄）；`straddleCrossoverId` 让双线分列同一渡线两端（刘园）；`tapCrossoverIds` 让双线分别在指定的两副单渡线端点接入（小淀）；`facility-end` 从中央股道末端接出并取消端口车挡 |
+| **特殊配线** | `customTracks` | 以 `(stationId, dx, trackSlot)` 逻辑槽位声明折线；`hasBridgeGap: true` 用于自定义跨线断口 |
 
 > **所有配线与车辆段均支持独立 `status`**；未指定 `facility.status` 时自动继承所在车站状态。
 
-### 4. 唯一状态字典（[statuses.ts](file:///c:/Users/JulesLieu/Documents/subway/packages/shared/src/statuses.ts)）
-- 统一管理 19 个规范状态及历史别名（如 `已开通` → `运营中`，`建设中` → `土方&主体施工`）。
-- 为每个状态同时定义了 **Light / Dark / High-Contrast** 三套颜色、实/虚线规则与完成度权重（用于 `computeLineStats` 计算全线综合进度百分比）。
-- 图例面板（[LegendPanel.vue](file:///c:/Users/JulesLieu/Documents/subway/apps/web/src/components/panels/LegendPanel.vue)）直接读取 `LEGEND_STATUS_GROUPS`，保证图例与画布 100% 一致。
+`facility-end` 的 `nonConnectingCrossing` 用于出入段线与正线交越但**没有道岔接轨**的场景。编译器只在实际相交时生成 `IRTrack.drawParts`；`points` 仍是完整的交互轨迹。主图与 SVG／PNG 导出共用 [trackSvg.ts](./apps/web/src/utils/trackSvg.ts)，避免导出时丢失断口。
+
+### 4. 唯一状态字典（[statuses.ts](./packages/shared/src/statuses.ts)）
+- 统一管理规范状态及历史别名（如 `已开通` → `运营中`）。`建设中` 是独立状态，用于已开工但具体阶段未核实的情况。
+- 每个状态有 **Light / Dark / High-Contrast** 三套颜色、实/虚线规则和权重。`computeLineStats` 产出的是按状态估算的数值，不是官方施工百分比。
+- 图例面板（[LegendPanel.vue](./apps/web/src/components/panels/LegendPanel.vue)）直接读取 `LEGEND_STATUS_GROUPS`。
 
 ---
 
 ## 四、数据库表结构与 API 接口（`apps/api`）
 
-### 1. SQLite 表（[db/schema.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/db/schema.ts)）
+### 1. SQLite 表（[db/schema.ts](./apps/api/src/db/schema.ts)）
 1. `cities`：城市代码、名称、Logo URL、排序
 2. `lines`：所属城市、线路代码、名称、主题色、拓扑类型、底图 URL、`current_data_json`、`status_summary_json`、发布状态、更新时间
 3. `line_revisions`：每次后台保存或采纳投稿自动递增 `version` 保存完整 JSON 快照，支持随时回滚
-4. `milestones`：真实施工里程碑（带日期、关联目标 `target_type`/`target_id`、来源链接）
+4. `milestones`：进度记录（日期、关联目标 `target_type`/`target_id`、来源链接）；内置记录用 `is_seed` 标识
 5. `progress_submissions`：网友进度投稿（含 `before_status`、`proposed_status`、`proposed_progress`、凭证图、`review_status`）
 6. `admins`：管理员账号表（`scrypt` 盐值哈希密码）
 
 ### 2. 接口一览
-- **公开接口（[routes/public.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/routes/public.ts)）**
+- **公开接口（[routes/public.ts](./apps/api/src/routes/public.ts)）**
   - `GET /api/health`
   - `GET /api/overview`（首页统计、近期线路、近期动态）
   - `GET /api/cities`（城市及已发布线路清单）
   - `GET /api/lines/:city/:line`（线路详情 + `LineData` + 真实 `milestones`）
-- **投稿与上传（[routes/submissions.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/routes/submissions.ts)）**
+- **投稿与上传（[routes/submissions.ts](./apps/api/src/routes/submissions.ts)）**
   - `POST /api/uploads/image`（Base64 图片上传，≤ 5MB，保存至 `apps/api/uploads/`）
   - `POST /api/submissions`（带 IP 限流与自动提取当前状态）
   - `GET /api/submissions/public`（近期投稿公开进度追踪）
-- **后台管理（[routes/admin.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/routes/admin.ts)）**
+- **后台管理（[routes/admin.ts](./apps/api/src/routes/admin.ts)）**
   - `POST /api/admin/login` / `POST /api/admin/logout` / `GET /api/admin/me`
   - 城市 CRUD：`GET/POST /api/admin/cities`、`PUT/DELETE /api/admin/cities/:code`
   - 线路 CRUD：`GET/POST /api/admin/lines`、`PUT/DELETE /api/admin/lines/:city/:line`
   - 配线保存与版本回滚：`PUT /api/admin/lines/:city/:line/data`、`GET .../revisions`、`POST .../rollback/:version`
   - 里程碑管理：`POST /api/admin/lines/:city/:line/milestones`、`DELETE /api/admin/milestones/:id`
   - 投稿审核：`GET /api/admin/submissions`、`POST /api/admin/submissions/:id/approve`（事务内自动改写线路 JSON、写快照、生成里程碑）、`POST .../reject`
+
+### 3. 内置数据同步与数据库安全
+
+- 空库启动时自动导入种子。已有城市时，[启动逻辑](./apps/api/src/app.ts)调用 [updateSeedReferences](./apps/api/src/db/seed.ts)：按 `is_seed` 同步内置里程碑，保留人工录入和采纳投稿；仅更新能识别为内置版本的天津配线，并保留修订快照。
+- `npm run seed` 是**显式重灌**：会覆盖同 `cityCode + code` 线路的当前配线，和启动同步不是一回事。对已有人工调整的数据库不要执行。需要验证首次导入或迁移时，另设 `SUBWAY_DATA_DIR` 指向可丢弃的目录。
+- 内置里程碑用具体词条的 `sourceUrl`，每条简写一个已核实的日期和事件。来源是百度百科或维基百科；参考配线图不作为施工进度来源。人工投稿和后台维护仍各走原有流程。
 
 ---
 
@@ -139,11 +151,11 @@
 
 ### 方式 C：通过 JSON 导入或代码种子批量录入
 - **JSON 导入**：在 `/admin` 编辑器点击「JSON 导入/导出」，粘贴符合 `LineDataSchema` 的 JSON，Zod 校验通过后直接预览保存。
-- **内置种子库（[seed-data.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/db/seed-data.ts)）**：
+- **内置种子库（[seed-data.ts](./apps/api/src/db/seed-data.ts)）**：
   1. 在 `SEED_CITIES` 中添加城市定义（Logo 放至 `apps/web/public/`）；
   2. 参考 `tianjinLine1Data`、`beijingLine1Data` 或 `demoLineData` 编写线路对象并加入 `SEED_LINES`；
-  3. 在 [seed.ts](file:///c:/Users/JulesLieu/Documents/subway/apps/api/src/db/seed.ts) 中按需同步刷新里程碑；
-  4. 执行 `npm run seed && npm test` 校验并写入数据库（注意：`seed` 会用代码里的种子覆盖同 `cityCode + code` 线路的 `current_data_json`，线上人工编辑过的线路请勿再用 `seed` 覆盖）。
+  3. 已有线路的内置记录直接改各线路的 `milestones`，不必为了刷新记录修改同步逻辑或重灌；
+  4. 如需导入新城市或线路，用隔离数据库验证种子；正式录入可走后台，避免显式重灌覆盖其他线路配线。
 
 ---
 
@@ -152,6 +164,6 @@
 1. **严禁污染 `@subway/shared`**：不要在 `packages/shared/src/` 中引入 `window`、`document`、`fs`、`path` 或第三方仅浏览器/仅 Node 库。
 2. **修改 `packages/shared` 后必须先构建**：`@subway/api` 通过导出路径消费 `packages/shared/dist/index.js`，改动 `shared` 后请运行 `npm run build -w @subway/shared`（或 `npm run build`）再跑 API / Seed。
 3. **修改布局引擎后必须跑单测并实测基准线**：
-   - 执行 `npm test`（当前含 `packages/shared` 6 项几何单测 + `apps/api` 4 项全链路集成测试，共 10 项）；
-   - 重点在 Chrome DevTools 核验 **`tianjin/line1`**、**`beijing/line1`** 与 **`demo/demo-line`**，确保无站名/标签重叠与几何断口。
-4. **不要把测试或本地数据库提交到 Git**：[.gitignore](file:///c:/Users/JulesLieu/Documents/subway/.gitignore) 已排除 `node_modules/`、`dist/`、`apps/api/data/*.db*`、`apps/api/uploads/*` 与 `.env`。
+   - 执行 `npm test`；几何回归测试覆盖天津 13 条线路的上下行和图面槽位，以及重点渡线、车场接轨、交越断口和贯通关系。
+   - 用 Chrome DevTools 检查修改后的线路，重点看股道端点、斜向、标签和非连接断口；共享引擎改动时，也抽查北京和演示线以确认旧模型仍能绘制。
+4. **不要把测试或本地数据库提交到 Git**：[.gitignore](./.gitignore) 已排除 `node_modules/`、`dist/`、`apps/api/data/*.db*`、`apps/api/uploads/*` 与 `.env`。

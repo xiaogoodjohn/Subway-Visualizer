@@ -5,6 +5,7 @@ import {
   type Point2D,
   type ThemeMode,
 } from '@subway/shared';
+import { trackSvgPath } from './trackSvg';
 
 export interface ExportTrackOptions {
   cityName: string;
@@ -115,7 +116,7 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
       );
     }
     parts.push(
-      `<polyline points="${ptsAttr(tr.points)}" fill="none" stroke="${color}" stroke-width="${tr.width}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`,
+      `<path d="${trackSvgPath(tr)}" fill="none" stroke="${color}" stroke-width="${tr.width}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`,
     );
   }
 
@@ -151,7 +152,7 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
     parts.push(
       `<g transform="translate(${pt.x}, ${pt.y})">`,
       `<polygon points="${poly}" fill="${color}" />`,
-      `<text x="${pt.dir === 1 ? 10 : -10}" y="4" text-anchor="${pt.dir === 1 ? 'start' : 'end'}" font-size="11" font-weight="600" fill="${color}">${escapeXml(pt.label)}</text>`,
+      pt.hideLabel ? '' : `<text x="${pt.dir === 1 ? 10 : -10}" y="4" text-anchor="${pt.dir === 1 ? 'start' : 'end'}" font-size="11" font-weight="600" fill="${color}">${escapeXml(pt.label)}</text>`,
       `</g>`,
     );
   }

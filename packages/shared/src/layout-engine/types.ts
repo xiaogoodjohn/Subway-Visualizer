@@ -13,6 +13,7 @@ export interface IRTrack {
   entityId: string;
   label?: string;
   points: Point2D[];
+  drawParts?: Point2D[][];
   status: string;
   width: number;
   style?: 'solid' | 'dashed' | 'abandoned';
@@ -81,6 +82,7 @@ export interface IRPortalArrow {
   y: number;
   dir: 1 | -1;
   label: string;
+  hideLabel?: boolean;
   status: string;
   portalType: 'loop-wrap' | 'connecting-line';
 }

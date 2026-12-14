@@ -91,6 +91,15 @@ export const STATUS_REGISTRY: Record<string, StatusMeta> = {
     },
     description: '区间隧道双线或单线已贯通',
   },
+  '建设中': {
+    canonical: '建设中',
+    label: '建设中',
+    group: 'mid-stage',
+    weight: 35,
+    lineStyle: 'dashed',
+    colors: { light: '#956000', dark: '#FFC83D', 'high-contrast': '#FFD700' },
+    description: '已开工，具体施工阶段未核实',
+  },
   '主体结构封顶': {
     canonical: '主体结构封顶',
     label: '主体结构封顶',
@@ -267,7 +276,6 @@ const STATUS_ALIASES: Record<string, string> = {
   '运营': '运营中',
   '隧道施工': '盾构施工中',
   '架梁': '盾构施工中',
-  '建设中': '土方&主体施工',
   '施工中': '土方&主体施工',
   '桩基施工': '围护施工',
 };
@@ -335,7 +343,7 @@ export const LEGEND_STATUS_GROUPS: LegendStatusGroup[] = [
   {
     id: 'mid-early',
     title: '土建与前期阶段',
-    statuses: ['盾构施工中', '土方&主体施工', '附属结构施工', '围护施工', '已下井', '已进场'],
+    statuses: ['建设中', '盾构施工中', '土方&主体施工', '附属结构施工', '围护施工', '已下井', '已进场'],
   },
   {
     id: 'special',

@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+
+const sourceUrl = wikipediaArticle('天津地铁5号线');
 
 const tianjinLine5Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'jinghuadongdao', down: 'beichenkejiyuanbei', upRail: 'bottom' },
   stations: [
     { id: 'beichenkejiyuanbei', name: '北辰科技园北', status: '运营中', platformType: 'island', note: '北端起点站，北侧衔接双街停车场' },
     { id: 'danhebeidao', name: '丹河北道', status: '运营中', platformType: 'island' },
@@ -128,13 +131,13 @@ const tianjinLine5Data: LineDataInput = {
     // 体育中心站：站内中央通过式存车线
     { id: 'ct_tiyuzhongxin', kind: 'center-track', stationId: 'tiyuzhongxin', side: 'east', order: 0, trackLayout: 'through', length: 58, status: '运营中', note: '体育中心站内中央通过/存车线' },
 
-    // 李七庄南站东侧：单渡线
-    { id: 'c_liqizhuangnan_e', kind: 'crossover', stationId: 'liqizhuangnan', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中', note: '李七庄南南侧单渡线' },
+    // 梨园头的双股出入段线从李七庄南往京华东道一侧的正线之间引出。
+    { id: 'c_liqizhuangnan_e', kind: 'center-track', stationId: 'liqizhuangnan', side: 'east', order: 0, trackLayout: 'double-stub', length: 68, hasScissors: true, status: '运营中', note: '梨园头车辆段中央出入段线' },
 
-    // 京华东道站：西侧单渡线 (down-up /，衔接梨园头车辆段)；东侧跨线贯通至津静线双线尾轨（无车挡）
-    { id: 'c_jinghuadongdao_w', kind: 'crossover', stationId: 'jinghuadongdao', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中', note: '梨园头车辆段出入段及折返渡线' },
-    { id: 'sid_jinghuadongdao_jj', kind: 'siding', stationId: 'jinghuadongdao', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 54, label: '津静线跨线贯通线', targetLineName: '津静线', status: '运营中', note: '与津静线跨线贯通运营，列车可直通团泊医学园' },
-    { id: 'tail_jinghuadongdao_e', kind: 'tail-track', stationId: 'jinghuadongdao', side: 'east', order: 1, length: 76, trackCount: 2, hasBufferStop: false, status: '运营中', note: '东端跨线贯通直通津静线正线（无车挡）' },
+    // 京华东道两侧各一副同向单渡线，往津静线的两股正线直接贯通。
+    { id: 'c_jinghuadongdao_w', kind: 'crossover', stationId: 'jinghuadongdao', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '京华东道李七庄南侧单渡线' },
+    { id: 'c_jinghuadongdao_e', kind: 'crossover', stationId: 'jinghuadongdao', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中', note: '京华东道精武侧单渡线' },
+    { id: 'tail_jinghuadongdao_e', kind: 'tail-track', stationId: 'jinghuadongdao', side: 'east', order: 1, length: 76, trackCount: 2, hasBufferStop: false, targetLineName: '津静线', status: '运营中', note: '双线贯通津静线正线' },
   ],
   depots: [
     {
@@ -156,12 +159,10 @@ const tianjinLine5Data: LineDataInput = {
       status: '运营中',
       note: '5号线/10号线共址，津静线借用5号线部分；出入段线接李七庄南—京华东道区间',
       anchor: {
-        type: 'station',
-        stationId: 'jinghuadongdao',
-        side: 'west',
-        leadType: 'double',
+        type: 'facility-end',
+        facilityId: 'c_liqizhuangnan_e',
         ySide: 'down',
-        leadLength: 62,
+        nonConnectingCrossing: true,
         yDistance: 84,
       },
     },
@@ -222,21 +223,26 @@ export const tianjinLine5: SeedLine = {
   milestones: [
     {
       eventDate: '2024-09-28',
-      title: '5号线调整工程（李七庄南至京华东道）开通运营，并与津静线实现跨线贯通运营',
+      title: '京华东道站开通',
       targetType: 'station',
       targetId: 'jinghuadongdao',
+      sourceUrl,
     },
+    { eventDate: '2024-06-05', title: '京华东道调整段启动空载试运行', targetType: 'station', targetId: 'jinghuadongdao', sourceUrl },
     {
       eventDate: '2021-12-07',
-      title: '5号线李七庄南站开通运营，实现全线南端接轨梨园头车辆段',
+      title: '李七庄南站开通',
       targetType: 'station',
       targetId: 'liqizhuangnan',
+      sourceUrl,
     },
     {
       eventDate: '2019-01-31',
-      title: '北辰科技园北站开通，5号线既有全线（北辰科技园北至中医一附院）贯通运营',
+      title: '北辰科技园北站开通',
       targetType: 'station',
       targetId: 'beichenkejiyuanbei',
+      sourceUrl: wikipediaArticle('北辰科技园北站'),
     },
+    { eventDate: '2018-10-22', title: '5号线首段开通', targetType: 'line', sourceUrl: wikipediaArticle('天津地铁') },
   ],
 };

@@ -1,8 +1,11 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, type SeedLine } from '../helpers.js';
+import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
+
+const sourceUrl = baiduArticle('天津轨道交通6号线', 24151403);
 
 const tianjinLine6Data: LineDataInput = {
   topology: 'linear',
+  directions: { up: 'lushuidao', down: 'nansunzhuang', upRail: 'bottom' },
   stations: [
     { id: 'nansunzhuang', name: '南孙庄', status: '运营中', platformType: 'side', note: '北端起点站，全线唯一高架侧式车站；西侧接轨南孙庄车辆段' },
     { id: 'nanhezhuang', name: '南何庄', status: '运营中' },
@@ -34,7 +37,7 @@ const tianjinLine6Data: LineDataInput = {
     { id: 'tianjinbinguan', name: '天津宾馆', status: '运营中', platformType: 'stacked', transferLines: ['5号线'], note: '5/6号线叠落岛式同台换乘（-2层往南孙庄、-3层往渌水道），西侧为5/6号线拧麻花隧道区间' },
     { id: 'wenhuazhongxin', name: '文化中心', status: '运营中', transferLines: ['5号线', '11号线'], note: '换乘 5号线、11号线' },
     { id: 'leyuandao', name: '乐园道', status: '运营中', transferLines: ['11号线'], note: '换乘 11号线' },
-    { id: 'jianshanlu', name: '尖山路', status: '运营中', note: '东侧正线八字接轨地下尖山路停车场' },
+    { id: 'jianshanlu', name: '尖山路', status: '运营中', note: '与医大二院之间设地下停车线，两端接正线。' },
     { id: 'yidaeryuan', name: '医大二院', status: '运营中', transferLines: ['11号线'], note: '换乘 11号线' },
     { id: 'meijiangdao', name: '梅江道', status: '运营中' },
     { id: 'zuojiangdao', name: '左江道', status: '运营中' },
@@ -114,7 +117,7 @@ const tianjinLine6Data: LineDataInput = {
     { id: 'sid_zhongliu_conn', kind: 'siding', stationId: 'zhongliuyiyuan', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 40, label: '5/6号线(-3层)联络线', targetLineName: '5号线', status: '运营中', note: '位于-3层，连接5号线与6号线' },
 
     // 尖山路东侧：尖山路停车场出入段咽喉交叉渡线
-    { id: 'c_jianshanlu', kind: 'crossover', stationId: 'jianshanlu', side: 'east', order: 0, crossoverType: 'double', status: '运营中', note: '尖山路停车场出入段咽喉交叉渡线' },
+    { id: 'c_jianshanlu', kind: 'center-track', stationId: 'jianshanlu', side: 'east', order: 0, trackLayout: 'double-stub-return', hasScissors: true, hasReturnScissors: true, outerTracks: true, length: 78, status: '运营中', note: '尖山路停车线：中央双股和两条外侧停车线，两端接正线' },
 
     // 梅江会展中心西侧：单渡线
     { id: 'c_meijianghuizhanzhongxin', kind: 'crossover', stationId: 'meijianghuizhanzhongxin', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
@@ -122,9 +125,6 @@ const tianjinLine6Data: LineDataInput = {
     // 梅林路东侧：双股折返存车线（无剪刀渡，直接汇回正线）
     { id: 'ct_meilinlu', kind: 'center-track', stationId: 'meilinlu', side: 'east', order: 0, trackLayout: 'double-stub-return', hasScissors: false, length: 76, status: '运营中', note: '梅林路双股折返存车线' },
 
-    // 渌水道东侧：6/8号线联络线及贯通衔接尾轨（无车挡）
-    { id: 'sid_lushuidao_conn', kind: 'siding', stationId: 'lushuidao', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 42, label: '6/8号线联络线', targetLineName: '8号线', status: '运营中', note: '渌水道站连接8号线' },
-    { id: 'tail_lushuidao_east', kind: 'tail-track', stationId: 'lushuidao', side: 'east', order: 1, length: 64, trackCount: 2, hasBufferStop: false, status: '运营中', note: '渌水道东端衔接8号线尾轨' },
   ],
   depots: [
     {
@@ -140,20 +140,6 @@ const tianjinLine6Data: LineDataInput = {
         yDistance: 74,
       },
     },
-    {
-      id: 'd_jianshanlu',
-      name: '尖山路停车场',
-      status: '运营中',
-      note: '位于河西区尖山路地下，八字接轨尖山路—医大二院区间',
-      anchor: {
-        type: 'station',
-        stationId: 'jianshanlu',
-        side: 'east',
-        leadType: 'eight-way',
-        ySide: 'down',
-        yDistance: 84,
-      },
-    },
   ],
   customTracks: [],
 };
@@ -167,9 +153,12 @@ export const tianjinLine6: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine6Data),
   milestones: [
-    { eventDate: '2026-11-28', title: '8号线一期及西延线开通并与原6号线二期（渌水道至咸水沽西）贯通，6号线聚焦南孙庄至渌水道主线运营', targetType: 'station', targetId: 'lushuidao' },
-    { eventDate: '2026-10-17', title: '肿瘤医院站地下三线换乘通道正式投用，实现5/6/7号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan' },
-    { eventDate: '2026-08-03', title: '长期暂缓开通的北运河站正式开通初期运营，6号线全线40座车站全部投用', targetType: 'station', targetId: 'beiyunhe' },
-    { eventDate: '2021-12-28', title: '6号线延伸至渌水道站并开通二期工程，衔接8号线通道', targetType: 'station', targetId: 'lushuidao' },
+    { eventDate: '2026-11-28', title: '原6号线二期并入8号线', targetType: 'station', targetId: 'lushuidao', sourceUrl: baiduArticle('天津轨道交通8号线', 53448721) },
+    { eventDate: '2026-10-17', title: '肿瘤医院站开放7号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
+    { eventDate: '2026-08-03', title: '北运河站开通', targetType: 'station', targetId: 'beiyunhe', sourceUrl },
+    { eventDate: '2021-12-28', title: '梅林路至渌水道段开通', targetType: 'station', targetId: 'lushuidao', sourceUrl },
+    { eventDate: '2018-04-26', title: '南翠屏至梅林路段开通', targetType: 'line', sourceUrl },
+    { eventDate: '2016-12-31', title: '北段南孙庄至长虹公园开通', targetType: 'line', sourceUrl },
+    { eventDate: '2016-08-06', title: '首通段长虹公园至南翠屏开通', targetType: 'line', sourceUrl },
   ],
 };
