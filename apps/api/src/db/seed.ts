@@ -6,6 +6,36 @@ import { db, ensureSchema, DB_PATH } from './index.js';
 import { admins, cities, lineRevisions, lines, milestones } from './schema.js';
 import { SEED_CITIES, SEED_LINES } from './seed-data.js';
 
+const LEGACY_TIANJIN_COLORS: Readonly<Record<string, string>> = {
+  line1: '#D13438',
+  line2: '#E2C800',
+  line3: '#00A0C9',
+  line4: '#007C42',
+  line5: '#E56B07',
+  line6: '#B53784',
+  line7: '#BD8A43',
+  line8: '#75408E',
+  line9: '#004EA2',
+  line10: '#B8CA00',
+  line11: '#004186',
+  jinjing: '#E89CA4',
+  lineZ4: '#0078D4',
+};
+
+export function updateLegacyTianjinLineColors(): void {
+  db.transaction((tx) => {
+    for (const { cityCode, code, lineColor } of SEED_LINES) {
+      const legacyColor = LEGACY_TIANJIN_COLORS[code];
+      if (cityCode !== 'tianjin' || !legacyColor) continue;
+
+      tx.update(lines)
+        .set({ lineColor })
+        .where(and(eq(lines.cityCode, cityCode), eq(lines.code, code), eq(lines.lineColor, legacyColor)))
+        .run();
+    }
+  });
+}
+
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -138,8 +168,14 @@ export function runSeed(): void {
     db.insert(admins)
       .values({
         username: defaultUsername,
+        displayName: '系统超级管理员',
         passwordHash: hashPassword(defaultPassword),
-        role: 'admin',
+        role: 'super_admin',
+        scopeType: 'all',
+        allowedCitiesJson: null,
+        allowedLinesJson: null,
+        disabled: false,
+        mustChangePassword: false,
         createdAt: now,
       })
       .run();

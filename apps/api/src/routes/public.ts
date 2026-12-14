@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { LineDataSchema, StatusSummarySchema } from '@subway/shared';
 import { db } from '../db/index.js';
-import { cities, lines, milestones } from '../db/schema.js';
+import { cities, lines, milestones, progressSubmissions } from '../db/schema.js';
 
 export async function registerPublicRoutes(app: FastifyInstance) {
   app.get('/api/health', async () => {
@@ -20,6 +20,22 @@ export async function registerPublicRoutes(app: FastifyInstance) {
 
     const cityMap = new Map(allCities.map((c) => [c.code, c]));
 
+    const parsedSummaries = new Map(
+      allLines.map((l) => [l.id, StatusSummarySchema.parse(JSON.parse(l.statusSummaryJson))]),
+    );
+
+    const totalStations = allLines.reduce(
+      (sum, l) => sum + (parsedSummaries.get(l.id)?.totalStations ?? 0),
+      0,
+    );
+
+    const milestoneCount = db.select().from(milestones).all().length;
+    const approvedSubmissionCount = db
+      .select()
+      .from(progressSubmissions)
+      .where(eq(progressSubmissions.reviewStatus, 'approved'))
+      .all().length;
+
     const recentLines = allLines.slice(0, 6).map((l) => ({
       id: l.id,
       cityCode: l.cityCode,
@@ -29,7 +45,27 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       lineColor: l.lineColor,
       topology: l.topology,
       updatedAt: l.updatedAt,
-      statusSummary: StatusSummarySchema.parse(JSON.parse(l.statusSummaryJson)),
+      statusSummary: parsedSummaries.get(l.id)!,
+    }));
+
+    const cityMatrix = allCities.map((c) => ({
+      code: c.code,
+      name: c.name,
+      logoUrl: c.logoUrl,
+      sortOrder: c.sortOrder,
+      lines: allLines
+        .filter((l) => l.cityCode === c.code)
+        .sort((a, b) => a.id - b.id)
+        .map((l) => ({
+          id: l.id,
+          cityCode: l.cityCode,
+          code: l.code,
+          name: l.name,
+          lineColor: l.lineColor,
+          topology: l.topology,
+          updatedAt: l.updatedAt,
+          statusSummary: parsedSummaries.get(l.id)!,
+        })),
     }));
 
     const recentMilestones = db
@@ -46,6 +82,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       })
       .from(milestones)
       .innerJoin(lines, eq(milestones.lineId, lines.id))
+      .where(eq(lines.published, true))
       .orderBy(desc(milestones.eventDate), desc(milestones.id))
       .limit(6)
       .all()
@@ -57,6 +94,10 @@ export async function registerPublicRoutes(app: FastifyInstance) {
     return {
       cityCount: allCities.length,
       lineCount: allLines.length,
+      totalStations,
+      milestoneCount,
+      approvedSubmissionCount,
+      cities: cityMatrix,
       recentLines,
       recentMilestones,
     };
@@ -105,7 +146,13 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       const lineRow = db
         .select()
         .from(lines)
-        .where(and(eq(lines.cityCode, cityCode), eq(lines.code, lineCode)))
+        .where(
+          and(
+            eq(lines.cityCode, cityCode),
+            eq(lines.code, lineCode),
+            eq(lines.published, true),
+          ),
+        )
         .get();
       if (!lineRow) {
         return reply.code(404).send({ error: `Line not found: ${cityCode}/${lineCode}` });

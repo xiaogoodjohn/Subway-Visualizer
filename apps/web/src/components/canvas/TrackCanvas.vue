@@ -39,6 +39,7 @@
               stroke-opacity="0.38"
               stroke-linecap="round"
               stroke-linejoin="round"
+              class="selection-pulse"
             />
             <!-- Actual colored track -->
             <polyline
@@ -217,6 +218,7 @@
               fill="none"
               stroke="var(--fluent-accent)"
               stroke-width="3"
+              class="selection-pulse"
             />
 
             <!-- Ventilation shaft (square) -->
@@ -307,6 +309,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { select } from 'd3-selection';
+import 'd3-transition';
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 import {
   compileLineLayout,
@@ -322,6 +325,14 @@ import {
 } from '@subway/shared';
 import type { SelectedEntity } from '../../stores/app';
 
+export interface CanvasViewport {
+  x: number;
+  y: number;
+  k: number;
+  width: number;
+  height: number;
+}
+
 const props = defineProps<{
   lineData: LineData;
   theme: ThemeMode;
@@ -332,6 +343,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'select', entity: SelectedEntity): void;
   (e: 'zoom-change', k: number): void;
+  (e: 'viewport-change', viewport: CanvasViewport): void;
 }>();
 
 const containerRef = ref<HTMLDivElement | null>(null);
@@ -357,6 +369,13 @@ const tooltipState = ref({
 });
 
 let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | null = null;
+let resizeObserver: ResizeObserver | null = null;
+
+function emitViewport(t: ZoomTransform = zoomTransform.value) {
+  const width = containerRef.value?.clientWidth || 800;
+  const height = containerRef.value?.clientHeight || 500;
+  emit('viewport-change', { x: t.x, y: t.y, k: t.k, width, height });
+}
 
 function pointsToString(pts: Point2D[]): string {
   return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -382,17 +401,26 @@ function selectItem(
   emit('select', { entityKind, entityId, label, status, note });
 }
 
+function computeTooltipPos(clientX: number, clientY: number): { x: number; y: number } {
+  const x = Math.min(window.innerWidth - 260, Math.max(12, clientX + 14));
+  const nearBottom = clientY + 110 > window.innerHeight;
+  const y = nearBottom ? Math.max(12, clientY - 96) : Math.max(12, clientY - 24);
+  return { x, y };
+}
+
 function onPointerMove(e: MouseEvent) {
-  tooltipState.value.x = Math.min(window.innerWidth - 240, e.clientX + 14);
-  tooltipState.value.y = Math.max(12, e.clientY - 24);
+  const pos = computeTooltipPos(e.clientX, e.clientY);
+  tooltipState.value.x = pos.x;
+  tooltipState.value.y = pos.y;
 }
 
 function onStationEnter(e: MouseEvent, st: IRStationNode) {
   hoveredId.value = st.id;
+  const pos = computeTooltipPos(e.clientX, e.clientY);
   tooltipState.value = {
     visible: true,
-    x: e.clientX + 14,
-    y: e.clientY - 24,
+    x: pos.x,
+    y: pos.y,
     title: st.type === 'ventilation_shaft' ? `${st.name}（风井）` : st.name,
     status: st.status,
     subtitle: st.transferLines.length ? `换乘：${st.transferLines.join('、')}` : '',
@@ -402,10 +430,11 @@ function onStationEnter(e: MouseEvent, st: IRStationNode) {
 
 function onTrackEnter(e: MouseEvent, tr: IRTrack) {
   hoveredId.value = tr.entityId;
+  const pos = computeTooltipPos(e.clientX, e.clientY);
   tooltipState.value = {
     visible: true,
-    x: e.clientX + 14,
-    y: e.clientY - 24,
+    x: pos.x,
+    y: pos.y,
     title: tr.label || '轨道区段',
     status: tr.status,
     subtitle: tr.progress !== undefined ? `施工进度：${tr.progress}%` : '',
@@ -415,10 +444,11 @@ function onTrackEnter(e: MouseEvent, tr: IRTrack) {
 
 function onDepotEnter(e: MouseEvent, dep: IRDepotBox) {
   hoveredId.value = dep.id;
+  const pos = computeTooltipPos(e.clientX, e.clientY);
   tooltipState.value = {
     visible: true,
-    x: e.clientX + 14,
-    y: e.clientY - 24,
+    x: pos.x,
+    y: pos.y,
     title: dep.name,
     status: dep.status,
     subtitle: `接轨站：${dep.connectionLabel}`,
@@ -431,7 +461,17 @@ function onPointerLeave() {
   tooltipState.value.visible = false;
 }
 
-function fitToView() {
+function applyTransform(target: ZoomTransform, animate = true) {
+  if (!svgRef.value || !zoomBehavior) return;
+  const sel = select(svgRef.value);
+  if (animate) {
+    sel.transition().duration(300).call(zoomBehavior.transform, target);
+  } else {
+    sel.call(zoomBehavior.transform, target);
+  }
+}
+
+function fitToView(animate = true) {
   if (!svgRef.value || !containerRef.value || !zoomBehavior) return;
   const width = containerRef.value.clientWidth || 800;
   const height = containerRef.value.clientHeight || 500;
@@ -448,30 +488,67 @@ function fitToView() {
     : (width - b.width * scale) / 2 - b.minX * scale;
   const ty = (height - b.height * scale) / 2 - b.minY * scale;
 
-  select(svgRef.value).call(
-    zoomBehavior.transform,
-    zoomIdentity.translate(tx, ty).scale(scale),
-  );
+  applyTransform(zoomIdentity.translate(tx, ty).scale(scale), animate);
 }
 
 function zoomBy(factor: number) {
   if (!svgRef.value || !zoomBehavior) return;
-  select(svgRef.value).call(zoomBehavior.scaleBy, factor);
+  select(svgRef.value).transition().duration(220).call(zoomBehavior.scaleBy, factor);
 }
 
-function zoomToStation(stationId: string) {
-  if (!svgRef.value || !containerRef.value || !zoomBehavior) return;
-  const pos = ir.value.stationPositions[stationId];
-  if (!pos) return;
+function zoomToPoint(wx: number, wy: number, animate = true) {
+  if (!containerRef.value) return;
   const width = containerRef.value.clientWidth || 800;
   const height = containerRef.value.clientHeight || 500;
   const targetK = Math.max(1.15, zoomTransform.value.k);
-  const tx = width / 2 - pos.x * targetK;
-  const ty = height / 2 - pos.y * targetK;
-  select(svgRef.value).call(
-    zoomBehavior.transform,
-    zoomIdentity.translate(tx, ty).scale(targetK),
-  );
+  const tx = width / 2 - wx * targetK;
+  const ty = height / 2 - wy * targetK;
+  applyTransform(zoomIdentity.translate(tx, ty).scale(targetK), animate);
+}
+
+function zoomToStation(stationId: string) {
+  const pos = ir.value.stationPositions[stationId];
+  if (!pos) return;
+  zoomToPoint(pos.x, pos.y, true);
+}
+
+function zoomToEntity(kind: string, id: string): boolean {
+  if (kind === 'station') {
+    const pos = ir.value.stationPositions[id];
+    if (!pos) return false;
+    zoomToPoint(pos.x, pos.y, true);
+    return true;
+  }
+  if (kind === 'depot') {
+    const dep = ir.value.depots.find((d) => d.id === id);
+    if (!dep) return false;
+    zoomToPoint(dep.x + dep.width / 2, dep.y + dep.height / 2, true);
+    return true;
+  }
+  const matching = ir.value.tracks.filter((t) => t.entityId === id);
+  if (matching.length > 0) {
+    const allPts = matching.flatMap((t) => t.points);
+    const minX = Math.min(...allPts.map((p) => p.x));
+    const maxX = Math.max(...allPts.map((p) => p.x));
+    const minY = Math.min(...allPts.map((p) => p.y));
+    const maxY = Math.max(...allPts.map((p) => p.y));
+    zoomToPoint((minX + maxX) / 2, (minY + maxY) / 2, true);
+    return true;
+  }
+  const stPos = ir.value.stationPositions[id];
+  if (stPos) {
+    zoomToPoint(stPos.x, stPos.y, true);
+    return true;
+  }
+  return false;
+}
+
+function panToWorld(wx: number, wy: number) {
+  if (!containerRef.value) return;
+  const width = containerRef.value.clientWidth || 800;
+  const height = containerRef.value.clientHeight || 500;
+  const k = zoomTransform.value.k;
+  applyTransform(zoomIdentity.translate(width / 2 - wx * k, height / 2 - wy * k).scale(k), false);
 }
 
 onMounted(() => {
@@ -481,16 +558,24 @@ onMounted(() => {
     .on('zoom', (event) => {
       zoomTransform.value = event.transform;
       emit('zoom-change', event.transform.k);
+      emitViewport(event.transform);
     });
 
   select(svgRef.value).call(zoomBehavior);
-  fitToView();
+  fitToView(false);
+
+  if (containerRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      emitViewport();
+    });
+    resizeObserver.observe(containerRef.value);
+  }
 });
 
 watch(
   () => props.lineData,
   () => {
-    requestAnimationFrame(() => fitToView());
+    requestAnimationFrame(() => fitToView(false));
   },
 );
 
@@ -498,7 +583,15 @@ onBeforeUnmount(() => {
   if (svgRef.value) {
     select(svgRef.value).on('.zoom', null);
   }
+  resizeObserver?.disconnect();
 });
 
-defineExpose({ fitToView, zoomBy, zoomToStation });
+defineExpose({
+  fitToView,
+  zoomBy,
+  zoomToStation,
+  zoomToEntity,
+  panToWorld,
+  getIR: () => ir.value,
+});
 </script>

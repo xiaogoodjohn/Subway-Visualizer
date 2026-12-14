@@ -36,6 +36,30 @@ interface FacilityPort {
   connectedToDepot: boolean;
 }
 
+function computeStationDepotReach(
+  sideCrossoversCount: number,
+  anchor: Extract<Depot['anchor'], { type: 'station' }>,
+): { tapReach: number; footprintReach: number } {
+  const baseStartDist = 36 + sideCrossoversCount * 28 + 10;
+  const yDist = anchor.yDistance ?? 74;
+  const leadDiag = Math.abs(yDist - 15 - TRACK_SPACING);
+  const lead = anchor.leadLength ?? 56;
+
+  if (anchor.leadType === 'double') {
+    const tapReach = baseStartDist + 26;
+    const footprintReach = Math.max(36 + lead + 20, tapReach + leadDiag + 46);
+    return { tapReach, footprintReach };
+  }
+  if (anchor.leadType === 'eight-way') {
+    const tapReach = baseStartDist + 24 + leadDiag + 14;
+    const footprintReach = Math.max(36 + lead + 40, tapReach + 24);
+    return { tapReach, footprintReach };
+  }
+  const tapReach = baseStartDist;
+  const footprintReach = Math.max(36 + lead + 20, tapReach + leadDiag + 46);
+  return { tapReach, footprintReach };
+}
+
 function estimateFacilityFootprint(
   facilities: Facility[],
   depotsForStation: Depot[],
@@ -66,11 +90,11 @@ function estimateFacilityFootprint(
         break;
     }
   }
+  const sideCrossoversCount = facilities.filter((f) => f.kind === 'crossover').length;
   for (const d of depotsForStation) {
     if (d.anchor.type === 'station') {
-      const lead = d.anchor.leadLength ?? 56;
-      const needed = 36 + lead + (d.anchor.leadType === 'eight-way' ? 40 : 20);
-      cursor = Math.max(cursor, needed);
+      const { footprintReach } = computeStationDepotReach(sideCrossoversCount, d.anchor);
+      cursor = Math.max(cursor, footprintReach);
     }
   }
   return cursor;
@@ -1004,10 +1028,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
 
     // Also account for any station-anchored depot leads when computing tail-track extent
     const stationDepots = depotStationMap.get(key) ?? [];
+    const sideCrossoversCount = facList.filter((f) => f.kind === 'crossover').length;
     for (const d of stationDepots) {
       if (d.anchor.type === 'station') {
-        const leadEnd = 38 + (d.anchor.leadLength ?? 56) + 18;
-        maxFacilityReach = Math.max(maxFacilityReach, leadEnd);
+        const { tapReach } = computeStationDepotReach(sideCrossoversCount, d.anchor);
+        maxFacilityReach = Math.max(maxFacilityReach, tapReach + 12);
       }
     }
 

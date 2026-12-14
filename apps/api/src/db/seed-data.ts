@@ -1,60 +1,13 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
+import {
+  buildDoubleSegments,
+  type SeedCity,
+  type SeedLine,
+  type SeedMilestone,
+} from './lines/helpers.js';
+import { TIANJIN_NEW_LINES } from './lines/tianjin/index.js';
 
-export interface SeedCity {
-  code: string;
-  name: string;
-  logoUrl: string | null;
-  sortOrder: number;
-}
-
-export interface SeedMilestone {
-  eventDate: string;
-  title: string;
-  description?: string;
-  targetType: 'station' | 'segment' | 'facility' | 'depot' | 'line';
-  targetId?: string;
-  sourceUrl?: string;
-}
-
-export interface SeedLine {
-  cityCode: string;
-  code: string;
-  name: string;
-  lineColor: string;
-  backgroundUrl: string | null;
-  published: boolean;
-  data: LineDataInput;
-  milestones: SeedMilestone[];
-}
-
-function buildDoubleSegments(
-  pairs: Array<[string, string, string, number?]>,
-): NonNullable<LineDataInput['segments']> {
-  const result: NonNullable<LineDataInput['segments']> = [];
-  for (const [source, target, status, progress] of pairs) {
-    result.push(
-      {
-        id: `seg_${source}_${target}_up`,
-        source,
-        target,
-        direction: 'up',
-        trackType: 'double',
-        status,
-        progress,
-      },
-      {
-        id: `seg_${source}_${target}_down`,
-        source,
-        target,
-        direction: 'down',
-        trackType: 'double',
-        status,
-        progress,
-      },
-    );
-  }
-  return result;
-}
+export type { SeedCity, SeedLine, SeedMilestone };
 
 export const SEED_CITIES: SeedCity[] = [
   { code: 'tianjin', name: '天津', logoUrl: '/tianjin-logo.png', sortOrder: 1 },
@@ -218,24 +171,24 @@ const tianjinLine1Data: LineDataInput = {
 const tianjinLineZ4Data: LineDataInput = {
   topology: 'linear',
   stations: [
-    { id: 'zhaishang', name: '寨上', status: '试运行' },
-    { id: 'binhaizongyiyuan', name: '滨海总医院', status: '试运行' },
-    { id: 'zhongxinyugang', name: '中心渔港', status: '试运行' },
-    { id: 'yushadao', name: '玉砂道', status: '试运行', note: '工业园' },
-    { id: 'hangmugongyuan', name: '航母公园', status: '试运行' },
-    { id: 'ruanjianyuan', name: '软件园', status: '试运行', note: '航安道' },
-    { id: 'lvchuangyuan', name: '绿创园', status: '试运行', note: '南开中学' },
-    { id: 'heshunlu', name: '和顺路', status: '试运行', note: '玉林道' },
-    { id: 'zhongxinshengtaicheng', name: '中新生态城', status: '试运行', note: '生态城' },
-    { id: 'beitang', name: '北塘', status: '试运行', transferLines: ['Z2线'], note: '换乘Z2线' },
-    { id: 'kejidaxue', name: '科技大学', status: '装修' },
+    { id: 'zhaishang', name: '寨上', status: '运营中', platformType: 'side' },
+    { id: 'binhaizongyiyuan', name: '滨海总医院', status: '运营中', platformType: 'island', note: '图名汉沽医院' },
+    { id: 'zhongxinyugang', name: '中心渔港', status: '运营中', platformType: 'island' },
+    { id: 'yushadao', name: '玉砂道', status: '运营中', platformType: 'side', note: '工业园' },
+    { id: 'hangmugongyuan', name: '航母公园', status: '运营中', platformType: 'island' },
+    { id: 'ruanjianyuan', name: '软件园', status: '运营中', platformType: 'island', note: '航安道' },
+    { id: 'lvchuangyuan', name: '绿创园', status: '运营中', platformType: 'side', note: '南开中学' },
+    { id: 'heshunlu', name: '和顺路', status: '运营中', platformType: 'side', note: '玉林道' },
+    { id: 'zhongxinshengtaicheng', name: '中新生态城', status: '运营中', platformType: 'side', note: '生态城' },
+    { id: 'beitang', name: '北塘', status: '运营中', platformType: 'double-island-4', transferLines: ['Z2线'], note: '换乘Z2线（同台双岛四线换乘）' },
+    { id: 'kejidaxue', name: '科技大学', status: '装修', platformType: 'side', note: '未开通，仅供折返' },
     { id: 'dungoujing_1', name: '盾构井', status: '土方&主体施工', type: 'ventilation_shaft', note: '区间盾构风井' },
     { id: 'dijiudajie', name: '第九大街', status: '运营中' },
     { id: 'diwudajie', name: '第五大街', status: '盾构施工中' },
     { id: 'disandajie', name: '第三大街', status: '运营中' },
     { id: 'taida', name: '泰达', status: '运营中', transferLines: ['9号线'], note: '换乘9号线' },
     { id: 'binhaiwenhuazhongxin', name: '滨海文化中心', status: '运营中' },
-    { id: 'binhaizhan', name: '滨海站', status: '运营中', note: '预留换乘' },
+    { id: 'binhaizhan', name: '滨海站', status: '运营中', platformType: 'side', note: '预留换乘' },
     { id: 'rongrenlu', name: '融仁路', status: '运营中' },
     { id: 'jinlindao', name: '金临道', status: '运营中', transferLines: ['B1线'], note: '换乘B1线' },
     { id: 'daguchuanchang', name: '大沽船厂', status: '运营中' },
@@ -246,15 +199,15 @@ const tianjinLineZ4Data: LineDataInput = {
   ],
   segments: [
     ...buildDoubleSegments([
-      ['zhaishang', 'binhaizongyiyuan', '装修', 85],
-      ['binhaizongyiyuan', 'zhongxinyugang', '装修', 85],
-      ['zhongxinyugang', 'yushadao', '装修', 85],
-      ['yushadao', 'hangmugongyuan', '装修', 85],
-      ['hangmugongyuan', 'ruanjianyuan', '装修', 85],
-      ['ruanjianyuan', 'lvchuangyuan', '装修', 85],
-      ['lvchuangyuan', 'heshunlu', '装修', 85],
-      ['heshunlu', 'zhongxinshengtaicheng', '装修', 85],
-      ['zhongxinshengtaicheng', 'beitang', '装修', 85],
+      ['zhaishang', 'binhaizongyiyuan', '运营中', 100],
+      ['binhaizongyiyuan', 'zhongxinyugang', '运营中', 100],
+      ['zhongxinyugang', 'yushadao', '运营中', 100],
+      ['yushadao', 'hangmugongyuan', '运营中', 100],
+      ['hangmugongyuan', 'ruanjianyuan', '运营中', 100],
+      ['ruanjianyuan', 'lvchuangyuan', '运营中', 100],
+      ['lvchuangyuan', 'heshunlu', '运营中', 100],
+      ['heshunlu', 'zhongxinshengtaicheng', '运营中', 100],
+      ['zhongxinshengtaicheng', 'beitang', '运营中', 100],
       ['beitang', 'kejidaxue', '装修', 85],
       ['kejidaxue', 'dungoujing_1', '盾构施工中', 50],
       ['dungoujing_1', 'dijiudajie', '盾构施工中', 50],
@@ -279,17 +232,16 @@ const tianjinLineZ4Data: LineDataInput = {
     ]),
   ],
   facilities: [
-    { id: 'tail_zhaishang', kind: 'tail-track', stationId: 'zhaishang', side: 'west', order: 2, length: 76, trackCount: 2, hasBufferStop: true, status: '装修' },
-    { id: 'c_zhaishang', kind: 'crossover', stationId: 'zhaishang', side: 'west', order: 0, crossoverType: 'double', status: '装修', note: '折返线' },
-    { id: 'sid_zhaishang', kind: 'siding', stationId: 'zhaishang', side: 'west', order: 1, fromTrack: 'up', direction: 'out-up', sidingType: 'siding', length: 24, status: '装修' },
-    { id: 'c_binhai_w', kind: 'crossover', stationId: 'binhaizongyiyuan', side: 'west', order: 0, crossoverType: 'up-down', status: '装修' },
-    { id: 'c_binhai_e', kind: 'crossover', stationId: 'binhaizongyiyuan', side: 'east', order: 0, crossoverType: 'down-up', status: '装修' },
-    { id: 'c_yushadao', kind: 'crossover', stationId: 'yushadao', side: 'west', order: 0, crossoverType: 'up-down', status: '装修' },
-    { id: 'c_ruanjianyuan', kind: 'crossover', stationId: 'ruanjianyuan', side: 'east', order: 0, crossoverType: 'down-up', status: '装修' },
-    { id: 'sid_beitang', kind: 'siding', stationId: 'beitang', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'siding', length: 30, label: '北塘存车线', status: '装修' },
-    { id: 'c_beitang', kind: 'crossover', stationId: 'beitang', side: 'east', order: 0, crossoverType: 'up-down', status: '装修' },
-    { id: 'c_keji', kind: 'crossover', stationId: 'kejidaxue', side: 'west', order: 0, crossoverType: 'up-down', status: '装修' },
-    { id: 'c_taida', kind: 'crossover', stationId: 'taida', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
+    { id: 'c_zhaishang', kind: 'crossover', stationId: 'zhaishang', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '寨上西侧折返交叉渡线' },
+    { id: 'tail_zhaishang', kind: 'tail-track', stationId: 'zhaishang', side: 'west', order: 1, length: 76, trackCount: 2, hasBufferStop: true, status: '运营中', note: '寨上西端双线尽头尾轨' },
+    { id: 'c_binhai_w', kind: 'crossover', stationId: 'binhaizongyiyuan', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '汉沽车辆段接轨咽喉交叉渡线' },
+    { id: 'c_binhai_e', kind: 'crossover', stationId: 'binhaizongyiyuan', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中' },
+    { id: 'c_yushadao', kind: 'crossover', stationId: 'yushadao', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
+    { id: 'ct_hangmugongyuan', kind: 'center-track', stationId: 'hangmugongyuan', side: 'west', order: 0, trackLayout: 'double-stub-return', length: 76, hasScissors: true, status: '运营中', note: '航母公园西侧双股存车折返线（含剪刀渡线）' },
+    { id: 'sid_beitang', kind: 'siding', stationId: 'beitang', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'siding', length: 30, label: '北塘存车线', status: '运营中' },
+    { id: 'c_keji', kind: 'crossover', stationId: 'kejidaxue', side: 'west', order: 0, crossoverType: 'down-up', status: '装修' },
+    { id: 'c_diwudajie', kind: 'crossover', stationId: 'diwudajie', side: 'east', order: 0, crossoverType: 'up-down', status: '盾构施工中' },
+    { id: 'ct_binhaiwenhuazhongxin', kind: 'center-track', stationId: 'binhaiwenhuazhongxin', side: 'west', order: 0, trackLayout: 'double-stub-return', length: 76, hasScissors: true, status: '运营中', note: '滨海文化中心西侧双股存车折返线（含剪刀渡线）' },
     { id: 'c_binhaizhan', kind: 'crossover', stationId: 'binhaizhan', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
     { id: 'c_jinlindao', kind: 'crossover', stationId: 'jinlindao', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
     { id: 'c_dagu', kind: 'crossover', stationId: 'daguchuanchang', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
@@ -302,14 +254,15 @@ const tianjinLineZ4Data: LineDataInput = {
     {
       id: 'd_hangu',
       name: '汉沽车辆段',
-      status: '装修',
+      status: '运营中',
+      note: '双股出入段线接轨寨上东侧/滨海总医院（汉沽医院）西侧',
       anchor: {
         type: 'station',
-        stationId: 'zhaishang',
+        stationId: 'binhaizongyiyuan',
         side: 'west',
-        leadType: 'single',
-        ySide: 'down',
-        leadLength: 52,
+        leadType: 'double',
+        ySide: 'up',
+        leadLength: 56,
         yDistance: 84,
       },
     },
@@ -692,7 +645,7 @@ export const SEED_LINES: SeedLine[] = [
     cityCode: 'tianjin',
     code: 'line1',
     name: '1号线',
-    lineColor: '#D13438',
+    lineColor: '#CC0033',
     backgroundUrl: '/backgrounds/tianjin/line1/background.jpg',
     published: true,
     data: LineDataSchema.parse(tianjinLine1Data),
@@ -701,11 +654,15 @@ export const SEED_LINES: SeedLine[] = [
       { eventDate: '2019-12-28', title: '东延线李楼至双桥河区段正式开通试运营，衔接双桥河车辆段', targetType: 'depot', targetId: 'd_shuangqiaohe' },
     ],
   },
+  ...TIANJIN_NEW_LINES.map((line) => ({
+    ...line,
+    data: LineDataSchema.parse(line.data),
+  })),
   {
     cityCode: 'tianjin',
     code: 'lineZ4',
     name: 'Z4线',
-    lineColor: '#0078D4',
+    lineColor: '#A675FF',
     backgroundUrl: '/backgrounds/tianjin/lineZ4/background.jpg',
     published: true,
     data: LineDataSchema.parse(tianjinLineZ4Data),

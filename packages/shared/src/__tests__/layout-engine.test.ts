@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   LineDataSchema,
+  canAccessCity,
+  canAccessCityScope,
+  canAccessLineScope,
   compileLineLayout,
   computeLineStats,
   getStatusColor,
+  getStatusTextColor,
+  hasPermission,
   hitTestIR,
+  normalizeAdminRole,
+  validatePasswordStrength,
 } from '../index.js';
 import { SEED_LINES } from '../../../../apps/api/src/db/seed-data.js';
 
@@ -17,14 +24,127 @@ function getLine(cityCode: string, lineCode: string) {
 }
 
 describe('Shared Layout Engine & Track Geometry Compiler', () => {
-  it('validates all 5 migrated seed lines via Zod schema', () => {
-    expect(SEED_LINES).toHaveLength(5);
+  it('validates all 16 migrated seed lines via Zod schema', () => {
+    expect(SEED_LINES).toHaveLength(16);
     for (const line of SEED_LINES) {
       const parsed = LineDataSchema.parse(line.data);
       const ir = compileLineLayout(parsed);
       expect(ir.stations.length).toBeGreaterThan(0);
       expect(Number.isFinite(ir.bounds.width)).toBe(true);
       expect(Number.isFinite(ir.bounds.height)).toBe(true);
+    }
+  });
+
+  it('compiles all 13 Tianjin lines with valid references, zero station overlap, and complete facility/depot IR', () => {
+    const tianjinLines = SEED_LINES.filter((l) => l.cityCode === 'tianjin');
+    expect(tianjinLines).toHaveLength(13);
+
+    for (const line of tianjinLines) {
+      const data = LineDataSchema.parse(line.data);
+      const ir = compileLineLayout(data);
+      const stationIds = new Set(data.stations.map((s) => s.id));
+      const facilityIds = new Set(data.facilities.map((f) => f.id));
+
+      // All IDs unique within each collection
+      expect(stationIds.size).toBe(data.stations.length);
+      expect(new Set(data.segments.map((s) => s.id)).size).toBe(data.segments.length);
+      expect(facilityIds.size).toBe(data.facilities.length);
+      expect(new Set(data.depots.map((d) => d.id)).size).toBe(data.depots.length);
+      expect(new Set(data.customTracks.map((c) => c.id)).size).toBe(data.customTracks.length);
+
+      // No floating terminal facilities: outer side of first/last main station must have tail-track or balloon-loop if any facility/station-depot sits on it
+      const mainOrdered = data.stations.filter((s) => !s.hide && s.type !== 'virtual_end' && s.yLevel === 0);
+      const terminalChecks: Array<{ stId: string; side: 'west' | 'east' }> = [
+        { stId: mainOrdered[0].id, side: 'west' },
+        { stId: mainOrdered[mainOrdered.length - 1].id, side: 'east' },
+      ];
+      for (const { stId, side } of terminalChecks) {
+        const sideFacs = data.facilities.filter((f) => f.stationId === stId && f.side === side);
+        const sideDepots = data.depots.filter(
+          (d) => d.anchor.type === 'station' && d.anchor.stationId === stId && d.anchor.side === side,
+        );
+        const nonTailFacs = sideFacs.filter((f) => f.kind !== 'tail-track' && f.kind !== 'balloon-loop');
+        const hasLoop = sideFacs.some((f) => f.kind === 'balloon-loop');
+        const dirSign = side === 'west' ? -1 : 1;
+        const hasBridgedCenterDepot =
+          sideDepots.length === 0 &&
+          nonTailFacs.length === 1 &&
+          nonTailFacs[0].kind === 'center-track' &&
+          data.depots.some(
+            (d) => d.anchor.type === 'facility-end' && d.anchor.facilityId === nonTailFacs[0].id,
+          ) &&
+          data.customTracks.some(
+            (ct) =>
+              ct.points.some((p) => p.stationId === stId && p.dx === 0 && p.trackSlot === -1) &&
+              ct.points.some((p) => p.stationId === stId && p.dx === dirSign * 36 && p.trackSlot === -1),
+          ) &&
+          data.customTracks.some(
+            (ct) =>
+              ct.points.some((p) => p.stationId === stId && p.dx === 0 && p.trackSlot === 1) &&
+              ct.points.some((p) => p.stationId === stId && p.dx === dirSign * 36 && p.trackSlot === 1),
+          );
+        if ((nonTailFacs.length > 0 || sideDepots.length > 0) && !hasLoop && !hasBridgedCenterDepot) {
+          const tails = sideFacs.filter((f) => f.kind === 'tail-track');
+          expect(tails.length, `${line.code} ${stId} ${side} must have tail-track`).toBeGreaterThan(0);
+          const tailTracks = ir.tracks.filter((t) => tails.some((tf) => tf.id === t.entityId));
+          const tailMinX = Math.min(...tailTracks.flatMap((t) => t.points.map((p) => p.x)));
+          const tailMaxX = Math.max(...tailTracks.flatMap((t) => t.points.map((p) => p.x)));
+
+          for (const f of nonTailFacs) {
+            const fTracks = ir.tracks.filter((t) => t.entityId === f.id);
+            const anchorXs = f.kind === 'crossover' ? fTracks.flatMap((t) => t.points.map((p) => p.x)) : fTracks.map((t) => t.points[0].x);
+            for (const ax of anchorXs) {
+              expect(ax, `${line.code} ${f.id} X=${ax} outside tail [${tailMinX}, ${tailMaxX}]`).toBeGreaterThanOrEqual(tailMinX - 1);
+              expect(ax, `${line.code} ${f.id} X=${ax} outside tail [${tailMinX}, ${tailMaxX}]`).toBeLessThanOrEqual(tailMaxX + 1);
+            }
+          }
+          for (const d of sideDepots) {
+            const dTracks = ir.tracks.filter((t) => t.entityKind === 'depot' && t.entityId === d.id);
+            for (const dt of dTracks) {
+              const tapX = dt.points[0].x;
+              expect(tapX, `${line.code} ${d.id} tapX=${tapX} outside tail [${tailMinX}, ${tailMaxX}]`).toBeGreaterThanOrEqual(tailMinX - 1);
+              expect(tapX, `${line.code} ${d.id} tapX=${tapX} outside tail [${tailMinX}, ${tailMaxX}]`).toBeLessThanOrEqual(tailMaxX + 1);
+            }
+          }
+        }
+      }
+
+      // All segment references valid
+      for (const seg of data.segments) {
+        expect(stationIds.has(seg.source)).toBe(true);
+        expect(stationIds.has(seg.target)).toBe(true);
+      }
+
+      // All facility references valid & crossovers emit track geometry
+      for (const fac of data.facilities) {
+        expect(stationIds.has(fac.stationId)).toBe(true);
+        if (fac.kind === 'crossover') {
+          expect(ir.tracks.some((t) => t.entityId === fac.id)).toBe(true);
+        }
+      }
+
+      // All depot anchors valid & compile into IR depots
+      for (const dep of data.depots) {
+        if (dep.anchor.type === 'station') {
+          expect(stationIds.has(dep.anchor.stationId)).toBe(true);
+        } else {
+          expect(facilityIds.has(dep.anchor.facilityId)).toBe(true);
+        }
+      }
+      expect(ir.depots).toHaveLength(data.depots.length);
+
+      // All customTrack points reference valid stations
+      for (const ct of data.customTracks) {
+        for (const pt of ct.points) {
+          expect(stationIds.has(pt.stationId)).toBe(true);
+        }
+      }
+
+      // Zero adjacent main-line station overlap
+      const mainStations = ir.stations.filter((s) => s.yLevel === 0);
+      for (let i = 1; i < mainStations.length; i++) {
+        expect(mainStations[i].x - mainStations[i - 1].x).toBeGreaterThanOrEqual(112);
+      }
     }
   });
 
@@ -235,5 +355,59 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     for (let i = 1; i < mainStations.length; i++) {
       expect(mainStations[i].x - mainStations[i - 1].x).toBeGreaterThanOrEqual(112);
     }
+  });
+
+  it('computes accessible badge text colors and RBAC permission helpers', () => {
+    expect(getStatusTextColor('运营中', 'light')).toBe('#ffffff');
+    expect(getStatusTextColor('试运行', 'high-contrast')).toBe('#000000');
+    expect(getStatusTextColor('盾构施工中', 'high-contrast')).toBe('#000000');
+
+    expect(normalizeAdminRole('admin')).toBe('super_admin');
+    expect(normalizeAdminRole('editor')).toBe('editor');
+    expect(normalizeAdminRole('unknown')).toBe('reviewer');
+
+    expect(hasPermission('super_admin', 'admins:manage')).toBe(true);
+    expect(hasPermission('editor', 'tracks:edit')).toBe(true);
+    expect(hasPermission('editor', 'cities:write')).toBe(false);
+    expect(hasPermission('reviewer', 'submissions:review')).toBe(true);
+    expect(hasPermission('reviewer', 'tracks:edit')).toBe(false);
+
+    expect(canAccessCity('super_admin', ['tianjin'], 'beijing')).toBe(true);
+    expect(canAccessCity('editor', ['tianjin'], 'tianjin')).toBe(true);
+    expect(canAccessCity('editor', ['tianjin'], 'beijing')).toBe(false);
+    expect(canAccessCity('editor', null, 'beijing')).toBe(true);
+
+    expect(
+      canAccessCityScope(
+        { role: 'editor', scopeType: 'lines', allowedCities: null, allowedLines: ['tianjin/lineZ4'] },
+        'tianjin',
+      ),
+    ).toBe(true);
+    expect(
+      canAccessCityScope(
+        { role: 'editor', scopeType: 'lines', allowedCities: null, allowedLines: ['tianjin/lineZ4'] },
+        'beijing',
+      ),
+    ).toBe(false);
+    expect(
+      canAccessLineScope(
+        { role: 'editor', scopeType: 'lines', allowedCities: null, allowedLines: ['tianjin/lineZ4'] },
+        'tianjin',
+        'lineZ4',
+      ),
+    ).toBe(true);
+    expect(
+      canAccessLineScope(
+        { role: 'editor', scopeType: 'lines', allowedCities: null, allowedLines: ['tianjin/lineZ4'] },
+        'tianjin',
+        'line1',
+      ),
+    ).toBe(false);
+
+    expect(validatePasswordStrength('short').valid).toBe(false);
+    expect(validatePasswordStrength('admin123').valid).toBe(false);
+    expect(validatePasswordStrength('MyUser#2026', 'MyUser').valid).toBe(false);
+    expect(validatePasswordStrength('Subway#2026', 'editor').valid).toBe(true);
+    expect(validatePasswordStrength('longpassphrase12', 'editor').valid).toBe(true);
   });
 });

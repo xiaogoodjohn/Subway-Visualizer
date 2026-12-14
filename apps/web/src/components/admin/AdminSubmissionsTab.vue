@@ -52,15 +52,21 @@
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <span
-            class="px-2.5 py-0.5 rounded text-white font-medium"
-            :style="{ backgroundColor: getStatusColor(sub.beforeStatus, store.theme) }"
+            class="px-2.5 py-0.5 rounded font-medium"
+            :style="{
+              backgroundColor: getStatusColor(sub.beforeStatus, store.theme),
+              color: getStatusTextColor(sub.beforeStatus, store.theme),
+            }"
           >
             原：{{ sub.beforeStatus }}
           </span>
           <span>→</span>
           <span
-            class="px-2.5 py-0.5 rounded text-white font-medium"
-            :style="{ backgroundColor: getStatusColor(sub.proposedStatus, store.theme) }"
+            class="px-2.5 py-0.5 rounded font-medium"
+            :style="{
+              backgroundColor: getStatusColor(sub.proposedStatus, store.theme),
+              color: getStatusTextColor(sub.proposedStatus, store.theme),
+            }"
           >
             改为：{{ sub.proposedStatus }}
           </span>
@@ -95,7 +101,7 @@
 
         <!-- Moderation Controls -->
         <div
-          v-if="sub.reviewStatus === 'pending'"
+          v-if="sub.reviewStatus === 'pending' && canReview"
           class="pt-3 border-t border-[var(--fluent-border)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
         >
           <input
@@ -131,9 +137,17 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { getStatusColor } from '@subway/shared';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { getStatusColor, getStatusTextColor, type AdminPermission } from '@subway/shared';
 import { useAppStore } from '../../stores/app';
+
+const props = defineProps<{
+  permissions?: AdminPermission[];
+}>();
+
+const canReview = computed(
+  () => !props.permissions || props.permissions.includes('submissions:review'),
+);
 
 interface AdminSubmissionItem {
   id: number;

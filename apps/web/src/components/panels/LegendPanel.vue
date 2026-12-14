@@ -5,17 +5,21 @@
     @click.self="$emit('close')"
   >
     <div
-      class="fluent-card w-full md:max-w-lg rounded-t-2xl md:rounded-xl max-h-[82vh] flex flex-col overflow-hidden"
+      class="fluent-card w-full md:max-w-lg rounded-t-2xl md:rounded-xl max-h-[84vh] flex flex-col overflow-hidden"
       style="background-color: var(--fluent-surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none;"
     >
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-[var(--fluent-border)]">
-        <h3 class="text-base font-semibold m-0">配线与施工状态图例</h3>
+        <div class="flex items-center gap-2">
+          <MapIcon class="w-4 h-4 text-[var(--fluent-accent)]" />
+          <h3 class="text-base font-semibold m-0">配线与施工状态图例</h3>
+        </div>
         <button
           type="button"
-          class="fluent-btn rounded-md px-2.5 py-1 text-sm cursor-pointer"
+          class="fluent-btn rounded-md p-1.5 cursor-pointer inline-flex items-center justify-center"
+          aria-label="关闭图例"
           @click="$emit('close')"
         >
-          关闭
+          <X class="w-4 h-4" />
         </button>
       </div>
 
@@ -33,13 +37,18 @@
               :class="activeFilter === st ? 'border-[var(--fluent-accent)] bg-[var(--fluent-surface-hover)]' : 'border-[var(--fluent-border)] hover:bg-[var(--fluent-surface-hover)]'"
               @click="$emit('toggle-filter', st)"
             >
-              <span
-                class="w-6 h-1.5 rounded-full shrink-0"
-                :style="{
-                  backgroundColor: getStatusColor(st, theme),
-                  borderStyle: getTrackDashArray(st) ? 'dashed' : 'solid',
-                }"
-              />
+              <svg width="28" height="10" viewBox="0 0 28 10" class="shrink-0" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  :stroke="getStatusColor(st, theme)"
+                  :stroke-dasharray="getTrackDashArray(st)"
+                />
+              </svg>
               <div class="min-w-0">
                 <div class="font-medium truncate">{{ getStatusMeta(st).label }}</div>
                 <div class="text-[11px] text-[var(--fluent-text-secondary)] truncate">
@@ -56,19 +65,32 @@
           </h4>
           <div class="grid grid-cols-2 gap-2 text-xs text-[var(--fluent-text-secondary)]">
             <div class="flex items-center gap-2 p-2 rounded border border-[var(--fluent-border)]">
-              <span class="w-3.5 h-3.5 rounded-full bg-[var(--fluent-accent)] inline-block shrink-0" />
+              <svg width="22" height="18" viewBox="0 0 22 18" class="shrink-0" aria-hidden="true">
+                <circle cx="11" cy="9" r="6" fill="var(--fluent-accent)" />
+                <circle cx="11" cy="9" r="2.2" fill="var(--fluent-station-stroke)" />
+              </svg>
               <span>标准车站（内圈白点为换乘）</span>
             </div>
             <div class="flex items-center gap-2 p-2 rounded border border-[var(--fluent-border)]">
-              <span class="w-3.5 h-3.5 rounded-sm bg-[var(--fluent-accent)] inline-block shrink-0" />
+              <svg width="22" height="18" viewBox="0 0 22 18" class="shrink-0" aria-hidden="true">
+                <rect x="5" y="3" width="12" height="12" rx="2" fill="var(--fluent-accent)" />
+              </svg>
               <span>区间风井 / 盾构井</span>
             </div>
             <div class="flex items-center gap-2 p-2 rounded border border-[var(--fluent-border)]">
-              <span class="font-mono font-bold text-[var(--fluent-text-primary)]">/ \ X</span>
+              <svg width="22" height="18" viewBox="0 0 22 18" class="shrink-0" aria-hidden="true">
+                <line x1="2" y1="4" x2="20" y2="4" stroke="currentColor" stroke-width="1.8" />
+                <line x1="2" y1="14" x2="20" y2="14" stroke="currentColor" stroke-width="1.8" />
+                <line x1="6" y1="4" x2="16" y2="14" stroke="currentColor" stroke-width="1.6" />
+                <line x1="6" y1="14" x2="16" y2="4" stroke="currentColor" stroke-width="1.6" />
+              </svg>
               <span>单渡线 / 交叉渡线</span>
             </div>
             <div class="flex items-center gap-2 p-2 rounded border border-[var(--fluent-border)]">
-              <span class="font-mono font-bold text-[var(--fluent-text-primary)]">═┤</span>
+              <svg width="22" height="18" viewBox="0 0 22 18" class="shrink-0" aria-hidden="true">
+                <line x1="3" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="2" />
+                <line x1="16" y1="4" x2="16" y2="14" stroke="currentColor" stroke-width="2.5" />
+              </svg>
               <span>尽头停车线 / 车挡</span>
             </div>
           </div>
@@ -79,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { Map as MapIcon, X } from 'lucide-vue-next';
 import {
   LEGEND_STATUS_GROUPS,
   getStatusColor,

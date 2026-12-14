@@ -21,17 +21,30 @@ const MIME_TO_EXT: Record<string, string> = {
 };
 
 const ipRateBucket = new Map<string, { count: number; resetAt: number }>();
+const uploadRateBucket = new Map<string, { count: number; resetAt: number }>();
 
-function checkSubmissionRateLimit(ip: string): boolean {
+function checkBucketRateLimit(
+  bucket: Map<string, { count: number; resetAt: number }>,
+  ip: string,
+  limit: number,
+): boolean {
   const now = Date.now();
-  const entry = ipRateBucket.get(ip);
+  const entry = bucket.get(ip);
   if (!entry || now > entry.resetAt) {
-    ipRateBucket.set(ip, { count: 1, resetAt: now + 60_000 });
+    bucket.set(ip, { count: 1, resetAt: now + 60_000 });
     return true;
   }
-  if (entry.count >= 20) return false;
+  if (entry.count >= limit) return false;
   entry.count++;
   return true;
+}
+
+function checkSubmissionRateLimit(ip: string): boolean {
+  return checkBucketRateLimit(ipRateBucket, ip, 20);
+}
+
+function checkUploadRateLimit(ip: string): boolean {
+  return checkBucketRateLimit(uploadRateBucket, ip, 30);
 }
 
 function findCurrentTargetStatus(
@@ -59,6 +72,9 @@ export async function registerSubmissionRoutes(
   uploadsDir: string,
 ) {
   app.post('/api/uploads/image', async (request, reply) => {
+    if (!checkUploadRateLimit(request.ip || 'unknown')) {
+      return reply.code(429).send({ error: '图片上传过于频繁，请稍后再试' });
+    }
     const parsed = UploadImageSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: '无效的图片上传请求', details: parsed.error.flatten() });

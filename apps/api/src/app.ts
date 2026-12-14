@@ -6,10 +6,11 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { ensureSchema, db } from './db/index.js';
 import { cities } from './db/schema.js';
-import { runSeed } from './db/seed.js';
+import { runSeed, updateLegacyTianjinLineColors } from './db/seed.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerSubmissionRoutes } from './routes/submissions.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { getAllowedOrigins } from './utils/auth.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
@@ -29,6 +30,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const existingCities = db.select().from(cities).all();
   if (existingCities.length === 0) {
     runSeed();
+  } else {
+    updateLegacyTianjinLineColors();
+  }
+
+  if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+    console.warn(
+      '[security] WARNING: NODE_ENV=production without SESSION_SECRET set. Please configure a strong SESSION_SECRET.',
+    );
   }
 
   const app = Fastify({
@@ -36,8 +45,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     bodyLimit: 8 * 1024 * 1024, // allow base64 image uploads up to ~5MB raw
   });
 
+  const allowedOrigins = getAllowedOrigins();
   await app.register(cors, {
-    origin: true,
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.has(origin)) {
+        cb(null, true);
+        return;
+      }
+      cb(null, false);
+    },
     credentials: true,
   });
 

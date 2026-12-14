@@ -1,57 +1,46 @@
 <template>
   <div class="h-screen w-screen flex flex-col overflow-hidden bg-[var(--fluent-bg-canvas)]">
+    <!-- Line Theme Color Accent Ribbon -->
+    <div
+      class="h-[3px] w-full shrink-0 transition-colors duration-300"
+      :style="{ backgroundColor: store.currentLineDetail?.line.lineColor || 'var(--fluent-accent)' }"
+    />
+
     <!-- Top Header -->
-    <header class="fluent-card z-30 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+    <header class="fluent-card z-30 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <router-link
           to="/"
-          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm no-underline shrink-0"
+          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm no-underline shrink-0 inline-flex items-center gap-1"
           title="返回首页"
         >
-          ← 首页
+          <ArrowLeft class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">首页</span>
         </router-link>
 
-        <!-- City & Line Selectors -->
-        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <select
-            v-model="selectedCity"
-            @change="onCityChange"
-            aria-label="选择城市"
-            class="fluent-btn rounded-lg px-2 sm:px-3 py-1.5 text-xs sm:text-sm cursor-pointer min-w-[82px]"
-          >
-            <option value="" disabled>城市</option>
-            <option v-for="c in store.cities" :key="c.code" :value="c.code">
-              {{ c.name }}
-            </option>
-          </select>
-
-          <select
-            v-model="selectedLine"
-            @change="onLineChange"
-            :disabled="!selectedCity"
-            aria-label="选择线路"
-            class="fluent-btn rounded-lg px-2 sm:px-3 py-1.5 text-xs sm:text-sm cursor-pointer min-w-[92px]"
-          >
-            <option value="" disabled>选择线路</option>
-            <option v-for="l in availableLines" :key="l.code" :value="l.code">
-              {{ l.name }}
-            </option>
-          </select>
-        </div>
+        <CityLineSelector
+          :cities="store.cities"
+          :city-code="selectedCity"
+          :line-code="selectedLine"
+          @select="onSelectCityLine"
+        />
       </div>
 
       <!-- Station Quick Search (Desktop / Tablet) -->
       <div class="hidden md:flex items-center gap-2 max-w-xs flex-1 mx-2">
         <div class="relative w-full">
+          <Search class="w-3.5 h-3.5 text-[var(--fluent-text-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            ref="searchInputRef"
             v-model="stationQuery"
             type="text"
-            placeholder="搜站名快速定位..."
-            class="w-full rounded-lg px-3 py-1.5 text-xs border border-[var(--fluent-border-strong)] bg-[var(--fluent-surface-solid)] text-[var(--fluent-text-primary)]"
+            placeholder="搜站名快速定位 (Ctrl+K)..."
+            class="w-full rounded-lg pl-8 pr-3 py-1.5 text-xs border border-[var(--fluent-border-strong)] bg-[var(--fluent-surface-solid)] text-[var(--fluent-text-primary)]"
           />
           <div
             v-if="matchedStations.length > 0"
-            class="absolute left-0 right-0 top-full mt-1 fluent-card rounded-lg max-h-48 overflow-y-auto z-40 shadow-lg"
+            class="absolute left-0 right-0 top-full mt-1 fluent-card rounded-lg max-h-56 overflow-y-auto z-40 shadow-lg"
+            style="background-color: var(--fluent-surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none;"
           >
             <button
               v-for="st in matchedStations"
@@ -60,8 +49,16 @@
               class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--fluent-surface-hover)] flex items-center justify-between cursor-pointer border-0 bg-transparent text-[var(--fluent-text-primary)]"
               @click="locateStation(st.id, st.name, st.status, st.note)"
             >
-              <span>{{ st.name }}</span>
-              <span class="text-[11px] text-[var(--fluent-text-secondary)]">{{ st.status }}</span>
+              <span class="font-medium">{{ st.name }}</span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-medium"
+                :style="{
+                  backgroundColor: getStatusColor(st.status, store.theme),
+                  color: getStatusTextColor(st.status, store.theme),
+                }"
+              >
+                {{ st.status }}
+              </span>
             </button>
           </div>
         </div>
@@ -71,35 +68,87 @@
       <div class="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer"
+          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1.5"
           @click="showLegend = true"
           title="图例与筛选"
         >
-          图例
+          <Layers class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">图例</span>
         </button>
+
+        <!-- Export Menu -->
+        <div v-if="store.currentLineDetail" ref="exportMenuRef" class="relative hidden sm:block">
+          <button
+            type="button"
+            class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1.5"
+            title="导出高清配线图"
+            @click="exportMenuOpen = !exportMenuOpen"
+          >
+            <Download class="w-3.5 h-3.5" />
+            <span class="hidden lg:inline">导出</span>
+          </button>
+          <div
+            v-if="exportMenuOpen"
+            class="fluent-card absolute right-0 top-full mt-1.5 w-36 rounded-xl p-1 shadow-xl z-50 space-y-0.5"
+            style="background-color: var(--fluent-surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none;"
+          >
+            <button
+              type="button"
+              class="w-full text-left px-3 py-1.5 rounded-lg text-xs hover:bg-[var(--fluent-surface-hover)] cursor-pointer border-0 bg-transparent text-[var(--fluent-text-primary)]"
+              @click="handleExport('png')"
+            >
+              导出高清 PNG
+            </button>
+            <button
+              type="button"
+              class="w-full text-left px-3 py-1.5 rounded-lg text-xs hover:bg-[var(--fluent-surface-hover)] cursor-pointer border-0 bg-transparent text-[var(--fluent-text-primary)]"
+              @click="handleExport('svg')"
+            >
+              导出矢量 SVG
+            </button>
+          </div>
+        </div>
+
+        <button
+          v-if="store.currentLineDetail"
+          type="button"
+          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer hidden md:inline-flex items-center gap-1.5"
+          :title="copiedLink ? '已复制链接' : '复制当前视角链接'"
+          @click="copyShareLink"
+        >
+          <Check v-if="copiedLink" class="w-3.5 h-3.5 text-emerald-500" />
+          <Share2 v-else class="w-3.5 h-3.5" />
+        </button>
+
         <button
           type="button"
-          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer hidden sm:inline-flex"
+          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer hidden sm:inline-flex items-center gap-1.5"
           @click="showBackground = !showBackground"
           title="切换线路底图"
         >
-          {{ showBackground ? '底图开' : '底图关' }}
+          <ImageIcon class="w-3.5 h-3.5" />
+          <span class="hidden lg:inline">{{ showBackground ? '底图开' : '底图关' }}</span>
         </button>
+
         <button
           type="button"
-          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer"
+          class="fluent-btn rounded-lg p-1.5 sm:px-2.5 sm:py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1"
           @click="store.cycleTheme()"
-          title="切换主题"
+          title="切换主题：浅色 / 深色 / 高对比度"
         >
-          {{ themeIcon }}
+          <Moon v-if="store.theme === 'dark'" class="w-3.5 h-3.5" />
+          <Contrast v-else-if="store.theme === 'high-contrast'" class="w-3.5 h-3.5" />
+          <Sun v-else class="w-3.5 h-3.5" />
         </button>
+
         <button
           type="button"
-          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer"
+          class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1.5"
           :class="drawerOpen ? 'fluent-btn-primary' : ''"
           @click="drawerOpen = !drawerOpen"
         >
-          详情
+          <PanelRight class="w-3.5 h-3.5" />
+          <span>详情</span>
         </button>
       </div>
     </header>
@@ -136,7 +185,7 @@
           class="relative z-10 h-full flex flex-col items-center justify-center gap-3 text-sm text-[var(--fluent-text-secondary)] p-6"
         >
           <div>{{ store.lineError }}</div>
-          <button type="button" class="fluent-btn rounded-lg px-4 py-1.5 cursor-pointer" @click="onLineChange">
+          <button type="button" class="fluent-btn rounded-lg px-4 py-1.5 cursor-pointer" @click="reloadCurrentLine">
             重试
           </button>
         </div>
@@ -151,25 +200,31 @@
           :status-filter="store.activeStatusFilter"
           @select="handleEntitySelect"
           @zoom-change="(k) => (currentZoom = k)"
+          @viewport-change="(vp) => (currentViewport = vp)"
         />
 
         <div
           v-else
           class="relative z-10 h-full flex flex-col items-center justify-center gap-2 text-sm text-[var(--fluent-text-secondary)]"
         >
-          <span class="text-4xl">🚇</span>
+          <TrainFront class="w-10 h-10 opacity-60" />
           <span>请在上方选择城市和线路查看配线与施工进度</span>
         </div>
 
-        <!-- City Logo Badge (always light pill so dark city emblems stay sharp) -->
+        <!-- City Logo Badge -->
         <div
-          v-if="store.currentLineDetail?.city.logoUrl"
+          v-if="store.currentLineDetail"
           class="hidden sm:flex absolute top-3 right-3 z-20 rounded-xl px-3 py-1.5 items-center gap-2 pointer-events-none bg-white/95 text-[#1b1b1b] border border-black/15 shadow-sm"
         >
           <img
+            v-if="store.currentLineDetail.city.logoUrl"
             :src="store.currentLineDetail.city.logoUrl"
             :alt="store.currentLineDetail.city.name"
-            class="h-8 w-auto object-contain"
+            class="h-7 w-auto object-contain"
+          />
+          <span
+            class="w-2.5 h-2.5 rounded-full shrink-0"
+            :style="{ backgroundColor: store.currentLineDetail.line.lineColor }"
           />
           <span class="text-xs font-semibold">{{ store.currentLineDetail.line.name }}</span>
         </div>
@@ -177,8 +232,12 @@
         <!-- Active Filter Pill -->
         <div
           v-if="store.activeStatusFilter"
-          class="absolute top-3 left-3 fluent-card rounded-full px-3 py-1 text-xs flex items-center gap-2"
+          class="absolute top-3 left-3 z-20 fluent-card rounded-full px-3 py-1 text-xs flex items-center gap-2"
         >
+          <span
+            class="w-2 h-2 rounded-full"
+            :style="{ backgroundColor: getStatusColor(store.activeStatusFilter, store.theme) }"
+          />
           <span>筛选：<strong>{{ store.activeStatusFilter }}</strong></span>
           <button
             type="button"
@@ -189,36 +248,49 @@
           </button>
         </div>
 
-        <!-- Zoom Controls -->
+        <!-- Minimap (Bottom Left) -->
+        <TrackMinimap
+          v-if="store.currentLineDetail && currentIR"
+          :ir="currentIR"
+          :theme="store.theme"
+          :viewport="currentViewport"
+          @pan-to="(wx, wy) => canvasRef?.panToWorld(wx, wy)"
+        />
+
+        <!-- Zoom Controls (Bottom Right) -->
         <div
           v-if="store.currentLineDetail"
           class="absolute bottom-4 right-4 fluent-card rounded-xl p-1 flex items-center gap-1 z-20"
         >
           <button
             type="button"
-            class="fluent-btn rounded-lg w-8 h-8 flex items-center justify-center text-base cursor-pointer border-0"
+            class="fluent-btn rounded-lg w-8 h-8 flex items-center justify-center cursor-pointer border-0"
             @click="canvasRef?.zoomBy(0.8)"
             aria-label="缩小"
+            title="缩小 (-)"
           >
-            -
+            <ZoomOut class="w-4 h-4" />
           </button>
           <span class="text-xs tabular-nums w-11 text-center text-[var(--fluent-text-secondary)]">
             {{ Math.round(currentZoom * 100) }}%
           </span>
           <button
             type="button"
-            class="fluent-btn rounded-lg w-8 h-8 flex items-center justify-center text-base cursor-pointer border-0"
+            class="fluent-btn rounded-lg w-8 h-8 flex items-center justify-center cursor-pointer border-0"
             @click="canvasRef?.zoomBy(1.25)"
             aria-label="放大"
+            title="放大 (+)"
           >
-            +
+            <ZoomIn class="w-4 h-4" />
           </button>
           <button
             type="button"
-            class="fluent-btn rounded-lg px-2.5 h-8 text-xs cursor-pointer border-0"
+            class="fluent-btn rounded-lg px-2.5 h-8 text-xs cursor-pointer border-0 inline-flex items-center gap-1"
             @click="canvasRef?.fitToView()"
+            title="全线视图 (0)"
           >
-            全线
+            <Maximize2 class="w-3.5 h-3.5" />
+            <span>全线</span>
           </button>
         </div>
       </main>
@@ -228,21 +300,28 @@
         v-if="drawerOpen && store.currentLineDetail"
         class="fluent-card fixed md:static bottom-0 left-0 right-0 md:w-88 lg:w-96 max-h-[62vh] md:max-h-none md:h-full z-30 rounded-t-2xl md:rounded-none border-t md:border-t-0 md:border-l border-[var(--fluent-border)] flex flex-col overflow-hidden"
       >
-        <div class="px-4 py-3 border-b border-[var(--fluent-border)] flex items-center justify-between">
-          <div>
-            <h3 class="text-sm font-semibold m-0">
-              {{ store.currentLineDetail.city.name }}地铁{{ store.currentLineDetail.line.name }}
-            </h3>
-            <div class="text-[11px] text-[var(--fluent-text-secondary)] mt-0.5">
-              更新于 {{ formatDate(store.currentLineDetail.line.updatedAt) }}
+        <div class="px-4 py-3 border-b border-[var(--fluent-border)] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span
+              class="w-3 h-7 rounded-full shrink-0"
+              :style="{ backgroundColor: store.currentLineDetail.line.lineColor }"
+            />
+            <div class="min-w-0">
+              <h3 class="text-sm font-semibold m-0 truncate">
+                {{ store.currentLineDetail.city.name }}地铁{{ store.currentLineDetail.line.name }}
+              </h3>
+              <div class="text-[11px] text-[var(--fluent-text-secondary)] mt-0.5">
+                更新于 {{ formatDate(store.currentLineDetail.line.updatedAt) }}
+              </div>
             </div>
           </div>
           <button
             type="button"
-            class="fluent-btn rounded-md px-2 py-1 text-xs cursor-pointer"
+            class="fluent-btn rounded-md p-1.5 cursor-pointer inline-flex items-center justify-center"
+            aria-label="收起详情"
             @click="drawerOpen = false"
           >
-            收起
+            <X class="w-4 h-4" />
           </button>
         </div>
 
@@ -269,20 +348,29 @@
             </div>
           </div>
 
-          <!-- Completion Progress Summary -->
-          <div class="p-3 rounded-xl border border-[var(--fluent-border)] space-y-2">
+          <!-- Completion Progress & Multi-Status Breakdown -->
+          <div class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2.5">
             <div class="flex items-center justify-between text-xs">
               <span class="text-[var(--fluent-text-secondary)]">全线综合工程进度</span>
-              <span class="font-bold text-[var(--fluent-accent)]">
+              <span class="font-bold tabular-nums" :style="{ color: store.currentLineDetail.line.lineColor }">
                 {{ store.currentLineDetail.line.statusSummary.completionPercent }}%
               </span>
             </div>
-            <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+
+            <!-- Multi-Segment Stacked Breakdown Bar -->
+            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden flex">
               <div
-                class="h-full rounded-full bg-[var(--fluent-accent)] transition-all duration-300"
-                :style="{ width: `${store.currentLineDetail.line.statusSummary.completionPercent}%` }"
+                v-for="seg in breakdownSegments"
+                :key="seg.status"
+                class="h-full transition-all duration-300"
+                :style="{
+                  width: `${seg.percent}%`,
+                  backgroundColor: getStatusColor(seg.status, store.theme),
+                }"
+                :title="`${seg.status}: ${seg.count} 站 (${seg.percent.toFixed(0)}%)`"
               />
             </div>
+
             <div class="flex justify-between text-[11px] text-[var(--fluent-text-secondary)]">
               <span>
                 车站运营 {{ store.currentLineDetail.line.statusSummary.operatingStations }}/{{ store.currentLineDetail.line.statusSummary.totalStations }}
@@ -291,31 +379,88 @@
                 区间运营 {{ store.currentLineDetail.line.statusSummary.operatingSegments }}/{{ store.currentLineDetail.line.statusSummary.totalSegments }}
               </span>
             </div>
+
+            <!-- Clickable Status Chips -->
+            <div v-if="breakdownSegments.length > 0" class="flex flex-wrap gap-1 pt-1">
+              <button
+                v-for="seg in breakdownSegments"
+                :key="`chip_${seg.status}`"
+                type="button"
+                class="px-2 py-0.5 rounded-full text-[11px] border flex items-center gap-1 cursor-pointer transition-colors"
+                :class="
+                  store.activeStatusFilter === seg.status
+                    ? 'border-[var(--fluent-accent)] bg-[var(--fluent-surface-hover)] font-semibold'
+                    : 'border-[var(--fluent-border)] bg-transparent hover:bg-[var(--fluent-surface-hover)]'
+                "
+                @click="toggleFilter(seg.status)"
+              >
+                <span
+                  class="w-2 h-2 rounded-full"
+                  :style="{ backgroundColor: getStatusColor(seg.status, store.theme) }"
+                />
+                <span>{{ seg.status }} {{ seg.count }}</span>
+              </button>
+            </div>
           </div>
 
           <!-- Selected Entity Card -->
           <div
             v-if="store.selectedEntity"
-            class="p-3.5 rounded-xl border-2 border-[var(--fluent-accent)] space-y-2"
+            class="p-3.5 rounded-xl border-2 border-[var(--fluent-accent)] space-y-2.5"
           >
             <div class="flex items-center justify-between gap-2">
               <span class="font-semibold text-sm">{{ store.selectedEntity.label }}</span>
               <span
-                class="px-2 py-0.5 rounded-full text-[11px] font-medium text-white"
-                :style="{ backgroundColor: getStatusColor(store.selectedEntity.status, store.theme) }"
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                :style="{
+                  backgroundColor: getStatusColor(store.selectedEntity.status, store.theme),
+                  color: getStatusTextColor(store.selectedEntity.status, store.theme),
+                }"
               >
                 {{ store.selectedEntity.status }}
               </span>
             </div>
-            <p v-if="store.selectedEntity.note" class="text-xs text-[var(--fluent-text-secondary)] m-0">
+
+            <p v-if="store.selectedEntity.note" class="text-xs text-[var(--fluent-text-secondary)] m-0 leading-relaxed">
               {{ store.selectedEntity.note }}
             </p>
+
+            <!-- Transfer Station One-Click Jump -->
+            <div v-if="selectedTransferTargets.length > 0" class="space-y-1.5 pt-1 border-t border-[var(--fluent-border)]">
+              <div class="text-[11px] text-[var(--fluent-text-secondary)] flex items-center gap-1">
+                <ArrowRightLeft class="w-3 h-3" />
+                <span>站内换乘线路（点击跳转定位）</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="t in selectedTransferTargets"
+                  :key="t.label"
+                  type="button"
+                  :disabled="!t.lineCode"
+                  class="px-2 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 transition-colors"
+                  :class="
+                    t.lineCode
+                      ? 'border-[var(--fluent-border-strong)] hover:bg-[var(--fluent-surface-hover)] cursor-pointer bg-transparent text-[var(--fluent-text-primary)]'
+                      : 'border-[var(--fluent-border)] opacity-60 cursor-default bg-transparent text-[var(--fluent-text-secondary)]'
+                  "
+                  @click="jumpToTransferLine(t.lineCode)"
+                >
+                  <span
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :style="{ backgroundColor: t.lineColor || 'var(--fluent-text-secondary)' }"
+                  />
+                  <span>{{ t.label }}</span>
+                </button>
+              </div>
+            </div>
+
             <div class="pt-1">
               <router-link
                 :to="submitTargetRoute"
-                class="text-xs font-medium text-[var(--fluent-accent)] no-underline hover:underline"
+                class="text-xs font-medium text-[var(--fluent-accent)] no-underline hover:underline inline-flex items-center gap-1"
               >
-                提交该处施工进度更新 →
+                <span>提交该处施工进度更新</span>
+                <ArrowRight class="w-3 h-3" />
               </router-link>
             </div>
           </div>
@@ -337,7 +482,7 @@
                 :key="m.id"
                 type="button"
                 class="w-full text-left p-3 rounded-lg border border-[var(--fluent-border)] hover:bg-[var(--fluent-surface-hover)] cursor-pointer bg-transparent text-[var(--fluent-text-primary)]"
-                @click="focusMilestone(m.targetId)"
+                @click="focusMilestone(m)"
               >
                 <div class="text-[11px] text-[var(--fluent-text-secondary)] mb-1">{{ m.eventDate }}</div>
                 <div class="text-xs font-medium leading-relaxed">{{ m.title }}</div>
@@ -359,35 +504,58 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { getStatusColor } from '@subway/shared';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowRightLeft,
+  Check,
+  Contrast,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Maximize2,
+  Moon,
+  PanelRight,
+  Search,
+  Share2,
+  Sun,
+  TrainFront,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-vue-next';
+import { getStatusColor, getStatusTextColor, type Milestone } from '@subway/shared';
 import { useAppStore, type SelectedEntity } from '../stores/app';
-import TrackCanvas from '../components/canvas/TrackCanvas.vue';
+import TrackCanvas, { type CanvasViewport } from '../components/canvas/TrackCanvas.vue';
+import TrackMinimap from '../components/canvas/TrackMinimap.vue';
 import LegendPanel from '../components/panels/LegendPanel.vue';
+import CityLineSelector from '../components/panels/CityLineSelector.vue';
+import { downloadTrackPng, downloadTrackSvg } from '../utils/exportTrack';
 
 const route = useRoute();
 const router = useRouter();
 const store = useAppStore();
 
 const canvasRef = ref<InstanceType<typeof TrackCanvas> | null>(null);
+const searchInputRef = ref<HTMLInputElement | null>(null);
+const exportMenuRef = ref<HTMLElement | null>(null);
+
 const selectedCity = ref('');
 const selectedLine = ref('');
 const currentZoom = ref(1);
+const currentViewport = ref<CanvasViewport | null>(null);
 const showLegend = ref(false);
 const showBackground = ref(false);
+const exportMenuOpen = ref(false);
+const copiedLink = ref(false);
 const drawerOpen = ref(window.innerWidth >= 1024);
 const stationQuery = ref('');
 
-const themeIcon = computed(() => {
-  if (store.theme === 'dark') return '🌙';
-  if (store.theme === 'high-contrast') return '◐';
-  return '☀️';
-});
-
-const availableLines = computed(() => {
-  const city = store.cities.find((c) => c.code === selectedCity.value);
-  return city?.lines ?? [];
+const currentIR = computed(() => {
+  if (!store.currentLineDetail) return null;
+  return canvasRef.value?.getIR() ?? null;
 });
 
 const hasActiveBackground = computed(() => {
@@ -406,6 +574,43 @@ const matchedStations = computed(() => {
   return store.currentLineDetail.data.stations
     .filter((s) => !s.hide && s.name.toLowerCase().includes(q))
     .slice(0, 8);
+});
+
+const breakdownSegments = computed(() => {
+  const summary = store.currentLineDetail?.line.statusSummary;
+  if (!summary) return [];
+  const entries = Object.entries(summary.statusBreakdown);
+  const total = entries.reduce((sum, [, cnt]) => sum + cnt, 0);
+  if (total === 0) return [];
+  return entries
+    .map(([status, count]) => ({
+      status,
+      count,
+      percent: (count / total) * 100,
+    }))
+    .sort((a, b) => b.count - a.count);
+});
+
+const selectedTransferTargets = computed(() => {
+  const sel = store.selectedEntity;
+  const detail = store.currentLineDetail;
+  if (!sel || sel.entityKind !== 'station' || !detail) return [];
+  const station = detail.data.stations.find((s) => s.id === sel.entityId);
+  if (!station || !station.transferLines.length) return [];
+
+  const cityLines = store.cities.find((c) => c.code === detail.city.code)?.lines ?? [];
+  return station.transferLines.map((label) => {
+    const clean = label.replace(/\s+/g, '');
+    const matched = cityLines.find((l) => {
+      const lName = l.name.replace(/\s+/g, '');
+      return lName === clean || lName.includes(clean) || clean.includes(lName);
+    });
+    return {
+      label,
+      lineCode: matched?.code ?? null,
+      lineColor: matched?.lineColor ?? null,
+    };
+  });
 });
 
 const submitTargetRoute = computed(() => {
@@ -433,11 +638,48 @@ function locateStation(id: string, name: string, status: string, note?: string) 
     status,
     note,
   };
+  drawerOpen.value = true;
 }
 
-function focusMilestone(targetId?: string | null) {
-  if (targetId) {
-    canvasRef.value?.zoomToStation(targetId);
+function focusMilestone(m: Milestone) {
+  if (!m.targetId || !store.currentLineDetail) return;
+  const data = store.currentLineDetail.data;
+  const kind = m.targetType === 'line' ? 'station' : m.targetType;
+  canvasRef.value?.zoomToEntity(kind, m.targetId);
+
+  if (kind === 'station') {
+    const st = data.stations.find((s) => s.id === m.targetId);
+    if (st) {
+      store.selectedEntity = {
+        entityKind: 'station',
+        entityId: st.id,
+        label: st.name,
+        status: st.status,
+        note: st.note,
+      };
+    }
+  } else if (kind === 'segment') {
+    const seg = data.segments.find((s) => s.id === m.targetId);
+    if (seg) {
+      store.selectedEntity = {
+        entityKind: 'segment',
+        entityId: seg.id,
+        label: `${seg.source} → ${seg.target}`,
+        status: seg.status,
+        note: seg.note,
+      };
+    }
+  } else if (kind === 'depot') {
+    const dep = data.depots.find((d) => d.id === m.targetId);
+    if (dep) {
+      store.selectedEntity = {
+        entityKind: 'depot',
+        entityId: dep.id,
+        label: dep.name,
+        status: dep.status,
+        note: dep.note,
+      };
+    }
   }
 }
 
@@ -445,20 +687,88 @@ function toggleFilter(status: string) {
   store.activeStatusFilter = store.activeStatusFilter === status ? null : status;
 }
 
-async function onCityChange() {
-  const lines = availableLines.value;
-  if (lines.length > 0) {
-    selectedLine.value = lines[0].code;
-    await router.push(`/map/${selectedCity.value}/${selectedLine.value}`);
-  } else {
-    selectedLine.value = '';
-    store.currentLineDetail = null;
+async function onSelectCityLine(cityCode: string, lineCode: string) {
+  selectedCity.value = cityCode;
+  selectedLine.value = lineCode;
+  await router.push(`/map/${cityCode}/${lineCode}`);
+}
+
+async function reloadCurrentLine() {
+  if (selectedCity.value && selectedLine.value) {
+    await store.fetchLineDetail(selectedCity.value, selectedLine.value);
   }
 }
 
-async function onLineChange() {
-  if (selectedCity.value && selectedLine.value) {
-    await router.push(`/map/${selectedCity.value}/${selectedLine.value}`);
+async function jumpToTransferLine(targetLineCode: string | null) {
+  if (!targetLineCode || !store.currentLineDetail) return;
+  const stationName = store.selectedEntity?.label || '';
+  await router.push({
+    path: `/map/${store.currentLineDetail.city.code}/${targetLineCode}`,
+    query: stationName ? { stationName } : undefined,
+  });
+}
+
+async function handleExport(format: 'png' | 'svg') {
+  exportMenuOpen.value = false;
+  const ir = canvasRef.value?.getIR();
+  const detail = store.currentLineDetail;
+  if (!ir || !detail) return;
+
+  const opts = {
+    cityName: detail.city.name,
+    lineName: detail.line.name,
+    lineColor: detail.line.lineColor,
+    theme: store.theme,
+    updatedAt: detail.line.updatedAt,
+  };
+  if (format === 'svg') {
+    downloadTrackSvg(ir, opts);
+  } else {
+    await downloadTrackPng(ir, opts);
+  }
+}
+
+async function copyShareLink() {
+  const url = new URL(window.location.href);
+  if (store.selectedEntity?.entityKind === 'station') {
+    url.searchParams.set('station', store.selectedEntity.entityId);
+  } else {
+    url.searchParams.delete('station');
+  }
+  if (store.activeStatusFilter) {
+    url.searchParams.set('status', store.activeStatusFilter);
+  } else {
+    url.searchParams.delete('status');
+  }
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    copiedLink.value = true;
+    setTimeout(() => (copiedLink.value = false), 1800);
+  } catch {
+    // Fallback ignored
+  }
+}
+
+function applyRouteQueries() {
+  const detail = store.currentLineDetail;
+  if (!detail) return;
+  const qStatus = route.query.status as string | undefined;
+  if (qStatus) {
+    store.activeStatusFilter = qStatus;
+  }
+
+  const qStationId = route.query.station as string | undefined;
+  const qStationName = route.query.stationName as string | undefined;
+  const matched = qStationId
+    ? detail.data.stations.find((s) => s.id === qStationId)
+    : qStationName
+      ? detail.data.stations.find((s) => s.name === qStationName)
+      : undefined;
+
+  if (matched) {
+    requestAnimationFrame(() => {
+      locateStation(matched.id, matched.name, matched.status, matched.note);
+    });
   }
 }
 
@@ -470,6 +780,7 @@ async function syncFromRoute() {
     selectedCity.value = paramCity;
     selectedLine.value = paramLine;
     await store.fetchLineDetail(paramCity, paramLine);
+    applyRouteQueries();
     return;
   }
 
@@ -483,9 +794,48 @@ async function syncFromRoute() {
   }
 }
 
+function handleGlobalKeyDown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    searchInputRef.value?.focus();
+    return;
+  }
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    if (e.key === 'Escape') {
+      (e.target as HTMLElement).blur();
+    }
+    return;
+  }
+  if (e.key === '=' || e.key === '+') {
+    canvasRef.value?.zoomBy(1.25);
+  } else if (e.key === '-') {
+    canvasRef.value?.zoomBy(0.8);
+  } else if (e.key === '0') {
+    canvasRef.value?.fitToView();
+  } else if (e.key === 'Escape') {
+    exportMenuOpen.value = false;
+    showLegend.value = false;
+    store.selectedEntity = null;
+  }
+}
+
+function handleDocMouseDown(e: MouseEvent) {
+  if (exportMenuOpen.value && exportMenuRef.value && !exportMenuRef.value.contains(e.target as Node)) {
+    exportMenuOpen.value = false;
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeyDown);
+  document.addEventListener('mousedown', handleDocMouseDown);
   await store.fetchCities();
   await syncFromRoute();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeyDown);
+  document.removeEventListener('mousedown', handleDocMouseDown);
 });
 
 watch(
@@ -495,6 +845,7 @@ watch(
       selectedCity.value = nextCity as string;
       selectedLine.value = nextLine as string;
       await store.fetchLineDetail(selectedCity.value, selectedLine.value);
+      applyRouteQueries();
     }
   },
 );

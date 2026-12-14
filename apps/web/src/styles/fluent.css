@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root {
   --fluent-bg: #f3f3f3;
@@ -132,5 +133,33 @@ html, body {
 select option {
   background-color: var(--fluent-surface-solid);
   color: var(--fluent-text-primary);
+}
+
+@keyframes pulse-ring {
+  0%, 100% {
+    stroke-opacity: 0.9;
+  }
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+
+.selection-pulse {
+  animation: pulse-ring 1.8s ease-in-out infinite;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--fluent-border-strong);
+  border-radius: 9999px;
 }
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { BUILTIN_ROLES } from '@subway/shared';
 import * as schema from './schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -91,9 +92,121 @@ export function ensureSchema(): void {
     CREATE TABLE IF NOT EXISTS admins (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE,
+      display_name TEXT,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'admin',
+      role TEXT NOT NULL DEFAULT 'super_admin',
+      scope_type TEXT NOT NULL DEFAULT 'all',
+      allowed_cities_json TEXT,
+      allowed_lines_json TEXT,
+      disabled INTEGER NOT NULL DEFAULT 0,
+      must_change_password INTEGER NOT NULL DEFAULT 0,
+      failed_login_count INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      password_changed_at TEXT,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_roles (
+      code TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      permissions_json TEXT NOT NULL,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      ip TEXT,
+      user_agent TEXT,
+      last_active_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      admin_id INTEGER,
+      admin_username TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      detail TEXT,
+      ip TEXT,
+      user_agent TEXT,
+      result TEXT NOT NULL DEFAULT 'success',
       created_at TEXT NOT NULL
     );
   `);
+
+  // Safe schema migration for existing SQLite databases
+  const adminColumns = sqlite.prepare('PRAGMA table_info(admins)').all() as Array<{ name: string }>;
+  const colNames = new Set(adminColumns.map((c) => c.name));
+  if (!colNames.has('display_name')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN display_name TEXT');
+  }
+  if (!colNames.has('scope_type')) {
+    sqlite.exec("ALTER TABLE admins ADD COLUMN scope_type TEXT NOT NULL DEFAULT 'all'");
+  }
+  if (!colNames.has('allowed_cities_json')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN allowed_cities_json TEXT');
+  }
+  if (!colNames.has('allowed_lines_json')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN allowed_lines_json TEXT');
+  }
+  if (!colNames.has('disabled')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!colNames.has('must_change_password')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!colNames.has('failed_login_count')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!colNames.has('locked_until')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN locked_until TEXT');
+  }
+  if (!colNames.has('password_changed_at')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN password_changed_at TEXT');
+  }
+  if (!colNames.has('last_login_at')) {
+    sqlite.exec('ALTER TABLE admins ADD COLUMN last_login_at TEXT');
+  }
+  sqlite.exec("UPDATE admins SET role = 'super_admin' WHERE role = 'admin'");
+  sqlite.exec(
+    "UPDATE admins SET scope_type = 'cities' WHERE scope_type = 'all' AND allowed_cities_json IS NOT NULL AND allowed_cities_json != '' AND role != 'super_admin'",
+  );
+
+  const auditColumns = sqlite
+    .prepare('PRAGMA table_info(admin_audit_logs)')
+    .all() as Array<{ name: string }>;
+  const auditColNames = new Set(auditColumns.map((c) => c.name));
+  if (!auditColNames.has('ip')) {
+    sqlite.exec('ALTER TABLE admin_audit_logs ADD COLUMN ip TEXT');
+  }
+  if (!auditColNames.has('user_agent')) {
+    sqlite.exec('ALTER TABLE admin_audit_logs ADD COLUMN user_agent TEXT');
+  }
+  if (!auditColNames.has('result')) {
+    sqlite.exec("ALTER TABLE admin_audit_logs ADD COLUMN result TEXT NOT NULL DEFAULT 'success'");
+  }
+
+  // Upsert built-in system roles so role catalog is always synced
+  const now = new Date().toISOString();
+  const upsertRole = sqlite.prepare(`
+    INSERT INTO admin_roles (code, name, description, permissions_json, is_system, created_at)
+    VALUES (?, ?, ?, ?, 1, ?)
+    ON CONFLICT(code) DO UPDATE SET
+      name = excluded.name,
+      description = excluded.description,
+      permissions_json = excluded.permissions_json,
+      is_system = 1
+  `);
+  for (const r of BUILTIN_ROLES) {
+    upsertRole.run(r.role, r.label, r.description, JSON.stringify(r.permissions), now);
+  }
 }

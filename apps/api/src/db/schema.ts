@@ -81,7 +81,54 @@ export const progressSubmissions = sqliteTable('progress_submissions', {
 export const admins = sqliteTable('admins', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   username: text('username').notNull().unique(),
+  displayName: text('display_name'),
   passwordHash: text('password_hash').notNull(),
-  role: text('role').notNull().default('admin'),
+  role: text('role').notNull().default('super_admin'),
+  scopeType: text('scope_type').notNull().default('all'),
+  allowedCitiesJson: text('allowed_cities_json'),
+  allowedLinesJson: text('allowed_lines_json'),
+  disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
+  mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
+  failedLoginCount: integer('failed_login_count').notNull().default(0),
+  lockedUntil: text('locked_until'),
+  passwordChangedAt: text('password_changed_at'),
+  lastLoginAt: text('last_login_at'),
+  createdAt: text('created_at').notNull(),
+});
+
+export const adminRoles = sqliteTable('admin_roles', {
+  code: text('code').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  permissionsJson: text('permissions_json').notNull(),
+  isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+});
+
+export const adminSessions = sqliteTable('admin_sessions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  adminId: integer('admin_id')
+    .notNull()
+    .references(() => admins.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
+  lastActiveAt: text('last_active_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  revokedAt: text('revoked_at'),
+  createdAt: text('created_at').notNull(),
+});
+
+export const adminAuditLogs = sqliteTable('admin_audit_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  adminId: integer('admin_id'),
+  adminUsername: text('admin_username').notNull(),
+  action: text('action').notNull(),
+  targetType: text('target_type'),
+  targetId: text('target_id'),
+  detail: text('detail'),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
+  result: text('result').notNull().default('success'),
   createdAt: text('created_at').notNull(),
 });

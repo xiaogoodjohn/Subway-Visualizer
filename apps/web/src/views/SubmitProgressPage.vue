@@ -3,9 +3,10 @@
     <div class="max-w-6xl mx-auto space-y-6">
       <!-- Top Bar -->
       <header class="fluent-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <router-link to="/map" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline">
-            ← 返回线路图
+          <div class="flex items-center gap-2.5">
+          <router-link to="/map" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline inline-flex items-center gap-1">
+            <ArrowLeft class="w-3.5 h-3.5" />
+            <span>返回线路图</span>
           </router-link>
           <router-link to="/" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline">
             首页
@@ -18,10 +19,13 @@
           </router-link>
           <button
             type="button"
-            class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm cursor-pointer"
+            class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1.5"
             @click="store.cycleTheme()"
           >
-            {{ themeLabel }}
+            <Moon v-if="store.theme === 'dark'" class="w-3.5 h-3.5" />
+            <Contrast v-else-if="store.theme === 'high-contrast'" class="w-3.5 h-3.5" />
+            <Sun v-else class="w-3.5 h-3.5" />
+            <span>{{ themeLabel }}</span>
           </button>
         </div>
       </header>
@@ -299,15 +303,21 @@
 
               <div class="flex flex-wrap items-center gap-1.5">
                 <span
-                  class="px-2 py-0.5 rounded text-white text-[11px]"
-                  :style="{ backgroundColor: getStatusColor(item.beforeStatus, store.theme) }"
+                  class="px-2 py-0.5 rounded text-[11px] font-medium"
+                  :style="{
+                    backgroundColor: getStatusColor(item.beforeStatus, store.theme),
+                    color: getStatusTextColor(item.beforeStatus, store.theme),
+                  }"
                 >
                   {{ item.beforeStatus }}
                 </span>
                 <span>→</span>
                 <span
-                  class="px-2 py-0.5 rounded text-white text-[11px]"
-                  :style="{ backgroundColor: getStatusColor(item.proposedStatus, store.theme) }"
+                  class="px-2 py-0.5 rounded text-[11px] font-medium"
+                  :style="{
+                    backgroundColor: getStatusColor(item.proposedStatus, store.theme),
+                    color: getStatusTextColor(item.proposedStatus, store.theme),
+                  }"
                 >
                   {{ item.proposedStatus }}
                 </span>
@@ -348,7 +358,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { LEGEND_STATUS_GROUPS, getStatusColor, type LineData } from '@subway/shared';
+import { ArrowLeft, Contrast, Moon, Sun } from 'lucide-vue-next';
+import { LEGEND_STATUS_GROUPS, getStatusColor, getStatusTextColor, type LineData } from '@subway/shared';
 import { useAppStore } from '../stores/app';
 
 interface PublicSubmissionItem {
@@ -372,9 +383,9 @@ const route = useRoute();
 const store = useAppStore();
 
 const themeLabel = computed(() => {
-  if (store.theme === 'dark') return '🌙 深色';
-  if (store.theme === 'high-contrast') return '◐ 高对比';
-  return '☀️ 浅色';
+  if (store.theme === 'dark') return '深色';
+  if (store.theme === 'high-contrast') return '高对比';
+  return '浅色';
 });
 
 const targetLineData = ref<LineData | null>(null);

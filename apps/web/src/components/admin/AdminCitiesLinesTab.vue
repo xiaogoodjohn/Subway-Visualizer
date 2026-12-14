@@ -6,8 +6,8 @@
 
     <!-- Top Actions: Add City & Add Line -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <!-- Create City -->
-      <form class="fluent-card rounded-2xl p-5 space-y-3" @submit.prevent="createCity">
+      <!-- Create City (only for cities:write) -->
+      <form v-if="canWriteCities" class="fluent-card rounded-2xl p-5 space-y-3" @submit.prevent="createCity">
         <h3 class="text-sm font-semibold m-0">新增城市</h3>
         <div class="grid grid-cols-2 gap-2.5">
           <input
@@ -48,8 +48,8 @@
         </div>
       </form>
 
-      <!-- Create Line -->
-      <form class="fluent-card rounded-2xl p-5 space-y-3" @submit.prevent="createLine">
+      <!-- Create Line (only for lines:write) -->
+      <form v-if="canWriteLines" class="fluent-card rounded-2xl p-5 space-y-3" @submit.prevent="createLine">
         <h3 class="text-sm font-semibold m-0">新增线路</h3>
         <div class="grid grid-cols-2 gap-2.5">
           <select v-model="newLine.cityCode" required class="fluent-btn rounded-lg px-3 py-1.5 text-xs">
@@ -114,6 +114,7 @@
             </div>
           </div>
           <button
+            v-if="canDeleteCities"
             type="button"
             class="fluent-btn rounded-lg px-3 py-1 text-xs text-red-500 cursor-pointer"
             @click="deleteCity(city.code, city.name)"
@@ -148,6 +149,7 @@
 
               <div class="flex items-center gap-1.5 shrink-0">
                 <button
+                  v-if="canWriteLines"
                   type="button"
                   class="fluent-btn rounded-md px-2 py-1 text-[11px] cursor-pointer"
                   @click="togglePublish(line)"
@@ -155,6 +157,7 @@
                   {{ line.published ? '下线' : '发布' }}
                 </button>
                 <button
+                  v-if="canDeleteLines"
                   type="button"
                   class="fluent-btn rounded-md px-2 py-1 text-[11px] text-red-500 cursor-pointer"
                   @click="deleteLine(city.code, line.code, line.name)"
@@ -165,7 +168,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--fluent-border)]">
-              <label class="text-[11px] text-[var(--fluent-text-secondary)] cursor-pointer">
+              <label v-if="canWriteLines" class="text-[11px] text-[var(--fluent-text-secondary)] cursor-pointer">
                 换底图：
                 <input
                   type="file"
@@ -174,8 +177,10 @@
                   @change="(e) => uploadLineBackground(e, city.code, line.code)"
                 />
               </label>
+              <span v-else />
 
               <button
+                v-if="canEditTracks"
                 type="button"
                 class="fluent-btn-primary rounded-lg px-3 py-1 text-xs cursor-pointer"
                 @click="$emit('open-editor', city.code, line.code)"
@@ -191,8 +196,28 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import type { CityWithLines, LineSummary } from '@subway/shared';
+import { computed, onMounted, reactive, ref } from 'vue';
+import type { AdminPermission, CityWithLines, LineSummary } from '@subway/shared';
+
+const props = defineProps<{
+  permissions?: AdminPermission[];
+}>();
+
+const canWriteCities = computed(() =>
+  !props.permissions || props.permissions.includes('cities:write'),
+);
+const canDeleteCities = computed(() =>
+  !props.permissions || props.permissions.includes('cities:delete'),
+);
+const canWriteLines = computed(() =>
+  !props.permissions || props.permissions.includes('lines:write'),
+);
+const canDeleteLines = computed(() =>
+  !props.permissions || props.permissions.includes('lines:delete'),
+);
+const canEditTracks = computed(() =>
+  !props.permissions || props.permissions.includes('tracks:edit'),
+);
 
 const emit = defineEmits<{
   (e: 'open-editor', cityCode: string, lineCode: string): void;

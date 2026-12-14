@@ -14,6 +14,13 @@ const { sqlite } = await import('../db/index.js');
 let app: FastifyInstance;
 let adminCookie = '';
 
+function extractCookie(res: { headers: Record<string, string | string[] | number | undefined> }): string {
+  const setCookie = res.headers['set-cookie'];
+  const raw = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+  if (!raw || typeof raw !== 'string') throw new Error('Missing set-cookie header');
+  return raw.split(';')[0];
+}
+
 beforeAll(async () => {
   app = await buildApp({ logger: false, serveWeb: false });
 });
@@ -37,15 +44,73 @@ describe('Subway API Integration Tests', () => {
     const overview = await app.inject({ method: 'GET', url: '/api/overview' });
     expect(overview.statusCode).toBe(200);
     expect(overview.json().cityCount).toBe(3);
-    expect(overview.json().lineCount).toBe(5);
+    expect(overview.json().lineCount).toBe(16);
+    expect(overview.json().totalStations).toBeGreaterThan(200);
+    expect(overview.json().cities).toHaveLength(3);
+    expect(typeof overview.json().milestoneCount).toBe('number');
+    expect(typeof overview.json().approvedSubmissionCount).toBe('number');
 
     const citiesRes = await app.inject({ method: 'GET', url: '/api/cities' });
     expect(citiesRes.statusCode).toBe(200);
     expect(citiesRes.json()).toHaveLength(3);
+    const tianjinCity = citiesRes.json().find((c: { code: string }) => c.code === 'tianjin');
+    expect(tianjinCity?.lines).toHaveLength(13);
 
     const tj1 = await app.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
     expect(tj1.statusCode).toBe(200);
     expect(tj1.json().data.stations.length).toBe(33);
+  });
+
+  it('serves the Tianjin line colors from the workbook HEX column', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/cities' });
+    const tianjin = res.json().find((city: { code: string }) => city.code === 'tianjin');
+    const colors = Object.fromEntries(
+      tianjin.lines.map(({ code, lineColor }: { code: string; lineColor: string }) => [code, lineColor]),
+    );
+
+    expect(colors).toEqual({
+      line1: '#CC0033',
+      line2: '#CCCC00',
+      line3: '#0099CC',
+      line4: '#006633',
+      line5: '#CC6600',
+      line6: '#993366',
+      line7: '#B38033',
+      line8: '#663399',
+      line9: '#3366CC',
+      line10: '#99CC00',
+      line11: '#003EB3',
+      jinjing: '#CC99CC',
+      lineZ4: '#A675FF',
+    });
+  });
+
+  it('updates legacy Tianjin colors on startup without replacing other line data', async () => {
+    const readLine = sqlite.prepare('SELECT * FROM lines WHERE city_code = ? AND code = ?');
+    const setColor = sqlite.prepare('UPDATE lines SET line_color = ? WHERE city_code = ? AND code = ?');
+    const originalTianjin = readLine.get('tianjin', 'line1') as { line_color: string };
+    const originalCustom = readLine.get('tianjin', 'line2') as { line_color: string };
+    const originalBeijing = readLine.get('beijing', 'line1') as { line_color: string };
+
+    setColor.run('#D13438', 'tianjin', 'line1');
+    setColor.run('#123456', 'tianjin', 'line2');
+    setColor.run('#D13438', 'beijing', 'line1');
+
+    let restarted: FastifyInstance | undefined;
+    try {
+      restarted = await buildApp({ serveWeb: false });
+
+      const detail = await restarted.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
+      expect(detail.json().line.lineColor).toBe('#CC0033');
+      expect(readLine.get('tianjin', 'line1')).toEqual(originalTianjin);
+      expect(readLine.get('tianjin', 'line2')).toEqual({ ...originalCustom, line_color: '#123456' });
+      expect(readLine.get('beijing', 'line1')).toEqual({ ...originalBeijing, line_color: '#D13438' });
+    } finally {
+      setColor.run(originalTianjin.line_color, 'tianjin', 'line1');
+      setColor.run(originalCustom.line_color, 'tianjin', 'line2');
+      setColor.run(originalBeijing.line_color, 'beijing', 'line1');
+      await restarted?.close();
+    }
   });
 
   it('rejects unauthenticated admin requests and authenticates valid admin login', async () => {
@@ -59,11 +124,7 @@ describe('Subway API Integration Tests', () => {
     });
     expect(loginRes.statusCode).toBe(200);
     expect(loginRes.json().authenticated).toBe(true);
-
-    const setCookie = loginRes.headers['set-cookie'];
-    const rawCookie = Array.isArray(setCookie) ? setCookie[0] : setCookie;
-    expect(rawCookie).toBeTruthy();
-    adminCookie = rawCookie!.split(';')[0];
+    adminCookie = extractCookie(loginRes);
 
     const meRes = await app.inject({
       method: 'GET',
@@ -72,6 +133,7 @@ describe('Subway API Integration Tests', () => {
     });
     expect(meRes.statusCode).toBe(200);
     expect(meRes.json().authenticated).toBe(true);
+    expect(meRes.json().admin.permissions).toContain('roles:manage');
   });
 
   it('supports city/line CRUD, line data revision snapshots, and rollback', async () => {
@@ -181,5 +243,204 @@ describe('Subway API Integration Tests', () => {
     expect(
       updatedLine.json().milestones.some((m: { targetId: string }) => m.targetId === 'kejidaxue'),
     ).toBe(true);
+  });
+
+  it('enforces strong passwords, forced password change, brute-force lockout, custom roles, line scopes, and stateful sessions', async () => {
+    // 1. Draft line privacy
+    const draftLineRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/lines',
+      headers: { cookie: adminCookie },
+      payload: {
+        cityCode: 'tianjin',
+        code: 'line-draft-test',
+        name: '测试草稿线',
+        lineColor: '#FF5500',
+        topology: 'linear',
+        published: false,
+      },
+    });
+    expect(draftLineRes.statusCode).toBe(201);
+    expect((await app.inject({ method: 'GET', url: '/api/lines/tianjin/line-draft-test' })).statusCode).toBe(404);
+
+    // 2. Weak password rejected
+    const weakCreate = await app.inject({
+      method: 'POST',
+      url: '/api/admin/users',
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'weak_user',
+        password: '123',
+        role: 'editor',
+        scopeType: 'all',
+      },
+    });
+    expect(weakCreate.statusCode).toBe(400);
+
+    // 3. Create custom role (audit + submissions:read only)
+    const createRole = await app.inject({
+      method: 'POST',
+      url: '/api/admin/roles',
+      headers: { cookie: adminCookie },
+      payload: {
+        code: 'sub_observer',
+        name: '投稿观察员',
+        description: '仅查看投稿',
+        permissions: ['cities:read', 'submissions:read'],
+      },
+    });
+    expect(createRole.statusCode).toBe(201);
+
+    // 4. Create line-scoped editor with mustChangePassword=true
+    const createEditor = await app.inject({
+      method: 'POST',
+      url: '/api/admin/users',
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'z4_editor',
+        displayName: 'Z4线维护员',
+        password: 'TempPass#2026',
+        role: 'editor',
+        scopeType: 'lines',
+        allowedLines: ['tianjin/lineZ4'],
+        mustChangePassword: true,
+      },
+    });
+    expect(createEditor.statusCode).toBe(201);
+    const editorId = createEditor.json().id;
+
+    // Login from 2 devices before changing password
+    const login1 = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'z4_editor', password: 'TempPass#2026' },
+    });
+    expect(login1.statusCode).toBe(200);
+    expect(login1.json().admin.mustChangePassword).toBe(true);
+    const editorCookie1 = extractCookie(login1);
+
+    const login2 = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'z4_editor', password: 'TempPass#2026' },
+    });
+    const editorCookie2 = extractCookie(login2);
+
+    // Must change password blocks business routes until password updated
+    const blockedBeforePwd = await app.inject({
+      method: 'GET',
+      url: '/api/admin/lines/tianjin/lineZ4',
+      headers: { cookie: editorCookie1 },
+    });
+    expect(blockedBeforePwd.statusCode).toBe(403);
+    expect(blockedBeforePwd.json().code).toBe('PASSWORD_CHANGE_REQUIRED');
+
+    const changePwdRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/change-password',
+      headers: { cookie: editorCookie1 },
+      payload: { currentPassword: 'TempPass#2026', newPassword: 'NewStrong#2026' },
+    });
+    expect(changePwdRes.statusCode).toBe(200);
+    expect(changePwdRes.json().revokedOtherSessions).toBeGreaterThanOrEqual(1);
+
+    // Other device session was automatically revoked
+    const revokedOther = await app.inject({
+      method: 'GET',
+      url: '/api/admin/me',
+      headers: { cookie: editorCookie2 },
+    });
+    expect(revokedOther.json().authenticated).toBe(false);
+
+    // 5. Line-level scope enforcement: can access tianjin/lineZ4, 403 on tianjin/line1 & beijing/line1
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/lineZ4', headers: { cookie: editorCookie1 } })).statusCode,
+    ).toBe(200);
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/line1', headers: { cookie: editorCookie1 } })).statusCode,
+    ).toBe(403);
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/beijing/line1', headers: { cookie: editorCookie1 } })).statusCode,
+    ).toBe(403);
+
+    // 6. Custom role user enforcement
+    const createCustomUser = await app.inject({
+      method: 'POST',
+      url: '/api/admin/users',
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'obs_user',
+        password: 'ObsUser#2026',
+        role: 'sub_observer',
+        scopeType: 'cities',
+        allowedCities: ['tianjin'],
+        mustChangePassword: false,
+      },
+    });
+    expect(createCustomUser.statusCode).toBe(201);
+    const customUserId = createCustomUser.json().id;
+
+    const obsLogin = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+    });
+    const obsCookie = extractCookie(obsLogin);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/submissions', headers: { cookie: obsCookie } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/admin/cities', headers: { cookie: obsCookie }, payload: { code: 'x', name: 'X' } })).statusCode).toBe(403);
+
+    // 7. Brute-force lockout after 5 wrong passwords + super admin unlock
+    for (let i = 0; i < 5; i++) {
+      const failRes = await app.inject({
+        method: 'POST',
+        url: '/api/admin/login',
+        payload: { username: 'obs_user', password: 'WrongPassword#1' },
+      });
+      expect(failRes.statusCode).toBe(401);
+    }
+    const lockedRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+    });
+    expect(lockedRes.statusCode).toBe(423);
+
+    const unlockRes = await app.inject({
+      method: 'POST',
+      url: `/api/admin/users/${customUserId}/unlock`,
+      headers: { cookie: adminCookie },
+    });
+    expect(unlockRes.statusCode).toBe(200);
+    const afterUnlock = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+    });
+    expect(afterUnlock.statusCode).toBe(200);
+
+    // 8. Paginated & filtered audit logs capture denied & failed events
+    const deniedLogs = await app.inject({
+      method: 'GET',
+      url: '/api/admin/audit-logs?result=denied&page=1&pageSize=10',
+      headers: { cookie: adminCookie },
+    });
+    expect(deniedLogs.statusCode).toBe(200);
+    expect(deniedLogs.json().total).toBeGreaterThanOrEqual(1);
+    expect(deniedLogs.json().items.some((l: { result: string }) => l.result === 'denied')).toBe(true);
+
+    // 9. Global active sessions view & revoke
+    const sessionsRes = await app.inject({
+      method: 'GET',
+      url: '/api/admin/sessions',
+      headers: { cookie: adminCookie },
+    });
+    expect(sessionsRes.statusCode).toBe(200);
+    expect(sessionsRes.json().length).toBeGreaterThanOrEqual(2);
+
+    // Cleanup
+    await app.inject({ method: 'DELETE', url: '/api/admin/lines/tianjin/line-draft-test', headers: { cookie: adminCookie } });
+    await app.inject({ method: 'DELETE', url: `/api/admin/users/${editorId}`, headers: { cookie: adminCookie } });
+    await app.inject({ method: 'DELETE', url: `/api/admin/users/${customUserId}`, headers: { cookie: adminCookie } });
+    await app.inject({ method: 'DELETE', url: '/api/admin/roles/sub_observer', headers: { cookie: adminCookie } });
   });
 });

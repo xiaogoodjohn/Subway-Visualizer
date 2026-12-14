@@ -27,11 +27,12 @@
           </button>
           <button
             type="button"
-            class="px-2.5 py-1.5 text-xs cursor-pointer border-0"
+            class="px-2.5 py-1.5 text-xs cursor-pointer border-0 inline-flex items-center gap-1"
             :class="brushMode ? 'fluent-btn-primary' : 'bg-transparent text-[var(--fluent-text-primary)]'"
             @click="brushMode = true"
           >
-            🖌️ 进度画笔
+            <Paintbrush class="w-3.5 h-3.5" />
+            <span>进度画笔</span>
           </button>
         </div>
       </div>
@@ -54,7 +55,7 @@
         <button type="button" class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs cursor-pointer" @click="openJsonModal">
           JSON 导入/导出
         </button>
-        <button type="button" class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs cursor-pointer" @click="openRevisions">
+        <button v-if="canRollback" type="button" class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs cursor-pointer" @click="openRevisions">
           版本回滚
         </button>
       </div>
@@ -277,10 +278,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { Paintbrush } from 'lucide-vue-next';
 import {
   ALL_CANONICAL_STATUSES,
   LineDataSchema,
   getStatusColor,
+  type AdminPermission,
   type CityWithLines,
   type LineData,
   type Milestone,
@@ -292,7 +295,12 @@ import EditorFacilitiesPanel from './EditorFacilitiesPanel.vue';
 const props = defineProps<{
   initialCity?: string;
   initialLine?: string;
+  permissions?: AdminPermission[];
 }>();
+
+const canRollback = computed(
+  () => !props.permissions || props.permissions.includes('tracks:rollback'),
+);
 
 const emit = defineEmits<{
   (e: 'refresh-public'): void;
@@ -359,7 +367,7 @@ async function loadLine() {
   statusBanner.value = null;
   errorBanner.value = null;
   const res = await fetch(
-    `/api/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}`,
+    `/api/admin/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}`,
   );
   if (!res.ok) {
     errorBanner.value = '加载线路失败';
