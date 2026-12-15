@@ -2,17 +2,15 @@ import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
-  ADMIN_ROLE_META,
   AdminPermissionSchema,
   canAccessCityScope,
   canAccessLineScope,
-  getRolePermissions,
   hasPermission,
-  normalizeAdminRole,
+  resolveBuiltinRole,
   type AdminPermission,
   type AdminScopeType,
 } from '@subway/shared';
-import { db } from '../db/index.js';
+import { db, sqlite } from '../db/index.js';
 import { adminAuditLogs, adminRoles, adminSessions, admins } from '../db/schema.js';
 
 export const SESSION_COOKIE_NAME = 'subway_session';
@@ -104,6 +102,8 @@ export function extractUserAgentSummary(request: FastifyRequest): string | null 
   return ua.slice(0, 200);
 }
 
+export const DUMMY_PASSWORD_HASH = hashPassword('Subway#DummyTimingPad2026!');
+
 export function resolveRoleMetadata(roleCode: string): {
   role: string;
   roleName: string;
@@ -129,11 +129,18 @@ export function resolveRoleMetadata(roleCode: string): {
       permissions: perms,
     };
   }
-  const normalized = normalizeAdminRole(effectiveCode);
+  const builtin = resolveBuiltinRole(effectiveCode);
+  if (builtin) {
+    return {
+      role: builtin,
+      roleName: builtin,
+      permissions: [],
+    };
+  }
   return {
-    role: normalized,
-    roleName: ADMIN_ROLE_META[normalized].label,
-    permissions: getRolePermissions(normalized),
+    role: effectiveCode,
+    roleName: effectiveCode,
+    permissions: [],
   };
 }
 
@@ -184,41 +191,67 @@ export function revokeSessionById(sessionId: number): void {
 
 export function revokeAllAdminSessions(adminId: number, exceptSessionId?: number): number {
   const now = new Date().toISOString();
-  const activeRows = db
-    .select({ id: adminSessions.id })
-    .from(adminSessions)
-    .where(and(eq(adminSessions.adminId, adminId), isNull(adminSessions.revokedAt)))
-    .all();
-
-  let count = 0;
-  for (const r of activeRows) {
-    if (exceptSessionId !== undefined && r.id === exceptSessionId) continue;
-    db.update(adminSessions).set({ revokedAt: now }).where(eq(adminSessions.id, r.id)).run();
-    count++;
+  const whereClause =
+    exceptSessionId !== undefined
+      ? and(
+          eq(adminSessions.adminId, adminId),
+          isNull(adminSessions.revokedAt),
+          // ne is imported below? Let's use raw sqlite or drizzle ne
+        )
+      : and(eq(adminSessions.adminId, adminId), isNull(adminSessions.revokedAt));
+  void whereClause;
+  if (exceptSessionId !== undefined) {
+    const info = sqlite
+      .prepare('UPDATE admin_sessions SET revoked_at = ? WHERE admin_id = ? AND revoked_at IS NULL AND id != ?')
+      .run(now, adminId, exceptSessionId);
+    return info.changes;
   }
-  return count;
+  const info = sqlite
+    .prepare('UPDATE admin_sessions SET revoked_at = ? WHERE admin_id = ? AND revoked_at IS NULL')
+    .run(now, adminId);
+  return info.changes;
+}
+
+export function pruneExpiredSessions(): number {
+  const now = new Date().toISOString();
+  const info = sqlite
+    .prepare('DELETE FROM admin_sessions WHERE expires_at <= ?')
+    .run(now);
+  return info.changes;
 }
 
 export function parseCookies(cookieHeader?: string): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result: Record<string, string> = Object.create(null);
   if (!cookieHeader) return result;
   for (const part of cookieHeader.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) result[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
+    }
   }
   return result;
 }
 
+function isCookieSecure(): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (process.env.COOKIE_SECURE === 'false') return false;
+  return process.env.NODE_ENV === 'production';
+}
+
 export function buildSessionCookie(token: string): string {
-  const secure = process.env.COOKIE_SECURE === 'true' ? '; Secure' : '';
+  const secure = isCookieSecure() ? '; Secure' : '';
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure}`;
 }
 
 export function buildClearSessionCookie(): string {
-  return `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+  const secure = isCookieSecure() ? '; Secure' : '';
+  return `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`;
 }
 
 export function getRawSessionToken(request: FastifyRequest): string | null {
@@ -320,20 +353,23 @@ export async function requirePasswordChanged(request: FastifyRequest, reply: Fas
 }
 
 export function getAllowedOrigins(): Set<string> {
-  const defaults = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:3001',
-    'http://127.0.0.1:3001',
-  ];
+  const origins: string[] = [];
+  if (process.env.NODE_ENV !== 'production') {
+    origins.push(
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'http://localhost:3001',
+      'http://127.0.0.1:3001',
+    );
+  }
   const envRaw = process.env.CORS_ALLOWED_ORIGINS;
   if (envRaw) {
     for (const part of envRaw.split(',')) {
       const trimmed = part.trim();
-      if (trimmed) defaults.push(trimmed);
+      if (trimmed) origins.push(trimmed);
     }
   }
-  return new Set(defaults);
+  return new Set(origins);
 }
 
 export async function requireCsrfOriginCheck(request: FastifyRequest, reply: FastifyReply) {
@@ -341,19 +377,29 @@ export async function requireCsrfOriginCheck(request: FastifyRequest, reply: Fas
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
 
   const originHeader = request.headers.origin;
-  if (!originHeader) return; // Non-browser clients / same-process inject / curl without Origin
+  const refererHeader = request.headers.referer;
+  const candidateOrigin = originHeader || (typeof refererHeader === 'string' ? refererHeader : '');
+  if (!candidateOrigin) return; // Non-browser clients / same-process inject / curl without Origin or Referer
 
+  let parsedOrigin: URL | null = null;
+  try {
+    parsedOrigin = new URL(candidateOrigin);
+  } catch {
+    parsedOrigin = null;
+  }
+
+  const normalizedOrigin = parsedOrigin ? parsedOrigin.origin : candidateOrigin;
   const allowed = getAllowedOrigins();
-  if (allowed.has(originHeader)) return;
+  if (allowed.has(normalizedOrigin)) return;
 
   const hostHeader = request.headers.host;
-  try {
-    const parsedOrigin = new URL(originHeader);
-    if (hostHeader && parsedOrigin.host === hostHeader) {
-      return;
-    }
-  } catch {
-    // malformed origin falls through to reject
+  if (
+    parsedOrigin &&
+    (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') &&
+    hostHeader &&
+    parsedOrigin.host === hostHeader
+  ) {
+    return;
   }
 
   writeAuditLog(
@@ -361,7 +407,7 @@ export async function requireCsrfOriginCheck(request: FastifyRequest, reply: Fas
     'security.csrf_blocked',
     'http',
     request.url,
-    `拦截非法跨站来源 Origin=${originHeader}`,
+    `拦截非法跨站来源 Origin=${candidateOrigin}`,
     { request, result: 'denied' },
   );
   return reply.code(403).send({ error: '安全校验失败：不允许的跨站请求来源' });

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
@@ -8,6 +8,7 @@ import { LineDataSchema, SubmissionCreateSchema, type LineData } from '@subway/s
 import { db } from '../db/index.js';
 import { cities, lines, progressSubmissions } from '../db/schema.js';
 import { issueCaptcha, verifyCaptcha } from '../utils/captcha.js';
+import { BoundedRateLimiter } from '../utils/rate-limit.js';
 
 const UploadImageSchema = z.object({
   filename: z.string().min(1).max(200),
@@ -26,56 +27,59 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-const ipRateBucket = new Map<string, { count: number; resetAt: number }>();
-const uploadRateBucket = new Map<string, { count: number; resetAt: number }>();
-const captchaRateBucket = new Map<string, { count: number; resetAt: number }>();
+const submissionRateLimiter = new BoundedRateLimiter(20);
+const uploadRateLimiter = new BoundedRateLimiter(30);
+const captchaRateLimiter = new BoundedRateLimiter(60);
 
-function checkBucketRateLimit(
-  bucket: Map<string, { count: number; resetAt: number }>,
-  ip: string,
-  limit: number,
-): boolean {
-  const now = Date.now();
-  const entry = bucket.get(ip);
-  if (!entry || now > entry.resetAt) {
-    bucket.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
+function matchesMagicBytes(mime: string, buf: Buffer): boolean {
+  if (mime === 'image/png') {
+    return (
+      buf.byteLength >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
   }
-  if (entry.count >= limit) return false;
-  entry.count++;
-  return true;
-}
-
-function checkSubmissionRateLimit(ip: string): boolean {
-  return checkBucketRateLimit(ipRateBucket, ip, 20);
-}
-
-function checkUploadRateLimit(ip: string): boolean {
-  return checkBucketRateLimit(uploadRateBucket, ip, 30);
-}
-
-function checkCaptchaRateLimit(ip: string): boolean {
-  return checkBucketRateLimit(captchaRateBucket, ip, 60);
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    return buf.byteLength >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'image/webp') {
+    return (
+      buf.byteLength >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
 }
 
 function findCurrentTargetStatus(
   data: LineData,
   targetType: 'station' | 'segment' | 'facility' | 'depot',
   targetId: string,
-): string {
+): { found: boolean; status: string } {
   if (targetType === 'station') {
-    return data.stations.find((s) => s.id === targetId)?.status ?? '未知';
+    const st = data.stations.find((s) => s.id === targetId);
+    return st ? { found: true, status: st.status } : { found: false, status: '未知' };
   }
   if (targetType === 'segment') {
-    return data.segments.find((s) => s.id === targetId)?.status ?? '未知';
+    const seg = data.segments.find((s) => s.id === targetId);
+    return seg ? { found: true, status: seg.status } : { found: false, status: '未知' };
   }
   if (targetType === 'facility') {
     const fac = data.facilities.find((f) => f.id === targetId);
-    if (!fac) return '未知';
-    if (fac.status) return fac.status;
-    return data.stations.find((s) => s.id === fac.stationId)?.status ?? '未知';
+    if (!fac) return { found: false, status: '未知' };
+    if (fac.status) return { found: true, status: fac.status };
+    const st = data.stations.find((s) => s.id === fac.stationId);
+    return { found: true, status: st?.status ?? '未知' };
   }
-  return data.depots.find((d) => d.id === targetId)?.status ?? '未知';
+  const dep = data.depots.find((d) => d.id === targetId);
+  return dep ? { found: true, status: dep.status } : { found: false, status: '未知' };
 }
 
 export async function registerSubmissionRoutes(
@@ -83,7 +87,7 @@ export async function registerSubmissionRoutes(
   uploadsDir: string,
 ) {
   app.post('/api/uploads/image', async (request, reply) => {
-    if (!checkUploadRateLimit(request.ip || 'unknown')) {
+    if (!uploadRateLimiter.check(request.ip || 'unknown')) {
       return reply.code(429).send({ error: '图片上传过于频繁，请稍后再试' });
     }
     const parsed = UploadImageSchema.safeParse(request.body);
@@ -100,20 +104,23 @@ export async function registerSubmissionRoutes(
 
     const mime = match[1];
     const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.byteLength > 5 * 1024 * 1024) {
-      return reply.code(400).send({ error: '图片大小不能超过 5MB' });
+    if (buffer.byteLength === 0 || buffer.byteLength > 5 * 1024 * 1024) {
+      return reply.code(400).send({ error: '图片大小须在 1B 到 5MB 之间' });
+    }
+    if (!matchesMagicBytes(mime, buffer)) {
+      return reply.code(400).send({ error: '图片文件内容与声明格式不匹配' });
     }
 
     const ext = MIME_TO_EXT[mime] ?? 'png';
     const fileName = `${crypto.randomUUID()}.${ext}`;
-    fs.mkdirSync(uploadsDir, { recursive: true });
-    fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+    await fsPromises.mkdir(uploadsDir, { recursive: true });
+    await fsPromises.writeFile(path.join(uploadsDir, fileName), buffer);
 
     return reply.code(201).send({ url: `/uploads/${fileName}` });
   });
 
   app.get('/api/submissions/captcha', async (request, reply) => {
-    if (!checkCaptchaRateLimit(request.ip || 'unknown')) {
+    if (!captchaRateLimiter.check(request.ip || 'unknown')) {
       return reply.code(429).send({ error: '获取验证码过于频繁，请稍后再试' });
     }
     reply.header('Cache-Control', 'no-store');
@@ -121,7 +128,7 @@ export async function registerSubmissionRoutes(
   });
 
   app.post('/api/submissions', async (request, reply) => {
-    if (!checkSubmissionRateLimit(request.ip || 'unknown')) {
+    if (!submissionRateLimiter.check(request.ip || 'unknown')) {
       return reply.code(429).send({ error: '提交过于频繁，请稍后再试' });
     }
 
@@ -154,7 +161,13 @@ export async function registerSubmissionRoutes(
     const lineRow = db
       .select()
       .from(lines)
-      .where(and(eq(lines.cityCode, payload.cityCode), eq(lines.code, payload.lineCode)))
+      .where(
+        and(
+          eq(lines.cityCode, payload.cityCode),
+          eq(lines.code, payload.lineCode),
+          eq(lines.published, true),
+        ),
+      )
       .get();
 
     if (!lineRow) {
@@ -162,7 +175,10 @@ export async function registerSubmissionRoutes(
     }
 
     const lineData = LineDataSchema.parse(JSON.parse(lineRow.currentDataJson));
-    const beforeStatus = findCurrentTargetStatus(lineData, payload.targetType, payload.targetId);
+    const targetInfo = findCurrentTargetStatus(lineData, payload.targetType, payload.targetId);
+    if (!targetInfo.found) {
+      return reply.code(400).send({ error: '所选车站、区间、配线或车辆段不存在于当前线路中' });
+    }
     const now = new Date().toISOString();
 
     const inserted = db
@@ -172,7 +188,7 @@ export async function registerSubmissionRoutes(
         targetType: payload.targetType,
         targetId: payload.targetId,
         targetLabel: payload.targetLabel,
-        beforeStatus,
+        beforeStatus: targetInfo.status,
         proposedStatus: payload.proposedStatus,
         proposedProgress: payload.proposedProgress ?? null,
         eventDate: payload.eventDate || now.slice(0, 10),
@@ -223,6 +239,7 @@ export async function registerSubmissionRoutes(
       .from(progressSubmissions)
       .innerJoin(lines, eq(progressSubmissions.lineId, lines.id))
       .innerJoin(cities, eq(lines.cityCode, cities.code))
+      .where(eq(lines.published, true))
       .orderBy(desc(progressSubmissions.id))
       .limit(30)
       .all();

@@ -1,4 +1,5 @@
 import type {
+  CustomTrack,
   Depot,
   Facility,
   LineData,
@@ -40,8 +41,9 @@ interface FacilityPort {
 function computeStationDepotReach(
   sideCrossoversCount: number,
   anchor: Extract<Depot['anchor'], { type: 'station' }>,
+  nonCrossoverReach = 0,
 ): { tapReach: number; footprintReach: number } {
-  const baseStartDist = 36 + sideCrossoversCount * 28 + 10;
+  const baseStartDist = Math.max(36 + sideCrossoversCount * 28 + 10, nonCrossoverReach);
   const yDist = anchor.yDistance ?? 74;
   const leadDiag = Math.abs(yDist - 15 - TRACK_SPACING);
   const lead = anchor.leadLength ?? 56;
@@ -50,7 +52,7 @@ function computeStationDepotReach(
     if (anchor.straddleCrossoverId || anchor.tapCrossoverIds) {
       return {
         tapReach: baseStartDist,
-        footprintReach: baseStartDist + leadDiag + 7 + lead + DEPOT_BOX_WIDTH,
+        footprintReach: baseStartDist + leadDiag + 22 + lead + DEPOT_BOX_WIDTH,
       };
     }
     const tapReach = baseStartDist + 26;
@@ -59,11 +61,15 @@ function computeStationDepotReach(
   }
   if (anchor.leadType === 'eight-way') {
     if (anchor.straddleStation) {
-      const tapReach = Math.max(sideCrossoversCount > 0 ? 60 : 36, leadDiag + 14);
+      const minCrossoverClear = sideCrossoversCount > 0 ? 36 + sideCrossoversCount * 28 : 36;
+      const tapReach = Math.max(minCrossoverClear, leadDiag + 14);
       return { tapReach, footprintReach: Math.max(tapReach, 46) };
     }
-    const tapReach = baseStartDist + 24 + leadDiag + 14;
-    const footprintReach = Math.max(36 + lead + 40, tapReach + 24);
+    const tapReach = baseStartDist + 28 + 2 * leadDiag;
+    const footprintReach = Math.max(
+      tapReach + 12,
+      baseStartDist + 14 + leadDiag + DEPOT_BOX_WIDTH / 2 + 12,
+    );
     return { tapReach, footprintReach };
   }
   const tapReach = baseStartDist;
@@ -74,37 +80,64 @@ function computeStationDepotReach(
 function estimateFacilityFootprint(
   facilities: Facility[],
   depotsForStation: Depot[],
+  passingLoopsOnStation: Extract<Facility, { kind: 'passing-loop' }>[],
+  facilityEndDepotsMap: Map<string, Depot[]>,
 ): number {
   let cursor = 34; // clearance from station node
+  for (const pl of passingLoopsOnStation) {
+    cursor = Math.max(cursor, pl.length / 2 + 24);
+  }
+  let nonCrossoverCursor = cursor;
+  let crossoverCount = 0;
+
   for (const f of facilities) {
     switch (f.kind) {
       case 'crossover':
         cursor += 28;
+        crossoverCount++;
         break;
       case 'center-track': {
         const turnout = 22;
         const ret = f.trackLayout === 'through' || f.trackLayout === 'double-stub-return' || f.outerTracks ? 24 : 8;
-        cursor += turnout + f.length + ret + 12;
+        const centerEndCursor = cursor + turnout + f.length;
+        cursor = centerEndCursor + ret + 12;
+        nonCrossoverCursor = Math.max(nonCrossoverCursor, cursor);
+        const endDepots = facilityEndDepotsMap.get(f.id) ?? [];
+        for (const dep of endDepots) {
+          if (dep.anchor.type === 'facility-end') {
+            cursor = Math.max(cursor, centerEndCursor + dep.anchor.bendLength + DEPOT_BOX_WIDTH / 2 + 12);
+          }
+        }
         break;
       }
       case 'siding':
         cursor += 24 + f.length + 14;
+        nonCrossoverCursor = Math.max(nonCrossoverCursor, cursor);
         break;
       case 'tail-track':
         cursor = Math.max(cursor, 34 + f.length);
         break;
       case 'balloon-loop':
         cursor += f.radius * 2 + 28 + (f.throughTrack ? f.throughTrack.length + 48 : 0);
+        nonCrossoverCursor = Math.max(nonCrossoverCursor, cursor);
         break;
       case 'passing-loop':
-        cursor += f.length / 2 + 24;
+        cursor = Math.max(cursor, f.length / 2 + 24);
+        nonCrossoverCursor = Math.max(nonCrossoverCursor, cursor);
         break;
     }
   }
-  const sideCrossoversCount = facilities.filter((f) => f.kind === 'crossover').length;
+  const nonCrossoverPreceding = Math.max(
+    ...passingLoopsOnStation.map((pl) => pl.length / 2 + 24),
+    0,
+  );
   for (const d of depotsForStation) {
     if (d.anchor.type === 'station') {
-      const { footprintReach } = computeStationDepotReach(sideCrossoversCount, d.anchor);
+      const { footprintReach } = computeStationDepotReach(
+        crossoverCount,
+        d.anchor,
+        nonCrossoverPreceding,
+      );
       cursor = Math.max(cursor, footprintReach);
     }
   }
@@ -112,26 +145,48 @@ function estimateFacilityFootprint(
 }
 
 function getFacilityGroupKey(stationId: string, side: 'west' | 'east'): string {
-  return `${stationId}::${side}`;
+  return `${stationId}\0${side}`;
 }
 
 function markDepotCrossing(track: IRTrack, stationY: number, signY: number, mainRails: IRTrack[]): void {
-  const [start, bend, ...rest] = track.points;
-  const y = stationY + signY * TRACK_SPACING;
-  const fraction = (y - start.y) / (bend.y - start.y);
-  if (fraction <= 0 || fraction >= 1) return;
-  const x = start.x + fraction * (bend.x - start.x);
-  if (!mainRails.some((rail) => rail.points.slice(1).some((point, i) => {
-    const previous = rail.points[i];
-    return point.y === y && previous.y === y && x > Math.min(previous.x, point.x) && x < Math.max(previous.x, point.x);
-  }))) return;
+  const pts = track.points;
+  const targetY = stationY + signY * TRACK_SPACING;
+  const targetYs = [targetY];
 
-  const halfGap = 5 / Math.abs(bend.y - start.y);
-  const at = (t: number) => ({ x: start.x + t * (bend.x - start.x), y: start.y + t * (bend.y - start.y) });
-  track.drawParts = [
-    [start, at(Math.max(0, fraction - halfGap))],
-    [at(Math.min(1, fraction + halfGap)), bend, ...rest],
-  ];
+  for (let idx = 0; idx < pts.length - 1; idx++) {
+    const a = pts[idx];
+    const b = pts[idx + 1];
+    const dy = b.y - a.y;
+    if (Math.abs(dy) < 1e-6) continue;
+
+    for (const rail of mainRails) {
+      for (let rIdx = 0; rIdx < rail.points.length - 1; rIdx++) {
+        const rA = rail.points[rIdx];
+        const rB = rail.points[rIdx + 1];
+        if (Math.abs(rA.y - rB.y) >= 0.5) continue;
+        const railY = rA.y;
+        const onSide =
+          (signY === 1 && railY >= targetY - 0.5) ||
+          (signY === -1 && railY <= targetY + 0.5) ||
+          targetYs.includes(railY);
+        if (!onSide) continue;
+        const fraction = (railY - a.y) / dy;
+        if (!Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) continue;
+        const x = a.x + fraction * (b.x - a.x);
+        if (x > Math.min(rA.x, rB.x) && x < Math.max(rA.x, rB.x)) {
+          const halfGap = Math.min(0.45, 5 / Math.abs(dy));
+          const at = (t: number) => ({ x: a.x + t * (b.x - a.x), y: a.y + t * dy });
+          const beforeEnd = at(Math.max(0, fraction - halfGap));
+          const afterStart = at(Math.min(1, fraction + halfGap));
+          track.drawParts = [
+            [...pts.slice(0, idx + 1), beforeEnd],
+            [afterStart, ...pts.slice(idx + 1)],
+          ];
+          return;
+        }
+      }
+    }
+  }
 }
 
 function isWrapAroundLoopSegment(
@@ -152,26 +207,43 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   const segmentsById: Record<string, Segment> = {};
   const facilitiesById: Record<string, Facility> = {};
   const depotsById: Record<string, Depot> = {};
+  const customTracksById: Record<string, CustomTrack> = {};
 
   for (const st of data.stations) stationsById[st.id] = st;
   for (const seg of data.segments) segmentsById[seg.id] = seg;
   for (const fac of data.facilities) facilitiesById[fac.id] = fac;
   for (const dep of data.depots) depotsById[dep.id] = dep;
+  for (const ct of data.customTracks) customTracksById[ct.id] = ct;
 
   // Group facilities by station & side, sorted by order
-  const facMap = new Map<string, Facility[]>();
+  const facGroupMap = new Map<string, { stationId: string; side: 'west' | 'east'; list: Facility[] }>();
+  const passingLoopsByStation = new Map<string, Extract<Facility, { kind: 'passing-loop' }>[]>();
+  const crossoverCountByGroup = new Map<string, number>();
+
   for (const f of data.facilities) {
     const key = getFacilityGroupKey(f.stationId, f.side);
-    const list = facMap.get(key) ?? [];
-    list.push(f);
-    facMap.set(key, list);
+    let entry = facGroupMap.get(key);
+    if (!entry) {
+      entry = { stationId: f.stationId, side: f.side, list: [] };
+      facGroupMap.set(key, entry);
+    }
+    entry.list.push(f);
+    if (f.kind === 'crossover') {
+      crossoverCountByGroup.set(key, (crossoverCountByGroup.get(key) ?? 0) + 1);
+    }
+    if (f.kind === 'passing-loop') {
+      const plList = passingLoopsByStation.get(f.stationId) ?? [];
+      plList.push(f);
+      passingLoopsByStation.set(f.stationId, plList);
+    }
   }
-  for (const list of facMap.values()) {
-    list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  for (const entry of facGroupMap.values()) {
+    entry.list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
 
-  // Eight-way leads occupy both station approaches.
+  // Index depots by station/side and by facility-end target
   const depotStationMap = new Map<string, Depot[]>();
+  const facilityEndDepotsMap = new Map<string, Depot[]>();
   for (const d of data.depots) {
     if (d.anchor.type === 'station') {
       const sides = d.anchor.leadType === 'eight-way' && d.anchor.straddleStation
@@ -183,27 +255,40 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         list.push(d);
         depotStationMap.set(key, list);
       }
+    } else {
+      const list = facilityEndDepotsMap.get(d.anchor.facilityId) ?? [];
+      list.push(d);
+      facilityEndDepotsMap.set(d.anchor.facilityId, list);
     }
   }
 
   const getFootprint = (stationId: string, side: 'west' | 'east'): number => {
     const key = getFacilityGroupKey(stationId, side);
-    const facs = facMap.get(key) ?? [];
+    const facs = facGroupMap.get(key)?.list ?? [];
     const deps = depotStationMap.get(key) ?? [];
-    return estimateFacilityFootprint(facs, deps);
+    const pls = passingLoopsByStation.get(stationId) ?? [];
+    return estimateFacilityFootprint(facs, deps, pls, facilityEndDepotsMap);
   };
 
   // Separate main-line stations (yLevel === 0) and branch-level stations (yLevel !== 0)
   const visibleStations = data.stations.filter((s) => !s.hide && s.type !== 'virtual_end');
+  const visibleStationIds = new Set(visibleStations.map((s) => s.id));
   const mainStations = visibleStations.filter((s) => s.yLevel === 0);
-  const branchGroups = new Map<number, Station[]>();
+  const branchGroups = new Map<string, { yLevel: number; stations: Station[] }>();
   for (const s of visibleStations) {
     if (s.yLevel !== 0) {
-      const list = branchGroups.get(s.yLevel) ?? [];
-      list.push(s);
-      branchGroups.set(s.yLevel, list);
+      const bKey = `${s.yLevel}\0${s.branchId ?? ''}`;
+      let group = branchGroups.get(bKey);
+      if (!group) {
+        group = { yLevel: s.yLevel, stations: [] };
+        branchGroups.set(bKey, group);
+      }
+      group.stations.push(s);
     }
   }
+  const sortedBranchGroups = [...branchGroups.values()].sort(
+    (a, b) => Math.abs(a.yLevel) - Math.abs(b.yLevel),
+  );
 
   const stationPositions: Record<string, Point2D> = {};
 
@@ -224,12 +309,12 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     stationPositions[st.id] = { x: cursorX, y: BASE_Y };
   }
 
-  // Layout branch line stations relative to their merge point on the main line
-  for (const [yLevel, branchStations] of branchGroups.entries()) {
+  // Layout branch line stations relative to their merge point on the main (or parent) line
+  for (const { yLevel, stations: branchStations } of sortedBranchGroups) {
     const branchY = BASE_Y + yLevel * LEVEL_HEIGHT;
     const branchIds = new Set(branchStations.map((s) => s.id));
 
-    // Find segment connecting branch to main line
+    // Find segment connecting branch to already-positioned line
     let mergeMainId: string | undefined;
     let mergeBranchId: string | undefined;
     for (const seg of data.segments) {
@@ -250,17 +335,21 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       : branchStations.length - 1;
     const mainMergePos = mergeMainId ? stationPositions[mergeMainId] : undefined;
 
-    if (mainMergePos && mergeIndex >= 0) {
-      // Determine direction: if merge station is near end of branch list, lay out leftward from merge point
-      const anchorX = mainMergePos.x - BASE_SPACING;
+    if (mainMergePos && mergeMainId && mergeBranchId && mergeIndex >= 0) {
+      // Lay out eastward if merge station is in the first half of the branch list, else leftward
+      const goEast = mergeIndex <= (branchStations.length - 1) / 2;
+      const anchorSpan = goEast
+        ? Math.max(BASE_SPACING, getFootprint(mergeMainId, 'east') + getFootprint(mergeBranchId, 'west') + SAFE_GAP)
+        : Math.max(BASE_SPACING, getFootprint(mergeMainId, 'west') + getFootprint(mergeBranchId, 'east') + SAFE_GAP);
+      const anchorX = goEast ? mainMergePos.x + anchorSpan : mainMergePos.x - anchorSpan;
       stationPositions[branchStations[mergeIndex].id] = { x: anchorX, y: branchY };
 
       // Walk leftward for stations before mergeIndex
       let lx = anchorX;
       for (let i = mergeIndex - 1; i >= 0; i--) {
-        const rightEast = getFootprint(branchStations[i + 1].id, 'west');
-        const leftWest = getFootprint(branchStations[i].id, 'east');
-        lx -= Math.max(BASE_SPACING, rightEast + leftWest + SAFE_GAP);
+        const rightWest = getFootprint(branchStations[i + 1].id, 'west');
+        const leftEast = getFootprint(branchStations[i].id, 'east');
+        lx -= Math.max(BASE_SPACING, rightWest + leftEast + SAFE_GAP);
         stationPositions[branchStations[i].id] = { x: lx, y: branchY };
       }
 
@@ -273,7 +362,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         stationPositions[branchStations[i].id] = { x: rx, y: branchY };
       }
     } else {
-      let bx = 160;
+      let bx = Math.max(160, getFootprint(branchStations[0].id, 'west') + 120);
       for (let i = 0; i < branchStations.length; i++) {
         if (i > 0) {
           bx += Math.max(
@@ -285,13 +374,6 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         }
         stationPositions[branchStations[i].id] = { x: bx, y: branchY };
       }
-    }
-  }
-
-  // Fallback position for any hidden/virtual stations still referenced
-  for (const st of data.stations) {
-    if (!stationPositions[st.id]) {
-      stationPositions[st.id] = { x: 80, y: BASE_Y + st.yLevel * LEVEL_HEIGHT };
     }
   }
 
@@ -314,17 +396,17 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   };
 
   // 1. Compile main segments
-  let loopWrapSegment: Segment | undefined;
+  const loopWrapSegments: Segment[] = [];
   for (const seg of data.segments) {
     const srcSt = stationsById[seg.source];
     const tgtSt = stationsById[seg.target];
     if (!srcSt || !tgtSt) continue;
-    if (srcSt.hide || tgtSt.hide || srcSt.type === 'virtual_end' || tgtSt.type === 'virtual_end') {
+    if (!visibleStationIds.has(srcSt.id) || !visibleStationIds.has(tgtSt.id)) {
       continue;
     }
 
     if (data.topology === 'loop' && isWrapAroundLoopSegment(seg, mainStations)) {
-      loopWrapSegment = seg;
+      loopWrapSegments.push(seg);
       continue;
     }
 
@@ -378,37 +460,58 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     const last = mainStations[mainStations.length - 1];
     const firstPos = stationPositions[first.id];
     const lastPos = stationPositions[last.id];
-    const portalStatus = loopWrapSegment?.status ?? first.status;
-    const portalEntityId = loopWrapSegment?.id ?? first.id;
-    const portalKind = loopWrapSegment ? 'segment' : 'station';
+    const pickWrapSeg = (dy: number): Segment | undefined => {
+      if (loopWrapSegments.length === 0) return undefined;
+      const desiredDir = dy === upRailSign * TRACK_SPACING ? 'up' : 'down';
+      return (
+        loopWrapSegments.find((s) => s.direction === desiredDir) ??
+        loopWrapSegments[0]
+      );
+    };
+    const primaryWrap = loopWrapSegments[0];
+    const portalStatus = primaryWrap?.status ?? first.status;
+    const portalEntityId = primaryWrap?.id ?? first.id;
+    const portalKind = primaryWrap ? 'segment' : 'station';
 
-    // Short stub tracks extending outward from first & last stations into portals
-    const stubLen = 46;
+    // Short stub tracks extending outward from first & last stations past any terminal facilities
+    const firstHasWestFac = (facGroupMap.get(getFacilityGroupKey(first.id, 'west'))?.list.length ?? 0) > 0;
+    const lastHasEastFac = (facGroupMap.get(getFacilityGroupKey(last.id, 'east'))?.list.length ?? 0) > 0;
+    const westStubLen = firstHasWestFac ? Math.max(46, getFootprint(first.id, 'west') + 12) : 46;
+    const eastStubLen = lastHasEastFac ? Math.max(46, getFootprint(last.id, 'east') + 12) : 46;
+
     for (const dy of [-TRACK_SPACING, TRACK_SPACING]) {
+      const seg = pickWrapSeg(dy);
+      const railStatus = seg?.status ?? first.status;
+      const railEntityId = seg?.id ?? first.id;
+      const railKind = seg ? 'segment' : 'station';
       tracks.push({
         id: `loop_stub_west_${dy}`,
-        entityKind: portalKind,
-        entityId: portalEntityId,
+        entityKind: railKind,
+        entityId: railEntityId,
         label: `${last.name} ↺ ${first.name}`,
         points: [
-          { x: firstPos.x - stubLen, y: firstPos.y + dy },
+          { x: firstPos.x - westStubLen, y: firstPos.y + dy },
           { x: firstPos.x, y: firstPos.y + dy },
         ],
-        status: portalStatus,
+        status: railStatus,
         width: 4,
+        style: seg?.style,
+        note: seg?.note,
         isMainLine: true,
       });
       tracks.push({
         id: `loop_stub_east_${dy}`,
-        entityKind: portalKind,
-        entityId: portalEntityId,
+        entityKind: railKind,
+        entityId: railEntityId,
         label: `${last.name} ↺ ${first.name}`,
         points: [
           { x: lastPos.x, y: lastPos.y + dy },
-          { x: lastPos.x + stubLen, y: lastPos.y + dy },
+          { x: lastPos.x + eastStubLen, y: lastPos.y + dy },
         ],
-        status: portalStatus,
+        status: railStatus,
         width: 4,
+        style: seg?.style,
+        note: seg?.note,
         isMainLine: true,
       });
     }
@@ -417,7 +520,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       id: 'loop_portal_west',
       entityKind: portalKind,
       entityId: portalEntityId,
-      x: firstPos.x - stubLen - 8,
+      x: firstPos.x - westStubLen - 8,
       y: firstPos.y,
       dir: -1,
       label: `环线接 ${last.name}`,
@@ -428,7 +531,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       id: 'loop_portal_east',
       entityKind: portalKind,
       entityId: portalEntityId,
-      x: lastPos.x + stubLen + 8,
+      x: lastPos.x + eastStubLen + 8,
       y: lastPos.y,
       dir: 1,
       label: `环线接 ${first.name}`,
@@ -439,13 +542,20 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
 
   // 2. Compile Facilities (crossovers, center tracks, sidings, tail tracks, balloon loops, passing loops)
   const facilityPorts = new Map<string, FacilityPort>();
+  const facilityTracksMap = new Map<string, IRTrack[]>();
+  const registerFacilityTrack = (facId: string, track: IRTrack) => {
+    tracks.push(track);
+    const list = facilityTracksMap.get(facId) ?? [];
+    list.push(track);
+    facilityTracksMap.set(facId, list);
+  };
   const pendingCenterBufferStops: Array<{ facilityId: string; stops: IRBufferStop[] }> = [];
 
-  for (const [key, facList] of facMap.entries()) {
-    const [stationId, side] = key.split('::') as [string, 'west' | 'east'];
+  for (const [key, group] of facGroupMap.entries()) {
+    const { stationId, side, list: facList } = group;
     const st = stationsById[stationId];
     const sPos = stationPositions[stationId];
-    if (!st || !sPos) continue;
+    if (!st || !sPos || !visibleStationIds.has(stationId)) continue;
 
     const dir: 1 | -1 = side === 'west' ? -1 : 1;
     // Facility coordinates refer to the drawing, not the service direction.
@@ -456,6 +566,10 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     const yCenterDown = sPos.y + Y_CENTER_HALF;
 
     let cursorDist = 36; // start outside the station circle
+    const stationPassingLoops = passingLoopsByStation.get(stationId) ?? [];
+    for (const pl of stationPassingLoops) {
+      cursorDist = Math.max(cursorDist, pl.length / 2 + 24);
+    }
     let maxFacilityReach = 0;
 
     // First pass for non-tail-track facilities in order
@@ -480,7 +594,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
           f.crossoverType === 'double-slip';
 
         if (drawUpDown) {
-          tracks.push({
+          registerFacilityTrack(f.id, {
             id: `fac_${f.id}_ud`,
             entityKind: 'facility',
             entityId: f.id,
@@ -497,7 +611,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         }
 
         if (drawDownUp) {
-          tracks.push({
+          registerFacilityTrack(f.id, {
             id: `fac_${f.id}_du`,
             entityKind: 'facility',
             entityId: f.id,
@@ -592,6 +706,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 2.5,
+                note: f.note,
               },
               {
                 id: `fac_${f.id}_out_down`,
@@ -604,6 +719,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 2.5,
+                note: f.note,
               },
             );
             cursorDist += turnoutLen + bodyLen + turnoutLen + 12;
@@ -700,6 +816,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 1.8,
+                note: f.note,
               },
               {
                 id: `fac_${f.id}_sc_2`,
@@ -712,6 +829,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 1.8,
+                note: f.note,
               },
             );
           }
@@ -730,6 +848,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 2.5,
+                note: f.note,
               },
               {
                 id: `fac_${f.id}_ret_down`,
@@ -742,6 +861,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 2.5,
+                note: f.note,
               },
             );
             if (f.hasReturnScissors) {
@@ -757,6 +877,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                   ],
                   status: fStatus,
                   width: 1.8,
+                  note: f.note,
                 });
               }
             }
@@ -801,44 +922,55 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 ],
                 status: fStatus,
                 width: 2.5,
+                note: f.note,
               });
             }
           }
         } else if (f.trackLayout === 'triple-stub') {
           const ys = [yCenter - 6, yCenter, yCenter + 6];
+          const tripleLabel = f.note || `${st.name}三股折返线`;
           tracks.push(
             {
               id: `fac_${f.id}_in_up`,
               entityKind: 'facility',
               entityId: f.id,
+              label: tripleLabel,
               points: [
                 { x: startX, y: yUp },
                 { x: connX, y: ys[0] },
               ],
               status: fStatus,
               width: 2.2,
+              note: f.note,
+              meta: { kind: 'center-track', trackLayout: f.trackLayout, side },
             },
             {
               id: `fac_${f.id}_in_mid`,
               entityKind: 'facility',
               entityId: f.id,
+              label: tripleLabel,
               points: [
                 { x: startX, y: yUp },
                 { x: connX, y: ys[1] },
               ],
               status: fStatus,
               width: 2.2,
+              note: f.note,
+              meta: { kind: 'center-track', trackLayout: f.trackLayout, side },
             },
             {
               id: `fac_${f.id}_in_down`,
               entityKind: 'facility',
               entityId: f.id,
+              label: tripleLabel,
               points: [
                 { x: startX, y: yDown },
                 { x: connX, y: ys[2] },
               ],
               status: fStatus,
               width: 2.2,
+              note: f.note,
+              meta: { kind: 'center-track', trackLayout: f.trackLayout, side },
             },
           );
           ys.forEach((yy, idx) => {
@@ -846,12 +978,14 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
               id: `fac_${f.id}_body_${idx}`,
               entityKind: 'facility',
               entityId: f.id,
+              label: tripleLabel,
               points: [
                 { x: connX, y: yy },
                 { x: endX, y: yy },
               ],
               status: fStatus,
               width: 2.2,
+              note: f.note,
             });
           });
           pendingCenterBufferStops.push({
@@ -863,6 +997,15 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
               dir,
               status: fStatus,
             })),
+          });
+          facilityPorts.set(f.id, {
+            facilityId: f.id,
+            stationId,
+            side,
+            dir,
+            endX,
+            tracks: ys.map((yy) => ({ x: endX, y: yy })),
+            connectedToDepot: false,
           });
           cursorDist += turnoutLen + bodyLen + 14;
         }
@@ -878,7 +1021,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         const startX = sPos.x + dir * (cursorDist + (towardStation ? span : 0));
         const turnoutX = startX + leadDir * Math.abs(dyOut);
         const endX = turnoutX + leadDir * f.length;
-        const style = f.sidingType === 'abandoned' ? 'abandoned' : 'solid';
+        const style = f.sidingType === 'abandoned' ? 'abandoned' : undefined;
         const sidingStatus = f.sidingType === 'abandoned' && !f.status ? '废弃' : fStatus;
 
         tracks.push({
@@ -925,11 +1068,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         if (f.label) {
           const hasPortal = f.sidingType === 'connecting' && Boolean(f.targetLineName);
           labels.push({
-            id: `lbl_${f.id}`,
-            x: hasPortal ? (turnoutX + endX) / 2 : endX + dir * 6,
+            id: `lbl_fac_${f.id}`,
+            x: hasPortal ? (turnoutX + endX) / 2 : endX + leadDir * 6,
             y: f.direction === 'out-up' ? yTarget - (hasPortal ? 10 : 8) : yTarget + (hasPortal ? 16 : 13),
             text: f.label,
-            anchor: hasPortal ? 'middle' : dir === -1 ? 'end' : 'start',
+            anchor: hasPortal ? 'middle' : leadDir === -1 ? 'end' : 'start',
             priority: 'secondary',
             italic: f.sidingType === 'abandoned',
             colorHint: f.sidingType === 'abandoned' ? 'muted' : 'normal',
@@ -975,8 +1118,9 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         if (f.throughTrack) {
           const tt = f.throughTrack;
           const ttStatus = tt.status ?? fStatus;
-          const tapX = sPos.x + dir * 14;
-          const mergeX = sPos.x + dir * 24;
+          const baseOffset = Math.max(14, cursorDist - 22);
+          const tapX = sPos.x + dir * baseOffset;
+          const mergeX = tapX + dir * 10;
           const apexX = loopCenterX + dir * r;
           const endX = apexX + dir * tt.length;
 
@@ -1046,7 +1190,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
           });
 
           labels.push({
-            id: `lbl_${f.id}_tt`,
+            id: `lbl_fac_${f.id}_tt`,
             x: (apexX + endX) / 2,
             y: yCenter - 12,
             text: tt.label,
@@ -1066,13 +1210,15 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         const outerOffset = 16;
         const pLeft = sPos.x - halfLen;
         const pRight = sPos.x + halfLen;
+        const topLabel = data.directions?.upRail === 'bottom' ? `${st.name}下行越行线` : `${st.name}上行越行线`;
+        const bottomLabel = data.directions?.upRail === 'bottom' ? `${st.name}上行越行线` : `${st.name}下行越行线`;
         if (f.sides === 'both' || f.sides === 'up-only') {
           const yPassUp = yUp - outerOffset;
           tracks.push({
             id: `fac_${f.id}_up`,
             entityKind: 'facility',
             entityId: f.id,
-            label: f.note || `${st.name}上行越行线`,
+            label: f.note || topLabel,
             points: [
               { x: pLeft - outerOffset, y: yUp },
               { x: pLeft, y: yPassUp },
@@ -1081,6 +1227,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             ],
             status: fStatus,
             width: 3,
+            note: f.note,
           });
         }
         if (f.sides === 'both' || f.sides === 'down-only') {
@@ -1089,7 +1236,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             id: `fac_${f.id}_down`,
             entityKind: 'facility',
             entityId: f.id,
-            label: f.note || `${st.name}下行越行线`,
+            label: f.note || bottomLabel,
             points: [
               { x: pLeft - outerOffset, y: yDown },
               { x: pLeft, y: yPassDown },
@@ -1098,17 +1245,23 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             ],
             status: fStatus,
             width: 3,
+            note: f.note,
           });
         }
+        maxFacilityReach = Math.max(maxFacilityReach, halfLen + outerOffset);
       }
     }
 
     // Also account for any station-anchored depot leads when computing tail-track extent
     const stationDepots = depotStationMap.get(key) ?? [];
-    const sideCrossoversCount = facList.filter((f) => f.kind === 'crossover').length;
+    const sideCrossoversCount = crossoverCountByGroup.get(key) ?? 0;
+    const nonCrossoverPreceding = Math.max(
+      ...stationPassingLoops.map((pl) => pl.length / 2 + 24),
+      0,
+    );
     for (const d of stationDepots) {
       if (d.anchor.type === 'station') {
-        const { tapReach } = computeStationDepotReach(sideCrossoversCount, d.anchor);
+        const { tapReach } = computeStationDepotReach(sideCrossoversCount, d.anchor, nonCrossoverPreceding);
         maxFacilityReach = Math.max(maxFacilityReach, tapReach + 12);
       }
     }
@@ -1176,18 +1329,23 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       const leadStart = tracks.length;
 
       const signY = d.anchor.ySide === 'down' ? 1 : -1;
-      const bend = d.anchor.bendLength;
       const yDist = d.anchor.yDistance;
-      const depotY =
-        (port.tracks[0]?.y ?? BASE_Y) + signY * yDist;
+      const midY =
+        port.tracks.length >= 2
+          ? (port.tracks[0].y + port.tracks[port.tracks.length - 1].y) / 2
+          : (port.tracks[0]?.y ?? BASE_Y);
+      const depotY = midY + signY * yDist;
+      const depotEdgeY = depotY - signY * (depotBoxH / 2);
 
       if (port.tracks.length >= 2) {
-        // Strict parallel 45° bends from two center tracks (e.g. Xianshuigubei -> Shuangqiaohe Depot)
-        const [pTop, pBot] = port.tracks;
+        // Strict parallel 45° bends from two outer center tracks (e.g. Xianshuigubei -> Shuangqiaohe Depot)
+        const pTop = port.tracks[0];
+        const pBot = port.tracks[port.tracks.length - 1];
         const sep = Math.abs(pBot.y - pTop.y);
         const halfSep = sep / 2;
+        const maxBend = Math.max(halfSep + 1, Math.abs(depotEdgeY - midY));
+        const bend = Math.min(d.anchor.bendLength, maxBend);
         const dirX = port.dir;
-        const midY = (pTop.y + pBot.y) / 2;
         const elbowY = midY + signY * bend;
 
         // Adjust X advance so both angled segments stay at exact 45° slope while keeping parallel horizontal gap
@@ -1205,10 +1363,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             points: [
               pTop,
               { x: topElbowX, y: elbowY },
-              { x: topElbowX, y: depotY - signY * (depotBoxH / 2) },
+              { x: topElbowX, y: depotEdgeY },
             ],
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
           {
             id: `dep_${d.id}_lead_2`,
@@ -1218,10 +1377,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             points: [
               pBot,
               { x: botElbowX, y: elbowY },
-              { x: botElbowX, y: depotY - signY * (depotBoxH / 2) },
+              { x: botElbowX, y: depotEdgeY },
             ],
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
         );
 
@@ -1239,6 +1399,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         });
       } else if (port.tracks.length === 1) {
         const p = port.tracks[0];
+        const bend = Math.min(d.anchor.bendLength, Math.max(1, Math.abs(depotEdgeY - p.y)));
         const elbowX = p.x + port.dir * bend;
         const elbowY = p.y + signY * bend;
         tracks.push({
@@ -1249,10 +1410,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
           points: [
             p,
             { x: elbowX, y: elbowY },
-            { x: elbowX, y: depotY - signY * (depotBoxH / 2) },
+            { x: elbowX, y: depotEdgeY },
           ],
           status: d.status,
           width: 2.5,
+          note: d.note,
         });
         depotsIR.push({
           id: d.id,
@@ -1274,7 +1436,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     } else {
       const st = stationsById[d.anchor.stationId];
       const sPos = stationPositions[d.anchor.stationId];
-      if (!st || !sPos) continue;
+      if (!st || !sPos || !visibleStationIds.has(st.id)) continue;
 
       const dir: 1 | -1 = d.anchor.side === 'west' ? -1 : 1;
       const signY = d.anchor.ySide === 'up' ? -1 : 1;
@@ -1283,11 +1445,16 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       const depotCenterY = sPos.y + signY * yDist;
       const depotEdgeY = depotCenterY - signY * (depotBoxH / 2);
 
-      // Standard leads start beyond the turns on the selected approach.
-      const sideCrossovers = (facMap.get(getFacilityGroupKey(st.id, d.anchor.side)) ?? []).filter(
+      // Standard leads start beyond the turns and passing loops on the selected approach.
+      const key = getFacilityGroupKey(st.id, d.anchor.side);
+      const sideCrossovers = (facGroupMap.get(key)?.list ?? []).filter(
         (f) => f.kind === 'crossover',
       );
-      const baseStartDist = 36 + sideCrossovers.length * 28 + 10;
+      const passingReach = Math.max(
+        ...(passingLoopsByStation.get(st.id) ?? []).map((pl) => pl.length / 2 + 24),
+        0,
+      );
+      const baseStartDist = Math.max(36 + sideCrossovers.length * 28 + 10, passingReach);
       const rootX = sPos.x + dir * baseStartDist;
       const leadDiag = Math.abs(depotEdgeY - yBaseTrack);
 
@@ -1304,6 +1471,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
           ],
           status: d.status,
           width: 2.5,
+          note: d.note,
         });
         depotsIR.push({
           id: d.id,
@@ -1319,14 +1487,13 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       } else if (d.anchor.leadType === 'double') {
         const anchor = d.anchor;
         const crossover = sideCrossovers.find((facility) => facility.id === anchor.straddleCrossoverId);
-        const crossoverTracks = crossover && tracks.filter(
-          (track) => track.entityKind === 'facility' && track.entityId === crossover.id,
-        );
+        const crossoverTracks = crossover ? facilityTracksMap.get(crossover.id) : undefined;
         const switchTaps = anchor.tapCrossoverIds?.flatMap((facilityId) => {
           if (!sideCrossovers.some((facility) => facility.id === facilityId)) return [];
-          const roots = new Set(tracks
-            .filter((track) => track.entityKind === 'facility' && track.entityId === facilityId)
-            .flatMap((track) => track.points.filter((point) => point.y === yBaseTrack).map((point) => point.x)));
+          const roots = new Set(
+            (facilityTracksMap.get(facilityId) ?? [])
+              .flatMap((track) => track.points.filter((point) => point.y === yBaseTrack).map((point) => point.x)),
+          );
           return roots.size === 1 ? [...roots].map((x) => dir * (x - sPos.x)) : [];
         });
         const reaches = crossoverTracks?.flatMap((track) => track.points.map((point) => dir * (point.x - sPos.x)));
@@ -1357,6 +1524,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
               ],
               status: d.status,
               width: 2.5,
+              note: d.note,
             });
           }
           depotsIR.push({
@@ -1390,6 +1558,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             ],
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
           {
             id: `dep_${d.id}_d2`,
@@ -1402,6 +1571,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             ],
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
         );
         const cx = (tx1 + tx2) / 2;
@@ -1418,15 +1588,15 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         });
       } else {
         const anchor = d.anchor;
-        const centerX = anchor.straddleStation ? sPos.x : rootX + dir * 24;
+        const centerX = anchor.straddleStation ? sPos.x : rootX + dir * (14 + leadDiag);
         const makeLead = (side: 'west' | 'east') => {
           const sign = side === 'west' ? -1 : 1;
           const endX = centerX + 14 * sign;
           const bendStart = { x: endX + leadDiag * sign, y: yBaseTrack };
           const end = { x: endX, y: depotEdgeY };
           if (!anchor.straddleStation) return [bendStart, end];
-          const crossovers = (facMap.get(getFacilityGroupKey(st.id, side)) ?? []).filter((f) => f.kind === 'crossover');
-          const { tapReach } = computeStationDepotReach(crossovers.length, anchor);
+          const sideCrossCount = crossoverCountByGroup.get(getFacilityGroupKey(st.id, side)) ?? 0;
+          const { tapReach } = computeStationDepotReach(sideCrossCount, anchor);
           const root = { x: centerX + tapReach * sign, y: yBaseTrack };
           const rise = Math.min(leadDiag, tapReach - 14);
           return [root, { x: root.x - rise * sign, y: depotEdgeY }, end]
@@ -1441,6 +1611,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             points: makeLead('west'),
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
           {
             id: `dep_${d.id}_ew_r`,
@@ -1450,6 +1621,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
             points: makeLead('east'),
             status: d.status,
             width: 2.5,
+            note: d.note,
           },
         );
         depotsIR.push({
@@ -1479,6 +1651,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   for (const ct of data.customTracks) {
     const pts: Point2D[] = [];
     for (const p of ct.points) {
+      if (!visibleStationIds.has(p.stationId)) continue;
       const stPos = stationPositions[p.stationId];
       if (!stPos) continue;
       pts.push({
@@ -1518,14 +1691,17 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       if (ct.label) {
         const firstPt = pts[0];
         const lastPt = pts[pts.length - 1];
-        const endsUpward = lastPt.y < firstPt.y;
+        const endsUpward = lastPt.y < firstPt.y - 4;
+        const endsLeftward = lastPt.x < firstPt.x;
         labels.push({
-          id: `lbl_${ct.id}`,
-          x: endsUpward ? lastPt.x : lastPt.x + 6,
+          id: `lbl_ct_${ct.id}`,
+          x: endsUpward ? lastPt.x : endsLeftward ? lastPt.x - 6 : lastPt.x + 6,
           y: endsUpward ? lastPt.y - 8 : lastPt.y + 4,
           text: ct.label,
-          anchor: endsUpward ? 'middle' : 'start',
+          anchor: endsUpward ? 'middle' : endsLeftward ? 'end' : 'start',
           priority: 'secondary',
+          italic: ct.style === 'abandoned',
+          colorHint: ct.style === 'abandoned' ? 'muted' : 'normal',
         });
       }
     }
@@ -1535,6 +1711,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   const hasDownBranch = new Set<string>();
   const hasUpBranch = new Set<string>();
   for (const seg of data.segments) {
+    if (!visibleStationIds.has(seg.source) || !visibleStationIds.has(seg.target)) continue;
     const sPos = stationPositions[seg.source];
     const tPos = stationPositions[seg.target];
     if (!sPos || !tPos) continue;
@@ -1591,12 +1768,39 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     expand(d.x + d.width, d.y + d.height, 20);
   }
   for (const p of portals) expand(p.x, p.y, 48);
+  for (const bs of bufferStops) expand(bs.x, bs.y, 16);
+  for (const br of bridges) expand(br.x, br.y, br.width / 2 + 8);
+  for (const to of turnouts) expand(to.x, to.y, 12);
+  for (const lbl of labels) {
+    const estW = lbl.text.length * (lbl.priority === 'primary' ? 12 : 10);
+    if (lbl.anchor === 'middle') {
+      expand(lbl.x - estW / 2, lbl.y, 14);
+      expand(lbl.x + estW / 2, lbl.y, 14);
+    } else if (lbl.anchor === 'start') {
+      expand(lbl.x, lbl.y, 14);
+      expand(lbl.x + estW, lbl.y, 14);
+    } else {
+      expand(lbl.x - estW, lbl.y, 14);
+      expand(lbl.x, lbl.y, 14);
+    }
+  }
 
   if (!Number.isFinite(minX)) {
     minX = 0;
     minY = 0;
     maxX = 600;
     maxY = 360;
+  }
+
+  if (maxX - minX < 300) {
+    const extra = (300 - (maxX - minX)) / 2;
+    minX -= extra;
+    maxX += extra;
+  }
+  if (maxY - minY < 240) {
+    const extra = (240 - (maxY - minY)) / 2;
+    minY -= extra;
+    maxY += extra;
   }
 
   return {
@@ -1615,14 +1819,15 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       minY,
       maxX,
       maxY,
-      width: Math.max(300, maxX - minX),
-      height: Math.max(240, maxY - minY),
+      width: maxX - minX,
+      height: maxY - minY,
     },
     sourceData: {
       stationsById,
       segmentsById,
       facilitiesById,
       depotsById,
+      customTracksById,
     },
   };
 }

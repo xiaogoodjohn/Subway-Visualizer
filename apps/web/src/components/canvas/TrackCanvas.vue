@@ -7,36 +7,36 @@
       aria-label="地铁线路配线与施工进度图"
       @click="onSvgClick"
     >
-      <g :transform="transformStr">
+      <g ref="viewportGroupRef">
         <!-- 1. Tracks (Segments, Facilities, Depot Leads, Custom Tracks) -->
         <g class="layer-tracks">
           <g
-            v-for="tr in ir.tracks"
-            :key="tr.id"
-            :style="{ opacity: getElementOpacity(tr.status, tr.entityId) }"
+            v-for="item in renderedTracks"
+            :key="item.tr.id"
+            :style="{ opacity: getElementOpacity(item.tr.status, item.tr.entityKind, item.tr.entityId) }"
             class="cursor-pointer transition-opacity duration-150"
-            @mouseenter="onTrackEnter($event, tr)"
+            @mouseenter="onTrackEnter($event, item.tr)"
             @mousemove="onPointerMove($event)"
             @mouseleave="onPointerLeave"
-            @click.stop="selectItem(tr.entityKind, tr.entityId, tr.label || tr.entityId, tr.status, tr.note)"
+            @click.stop="selectItem(item.tr.entityKind, item.tr.entityId, item.tr.label || item.tr.entityId, item.tr.status, item.tr.note)"
           >
             <!-- Subtle base rail for dashed/construction main lines -->
-            <polyline
-              v-if="tr.isMainLine"
-              :points="pointsToString(tr.points)"
+            <path
+              v-if="item.tr.isMainLine"
+              :d="item.pathD"
               fill="none"
-              :stroke="theme === 'high-contrast' ? '#333333' : 'rgba(148, 163, 184, 0.25)'"
-              :stroke-width="tr.width + 2"
+              :stroke="item.baseStroke"
+              :stroke-width="item.tr.width + 2"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
             <!-- Selected highlight halo -->
             <path
-              v-if="isSelected(tr.entityKind, tr.entityId)"
-              :d="trackSvgPath(tr)"
+              v-if="isSelected(item.tr.entityKind, item.tr.entityId)"
+              :d="item.pathD"
               fill="none"
               stroke="var(--fluent-accent)"
-              :stroke-width="tr.width + 7"
+              :stroke-width="item.tr.width + 7"
               stroke-opacity="0.38"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -44,17 +44,17 @@
             />
             <!-- Actual colored track -->
             <path
-              :d="trackSvgPath(tr)"
+              :d="item.pathD"
               fill="none"
-              :stroke="getStatusColor(tr.status, theme)"
-              :stroke-width="hoveredId === tr.entityId ? tr.width + 2 : tr.width"
-              :stroke-dasharray="getTrackDashArray(tr.status, tr.style)"
+              :stroke="item.color"
+              :stroke-width="isHovered(item.tr.entityKind, item.tr.entityId) ? item.tr.width + 2 : item.tr.width"
+              :stroke-dasharray="item.dashArray"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
             <!-- Wide transparent hit-target for touch & mouse precision -->
-            <polyline
-              :points="pointsToString(tr.points)"
+            <path
+              :d="item.pathD"
               fill="none"
               stroke="transparent"
               stroke-width="20"
@@ -132,9 +132,25 @@
             v-for="pt in ir.portals"
             :key="pt.id"
             :transform="`translate(${pt.x}, ${pt.y})`"
-            class="cursor-pointer"
+            :style="{ opacity: getElementOpacity(pt.status, pt.entityKind, pt.entityId) }"
+            class="cursor-pointer transition-opacity duration-150 focus:outline-none"
+            tabindex="0"
+            role="button"
+            :aria-label="`${pt.label}（${pt.status}）`"
+            @mouseenter="onPortalEnter($event, pt)"
+            @mousemove="onPointerMove($event)"
+            @mouseleave="onPointerLeave"
             @click.stop="selectItem(pt.entityKind, pt.entityId, pt.label, pt.status)"
+            @keydown.enter.space.prevent.stop="selectItem(pt.entityKind, pt.entityId, pt.label, pt.status)"
           >
+            <circle
+              v-if="isSelected(pt.entityKind, pt.entityId)"
+              r="11"
+              fill="none"
+              stroke="var(--fluent-accent)"
+              stroke-width="2.5"
+              class="selection-pulse"
+            />
             <polygon
               :points="pt.dir === 1 ? '-6,-6 6,0 -6,6' : '6,-6 -6,0 6,6'"
               :fill="getStatusColor(pt.status, theme)"
@@ -158,12 +174,16 @@
           <g
             v-for="dep in ir.depots"
             :key="dep.id"
-            :style="{ opacity: getElementOpacity(dep.status, dep.id) }"
-            class="cursor-pointer transition-opacity duration-150"
+            :style="{ opacity: getElementOpacity(dep.status, 'depot', dep.id) }"
+            class="cursor-pointer transition-opacity duration-150 focus:outline-none"
+            tabindex="0"
+            role="button"
+            :aria-label="`${dep.name}（${dep.status}）`"
             @mouseenter="onDepotEnter($event, dep)"
             @mousemove="onPointerMove($event)"
             @mouseleave="onPointerLeave"
             @click.stop="selectItem('depot', dep.id, dep.name, dep.status, dep.note)"
+            @keydown.enter.space.prevent.stop="selectItem('depot', dep.id, dep.name, dep.status, dep.note)"
           >
             <rect
               v-if="isSelected('depot', dep.id)"
@@ -206,12 +226,16 @@
             v-for="st in ir.stations"
             :key="st.id"
             :transform="`translate(${st.x}, ${st.y})`"
-            :style="{ opacity: getElementOpacity(st.status, st.id) }"
-            class="cursor-pointer transition-opacity duration-150"
+            :style="{ opacity: getElementOpacity(st.status, 'station', st.id) }"
+            class="cursor-pointer transition-opacity duration-150 focus:outline-none"
+            tabindex="0"
+            role="button"
+            :aria-label="`${st.name}（${st.status}）`"
             @mouseenter="onStationEnter($event, st)"
             @mousemove="onPointerMove($event)"
             @mouseleave="onPointerLeave"
             @click.stop="selectItem('station', st.id, st.name, st.status, st.note)"
+            @keydown.enter.space.prevent.stop="selectItem('station', st.id, st.name, st.status, st.note)"
           >
             <!-- Selection ring -->
             <circle
@@ -233,12 +257,12 @@
               rx="3"
               :fill="getStatusColor(st.status, theme)"
               stroke="var(--fluent-station-stroke)"
-              :stroke-width="hoveredId === st.id ? 3 : 2"
+              :stroke-width="isHovered('station', st.id) ? 3 : 2"
             />
             <!-- Standard / special platform station -->
             <g v-else>
               <circle
-                :r="hoveredId === st.id ? st.radius + 2.5 : st.radius"
+                :r="isHovered('station', st.id) ? st.radius + 2.5 : st.radius"
                 :fill="getStatusColor(st.status, theme)"
                 stroke="var(--fluent-station-stroke)"
                 :stroke-width="theme === 'high-contrast' ? 3 : 2.2"
@@ -266,7 +290,7 @@
         <g class="layer-labels" pointer-events="none">
           <template v-for="lbl in ir.labels" :key="lbl.id">
             <text
-              v-if="lbl.priority === 'primary' || zoomK >= 0.55"
+              v-if="lbl.priority === 'primary' || showSecondaryLabels"
               :x="lbl.x"
               :y="lbl.y"
               :text-anchor="lbl.anchor"
@@ -288,9 +312,10 @@
 
     <!-- Desktop Hover Tooltip -->
     <div
-      v-if="tooltipState.visible"
-      class="hidden md:block fixed z-50 pointer-events-none fluent-card rounded-lg px-3 py-2 text-xs max-w-xs"
-      :style="{ left: `${tooltipState.x}px`, top: `${tooltipState.y}px`, boxShadow: 'var(--fluent-shadow-elevated)' }"
+      v-show="tooltipState.visible"
+      ref="tooltipRef"
+      class="hidden md:block fixed left-0 top-0 z-50 pointer-events-none fluent-card rounded-lg px-3 py-2 text-xs max-w-xs"
+      :style="{ boxShadow: 'var(--fluent-shadow-elevated)' }"
     >
       <div class="font-semibold text-sm mb-1 flex items-center gap-2">
         <span
@@ -319,10 +344,10 @@ import {
   getTrackDashArray,
   type CompiledLineIR,
   type IRDepotBox,
+  type IRPortalArrow,
   type IRStationNode,
   type IRTrack,
   type LineData,
-  type Point2D,
   type ThemeMode,
 } from '@subway/shared';
 import type { SelectedEntity } from '../../stores/app';
@@ -353,20 +378,29 @@ const emit = defineEmits<{
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const svgRef = ref<SVGSVGElement | null>(null);
+const viewportGroupRef = ref<SVGGElement | null>(null);
+const tooltipRef = ref<HTMLDivElement | null>(null);
 
-const zoomTransform = ref<ZoomTransform>(zoomIdentity);
-const zoomK = computed(() => zoomTransform.value.k);
-const transformStr = computed(
-  () => `translate(${zoomTransform.value.x}, ${zoomTransform.value.y}) scale(${zoomTransform.value.k})`,
-);
+const showSecondaryLabels = ref(true);
+let currentTransform: ZoomTransform = zoomIdentity;
 
 const ir = computed<CompiledLineIR>(() => compileLineLayout(props.lineData));
 
-const hoveredId = ref<string | null>(null);
+const renderedTracks = computed(() => {
+  const theme = props.theme;
+  const baseStroke = theme === 'high-contrast' ? '#333333' : 'rgba(148, 163, 184, 0.25)';
+  return ir.value.tracks.map((tr) => ({
+    tr,
+    pathD: trackSvgPath(tr),
+    color: getStatusColor(tr.status, theme),
+    dashArray: getTrackDashArray(tr.status, tr.style),
+    baseStroke,
+  }));
+});
+
+const hoveredKey = ref<string | null>(null);
 const tooltipState = ref({
   visible: false,
-  x: 0,
-  y: 0,
   title: '',
   status: '',
   subtitle: '',
@@ -379,24 +413,27 @@ let gestureStartTransform: ZoomTransform | null = null;
 let suppressNextCanvasClick = false;
 let latestTargetTransform: ZoomTransform = zoomIdentity;
 let autoShiftedDeltaY = 0;
+let fitRafId: number | null = null;
 
-function emitViewport(t: ZoomTransform = zoomTransform.value) {
+function emitViewport(t: ZoomTransform = currentTransform) {
   const width = containerRef.value?.clientWidth || 800;
   const height = containerRef.value?.clientHeight || 500;
   emit('viewport-change', { x: t.x, y: t.y, k: t.k, width, height });
-}
-
-function pointsToString(pts: Point2D[]): string {
-  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 }
 
 function isSelected(kind: string, id: string): boolean {
   return props.selectedEntity?.entityKind === kind && props.selectedEntity?.entityId === id;
 }
 
-function getElementOpacity(status: string, entityId: string): number {
+function isHovered(kind: string, id: string): boolean {
+  return hoveredKey.value === `${kind}:${id}`;
+}
+
+function getElementOpacity(status: string, entityKind: string, entityId: string): number {
   if (!props.statusFilter) return 1;
-  if (props.selectedEntity?.entityId === entityId) return 1;
+  if (props.selectedEntity?.entityKind === entityKind && props.selectedEntity?.entityId === entityId) {
+    return 1;
+  }
   return status === props.statusFilter ? 1 : 0.18;
 }
 
@@ -425,56 +462,66 @@ function computeTooltipPos(clientX: number, clientY: number): { x: number; y: nu
   return { x, y };
 }
 
+function positionTooltipEl(clientX: number, clientY: number) {
+  if (!tooltipRef.value) return;
+  const pos = computeTooltipPos(clientX, clientY);
+  tooltipRef.value.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+}
+
 function onPointerMove(e: MouseEvent) {
-  const pos = computeTooltipPos(e.clientX, e.clientY);
-  tooltipState.value.x = pos.x;
-  tooltipState.value.y = pos.y;
+  positionTooltipEl(e.clientX, e.clientY);
 }
 
 function onStationEnter(e: MouseEvent, st: IRStationNode) {
-  hoveredId.value = st.id;
-  const pos = computeTooltipPos(e.clientX, e.clientY);
+  hoveredKey.value = `station:${st.id}`;
   tooltipState.value = {
     visible: true,
-    x: pos.x,
-    y: pos.y,
     title: st.type === 'ventilation_shaft' ? `${st.name}（风井）` : st.name,
     status: st.status,
     subtitle: st.transferLines.length ? `换乘：${st.transferLines.join('、')}` : '',
     note: st.note ?? '',
   };
+  positionTooltipEl(e.clientX, e.clientY);
 }
 
 function onTrackEnter(e: MouseEvent, tr: IRTrack) {
-  hoveredId.value = tr.entityId;
-  const pos = computeTooltipPos(e.clientX, e.clientY);
+  hoveredKey.value = `${tr.entityKind}:${tr.entityId}`;
   tooltipState.value = {
     visible: true,
-    x: pos.x,
-    y: pos.y,
     title: tr.label || '轨道区段',
     status: tr.status,
     subtitle: tr.progress !== undefined ? `施工进度：${tr.progress}%` : '',
     note: tr.note ?? '',
   };
+  positionTooltipEl(e.clientX, e.clientY);
 }
 
 function onDepotEnter(e: MouseEvent, dep: IRDepotBox) {
-  hoveredId.value = dep.id;
-  const pos = computeTooltipPos(e.clientX, e.clientY);
+  hoveredKey.value = `depot:${dep.id}`;
   tooltipState.value = {
     visible: true,
-    x: pos.x,
-    y: pos.y,
     title: dep.name,
     status: dep.status,
     subtitle: `接轨站：${dep.connectionLabel}`,
     note: dep.note ?? '',
   };
+  positionTooltipEl(e.clientX, e.clientY);
+}
+
+function onPortalEnter(e: MouseEvent, pt: IRPortalArrow) {
+  hoveredKey.value = `${pt.entityKind}:${pt.entityId}`;
+  tooltipState.value = {
+    visible: true,
+    title: pt.label,
+    status: pt.status,
+    subtitle: pt.portalType === 'loop-wrap' ? '环线首末接续' : '跨线联络 / 贯通通道',
+    note: '',
+  };
+  positionTooltipEl(e.clientX, e.clientY);
 }
 
 function onPointerLeave() {
-  hoveredId.value = null;
+  hoveredKey.value = null;
   tooltipState.value.visible = false;
 }
 
@@ -518,8 +565,18 @@ function fitToView(animate = true) {
 }
 
 function zoomBy(factor: number) {
-  if (!svgRef.value || !zoomBehavior) return;
-  select(svgRef.value).transition().duration(220).call(zoomBehavior.scaleBy, factor);
+  if (!svgRef.value || !containerRef.value || !zoomBehavior) return;
+  autoShiftedDeltaY = 0;
+  const width = containerRef.value.clientWidth || 800;
+  const visibleHeight = getVisibleHeight();
+  const cx = width / 2;
+  const cy = visibleHeight / 2;
+  const t = latestTargetTransform;
+  const nextK = Math.max(0.2, Math.min(4, t.k * factor));
+  const ratio = nextK / t.k;
+  const nextX = cx - (cx - t.x) * ratio;
+  const nextY = cy - (cy - t.y) * ratio;
+  applyTransform(zoomIdentity.translate(nextX, nextY).scale(nextK), true, 220);
 }
 
 function zoomToPoint(wx: number, wy: number, animate = true, insetOverride?: number) {
@@ -527,7 +584,7 @@ function zoomToPoint(wx: number, wy: number, animate = true, insetOverride?: num
   autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
   const visibleHeight = getVisibleHeight(insetOverride);
-  const targetK = Math.max(1.15, zoomTransform.value.k);
+  const targetK = Math.max(1.15, currentTransform.k);
   const tx = width / 2 - wx * targetK;
   const ty = visibleHeight / 2 - wy * targetK;
   applyTransform(zoomIdentity.translate(tx, ty).scale(targetK), animate);
@@ -553,13 +610,18 @@ function zoomToEntity(kind: string, id: string, insetOverride?: number): boolean
     return true;
   }
   const matching = ir.value.tracks.filter((t) => t.entityId === id);
-  if (matching.length > 0) {
-    const allPts = matching.flatMap((t) => t.points);
+  const allPts = matching.flatMap((t) => t.points);
+  if (allPts.length > 0) {
     const minX = Math.min(...allPts.map((p) => p.x));
     const maxX = Math.max(...allPts.map((p) => p.x));
     const minY = Math.min(...allPts.map((p) => p.y));
     const maxY = Math.max(...allPts.map((p) => p.y));
     zoomToPoint((minX + maxX) / 2, (minY + maxY) / 2, true, insetOverride);
+    return true;
+  }
+  const portal = ir.value.portals.find((p) => p.entityId === id);
+  if (portal) {
+    zoomToPoint(portal.x, portal.y, true, insetOverride);
     return true;
   }
   const stPos = ir.value.stationPositions[id];
@@ -575,7 +637,7 @@ function panToWorld(wx: number, wy: number) {
   autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
   const visibleHeight = getVisibleHeight();
-  const k = zoomTransform.value.k;
+  const k = currentTransform.k;
   applyTransform(zoomIdentity.translate(width / 2 - wx * k, visibleHeight / 2 - wy * k).scale(k), false);
 }
 
@@ -599,8 +661,8 @@ function getEntityWorldBounds(
     };
   }
   const matching = ir.value.tracks.filter((t) => t.entityId === id);
-  if (matching.length > 0) {
-    const allPts = matching.flatMap((t) => t.points);
+  const allPts = matching.flatMap((t) => t.points);
+  if (allPts.length > 0) {
     const minX = Math.min(...allPts.map((p) => p.x));
     const maxX = Math.max(...allPts.map((p) => p.x));
     const minY = Math.min(...allPts.map((p) => p.y));
@@ -668,6 +730,7 @@ onMounted(() => {
   if (!svgRef.value) return;
   zoomBehavior = d3Zoom<SVGSVGElement, unknown>()
     .scaleExtent([0.2, 4])
+    .clickDistance(4)
     .on('start', (event) => {
       if (event.sourceEvent) {
         gestureStartTransform = event.transform;
@@ -675,8 +738,16 @@ onMounted(() => {
       }
     })
     .on('zoom', (event) => {
-      zoomTransform.value = event.transform;
+      currentTransform = event.transform;
       latestTargetTransform = event.transform;
+      viewportGroupRef.value?.setAttribute(
+        'transform',
+        `translate(${event.transform.x}, ${event.transform.y}) scale(${event.transform.k})`,
+      );
+      const shouldShowLabels = event.transform.k >= 0.55;
+      if (shouldShowLabels !== showSecondaryLabels.value) {
+        showSecondaryLabels.value = shouldShowLabels;
+      }
       if (event.sourceEvent) {
         autoShiftedDeltaY = 0;
         if (
@@ -708,13 +779,21 @@ onMounted(() => {
 watch(
   () => props.lineData,
   () => {
-    requestAnimationFrame(() => fitToView(false));
+    if (fitRafId !== null) cancelAnimationFrame(fitRafId);
+    fitRafId = requestAnimationFrame(() => {
+      fitRafId = null;
+      fitToView(false);
+    });
   },
 );
 
 onBeforeUnmount(() => {
+  if (fitRafId !== null) {
+    cancelAnimationFrame(fitRafId);
+    fitRafId = null;
+  }
   if (svgRef.value) {
-    select(svgRef.value).on('.zoom', null);
+    select(svgRef.value).interrupt().on('.zoom', null);
   }
   resizeObserver?.disconnect();
 });

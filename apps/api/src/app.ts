@@ -43,15 +43,39 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     updateSeedReferences();
   }
 
-  if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  if (process.env.NODE_ENV === 'production' && !process.env.CORS_ALLOWED_ORIGINS) {
     console.warn(
-      '[security] WARNING: NODE_ENV=production without SESSION_SECRET set. Please configure a strong SESSION_SECRET.',
+      '[security] WARNING: NODE_ENV=production without CORS_ALLOWED_ORIGINS set. Cross-origin credentialed requests will be blocked.',
     );
   }
+
+  const rawTrustProxy = process.env.TRUST_PROXY?.trim();
+  const trustProxy: boolean | string | string[] | ((address: string, hop: number) => boolean) =
+    rawTrustProxy === 'true'
+      ? true
+      : rawTrustProxy && /^\d+$/.test(rawTrustProxy)
+        ? (_address: string, hop: number) => hop <= Number(rawTrustProxy)
+        : rawTrustProxy && rawTrustProxy.includes(',')
+          ? rawTrustProxy
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : rawTrustProxy || false;
 
   const app = Fastify({
     logger: options.logger ?? false,
     bodyLimit: 8 * 1024 * 1024, // allow base64 image uploads up to ~5MB raw
+    trustProxy,
+  });
+
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    reply.header('X-Frame-Options', 'DENY');
+    if (request.url.startsWith('/uploads/')) {
+      reply.header('Content-Security-Policy', "default-src 'none'; sandbox");
+      reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+    }
   });
 
   const allowedOrigins = getAllowedOrigins();
@@ -88,7 +112,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     });
 
     app.setNotFoundHandler(async (request, reply) => {
-      if (request.url.startsWith('/api/') || request.url.startsWith('/uploads/')) {
+      const pathOnly = request.url.split('?')[0];
+      if (
+        pathOnly === '/api' ||
+        pathOnly.startsWith('/api/') ||
+        pathOnly.startsWith('/uploads/') ||
+        (request.method !== 'GET' && request.method !== 'HEAD')
+      ) {
         return reply.code(404).send({ error: 'Not Found' });
       }
       return reply.sendFile('index.html');

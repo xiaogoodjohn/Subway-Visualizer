@@ -158,15 +158,17 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
   }
 
   // Depots
+  const depotStrokeW = opts.theme === 'high-contrast' ? 2.5 : 2;
   for (const dep of ir.depots) {
     const color = getStatusColor(dep.status, opts.theme);
     parts.push(
-      `<rect x="${dep.x}" y="${dep.y}" width="${dep.width}" height="${dep.height}" rx="5" fill="${palette.depotBg}" stroke="${color}" stroke-width="2" />`,
+      `<rect x="${dep.x}" y="${dep.y}" width="${dep.width}" height="${dep.height}" rx="5" fill="${palette.depotBg}" stroke="${color}" stroke-width="${depotStrokeW}" />`,
       `<text x="${dep.x + dep.width / 2}" y="${dep.y + dep.height / 2 + 4}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${palette.textPrimary}">${escapeXml(dep.name)}</text>`,
     );
   }
 
   // Stations
+  const stationStrokeW = opts.theme === 'high-contrast' ? 3 : 2.2;
   for (const st of ir.stations) {
     const color = getStatusColor(st.status, opts.theme);
     parts.push(`<g transform="translate(${st.x}, ${st.y})">`);
@@ -176,7 +178,7 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
       );
     } else {
       parts.push(
-        `<circle r="${st.radius}" fill="${color}" stroke="${palette.stationStroke}" stroke-width="2.2" />`,
+        `<circle r="${st.radius}" fill="${color}" stroke="${palette.stationStroke}" stroke-width="${stationStrokeW}" />`,
       );
       if (st.transferLines.length > 0) {
         parts.push(`<circle r="4.5" fill="${palette.stationStroke}" />`);
@@ -232,7 +234,7 @@ export async function downloadTrackPng(ir: CompiledLineIR, opts: ExportTrackOpti
   const width = Number(svgEl.getAttribute('width')) || 1200;
   const height = Number(svgEl.getAttribute('height')) || 600;
 
-  const scale = Math.min(2, 4096 / Math.max(width, height));
+  const scale = Math.max(1.5, Math.min(2, 8192 / Math.max(width, height)));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);

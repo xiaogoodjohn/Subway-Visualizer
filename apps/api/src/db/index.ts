@@ -17,6 +17,7 @@ export const DB_PATH = path.join(dataDir, 'subway.db');
 export const sqlite: Database.Database = new Database(DB_PATH);
 sqlite.pragma('journal_mode = WAL');
 sqlite.pragma('foreign_keys = ON');
+sqlite.pragma('busy_timeout = 5000');
 
 export const db = drizzle(sqlite, { schema });
 
@@ -149,7 +150,28 @@ export function ensureSchema(): void {
       seed_data_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS idx_milestones_line_date
+      ON milestones(line_id, event_date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_submissions_line_status
+      ON progress_submissions(line_id, review_status);
+    CREATE INDEX IF NOT EXISTS idx_submissions_status_created
+      ON progress_submissions(review_status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin_active
+      ON admin_sessions(admin_id, revoked_at, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_created
+      ON admin_audit_logs(created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_result_action
+      ON admin_audit_logs(result, action, id DESC);
   `);
+
+  try {
+    sqlite.exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_line_revisions_line_version ON line_revisions(line_id, version)',
+    );
+  } catch (err) {
+    console.warn('[db] Unable to enforce unique index on line_revisions(line_id, version):', err);
+  }
 
   const milestoneColumns = sqlite.prepare('PRAGMA table_info(milestones)').all() as Array<{ name: string }>;
   if (!milestoneColumns.some((column) => column.name === 'is_seed')) {
@@ -202,7 +224,7 @@ export function ensureSchema(): void {
   }
   sqlite.exec("UPDATE admins SET role = 'super_admin' WHERE role = 'admin'");
   sqlite.exec(
-    "UPDATE admins SET scope_type = 'cities' WHERE scope_type = 'all' AND allowed_cities_json IS NOT NULL AND allowed_cities_json != '' AND role != 'super_admin'",
+    "UPDATE admins SET scope_type = 'cities' WHERE scope_type = 'all' AND allowed_cities_json IS NOT NULL AND TRIM(allowed_cities_json) NOT IN ('', '[]', 'null') AND role != 'super_admin'",
   );
 
   const auditColumns = sqlite

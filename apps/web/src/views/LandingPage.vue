@@ -55,34 +55,6 @@
           <ChevronRight class="w-3.5 h-3.5" />
         </router-link>
       </div>
-
-      <!-- Floating Pill Dock at Bottom of Full-Screen Hero -->
-      <div
-        v-if="SHOW_HERO_DOCK"
-        class="m365-hero-dock relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pb-7 sm:pb-12"
-      >
-        <div
-          class="rounded-2xl sm:rounded-full p-1.5 sm:p-2 grid grid-cols-2 sm:grid-cols-4 gap-1 bg-[var(--m365-pill-bg)] shadow-[var(--m365-pill-shadow)] border border-[var(--m365-card-border)] backdrop-blur-xl"
-          role="group"
-          aria-label="快速跳转"
-        >
-          <button
-            v-for="dock in heroDockItems"
-            :key="dock.id"
-            type="button"
-            class="rounded-xl sm:rounded-full px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium cursor-pointer border-0 inline-flex items-center justify-center gap-1.5 transition-colors"
-            :class="
-              heroDockActive === dock.id
-                ? 'bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)]'
-                : 'bg-transparent text-[var(--m365-heading)] hover:bg-[var(--m365-pill-inactive)]'
-            "
-            @click="handleHeroDockClick(dock)"
-          >
-            <span>{{ dock.label }}</span>
-            <ChevronRight v-if="heroDockActive !== dock.id" class="w-3.5 h-3.5 opacity-70" />
-          </button>
-        </div>
-      </div>
     </section>
 
     <!-- Floating Sticky In-Page Navigation Bar -->
@@ -542,7 +514,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { LineSummary, StatusSummary } from '@subway/shared';
 import { ChevronRight, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next';
 import { useAppStore } from '../stores/app';
@@ -618,8 +590,6 @@ const showAllLines = ref(false);
 const milestoneCity = ref<string>('all');
 
 const activeSection = ref<SectionId>('cities');
-const SHOW_HERO_DOCK = false;
-const heroDockActive = ref('all');
 
 const catalogSummary = computed(() => {
   const cities = overview.value?.cities?.filter((city) => city.lines.length) ?? [];
@@ -637,28 +607,6 @@ const statusFilterOptions: Array<{ value: StatusFilter; label: string }> = [
   { value: 'building', label: '建设中' },
 ];
 
-const heroDockItems = computed(() => {
-  const cities = overview.value?.cities ?? [];
-  const firstCity = cities[0];
-  const secondCity = cities[1];
-  return [
-    { id: 'all', label: '全部线路', target: 'cities' as SectionId, cityCode: 'all' },
-    {
-      id: firstCity?.code ?? 'tianjin',
-      label: `${firstCity?.name ?? '天津'}地铁`,
-      target: 'cities' as SectionId,
-      cityCode: firstCity?.code ?? 'tianjin',
-    },
-    {
-      id: secondCity?.code ?? 'beijing',
-      label: `${secondCity?.name ?? '北京'}地铁`,
-      target: 'cities' as SectionId,
-      cityCode: secondCity?.code ?? 'beijing',
-    },
-    { id: 'milestones', label: '近期动态', target: 'milestones' as SectionId, cityCode: null },
-  ];
-});
-
 const lineColorMap = computed(() => {
   const map = new Map<string, string>();
   for (const city of overview.value?.cities ?? []) {
@@ -675,8 +623,14 @@ function lineColorFor(cityCode: string, lineCode: string): string {
 
 const lastVisitedLine = computed(() => {
   if (!overview.value?.cities?.length) return null;
-  const savedCity = localStorage.getItem('subway-last-city');
-  const savedLine = localStorage.getItem('subway-last-line');
+  let savedCity: string | null = null;
+  let savedLine: string | null = null;
+  try {
+    savedCity = localStorage.getItem('subway-last-city');
+    savedLine = localStorage.getItem('subway-last-line');
+  } catch {
+    return null;
+  }
   if (!savedCity || !savedLine) return null;
   const city = overview.value.cities.find((c) => c.code === savedCity);
   const line = city?.lines.find((l) => l.code === savedLine);
@@ -760,9 +714,9 @@ const displayedMilestones = computed<MilestoneItem[]>(() => {
   return overview.value.milestonesByCity?.[milestoneCity.value] ?? [];
 });
 
-function lineBadgeBg(hex: string): string {
+function lineBadgeBg(color: string): string {
   if (store.theme === 'high-contrast') return 'transparent';
-  return `${hex}1f`;
+  return `color-mix(in srgb, ${color} 12%, transparent)`;
 }
 
 function lineStatusLabel(summary: StatusSummary): string {
@@ -790,21 +744,6 @@ function scrollToSection(id: SectionId) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function handleHeroDockClick(dock: {
-  id: string;
-  target: SectionId;
-  cityCode: string | null;
-}) {
-  heroDockActive.value = dock.id;
-  if (dock.cityCode !== null) {
-    selectedCity.value = dock.cityCode;
-    if (dock.cityCode === 'all') {
-      showAllLines.value = false;
-    }
-  }
-  scrollToSection(dock.target);
-}
-
 function resetFilters() {
   selectedCity.value = 'all';
   statusFilter.value = 'all';
@@ -828,7 +767,32 @@ async function loadOverview() {
   }
 }
 
+let sectionObserver: IntersectionObserver | null = null;
+
 onMounted(() => {
   void loadOverview();
+  if (typeof IntersectionObserver !== 'undefined') {
+    sectionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            if (id === 'cities' || id === 'milestones') {
+              activeSection.value = id;
+            }
+          }
+        }
+      },
+      { rootMargin: '-25% 0px -55% 0px', threshold: 0 },
+    );
+    const citiesEl = document.getElementById('cities');
+    const milestonesEl = document.getElementById('milestones');
+    if (citiesEl) sectionObserver.observe(citiesEl);
+    if (milestonesEl) sectionObserver.observe(milestonesEl);
+  }
+});
+
+onBeforeUnmount(() => {
+  sectionObserver?.disconnect();
 });
 </script>

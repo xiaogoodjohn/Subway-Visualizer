@@ -27,7 +27,7 @@
       </div>
 
       <!-- Station Quick Search (Desktop / Tablet) -->
-      <div class="hidden md:flex items-center gap-2 max-w-xs flex-1 mx-2">
+      <div ref="searchBoxRef" class="hidden md:flex items-center gap-2 max-w-xs flex-1 mx-2">
         <div class="relative w-full">
           <Search class="w-3.5 h-3.5 text-[var(--fluent-text-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -38,9 +38,11 @@
             type="text"
             placeholder="搜站名快速定位 (Ctrl+K)..."
             class="w-full rounded-lg pl-8 pr-3 py-1.5 text-xs border border-[var(--fluent-border-strong)] bg-[var(--fluent-surface-solid)] text-[var(--fluent-text-primary)]"
+            @focus="searchDropdownOpen = true"
+            @keydown.enter.prevent="selectTopSearchMatch"
           />
           <div
-            v-if="matchedStations.length > 0"
+            v-if="searchDropdownOpen && matchedStations.length > 0"
             class="absolute left-0 right-0 top-full mt-1 fluent-card rounded-lg max-h-56 overflow-y-auto z-40 shadow-lg"
             style="background-color: var(--fluent-surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none;"
           >
@@ -163,7 +165,7 @@
         <template v-if="hasActiveBackground">
           <div
             class="absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none"
-            :style="{ backgroundImage: `url(${store.currentLineDetail?.line.backgroundUrl})` }"
+            :style="{ backgroundImage: safeBackgroundCss }"
           />
           <div
             class="absolute inset-0 pointer-events-none"
@@ -258,6 +260,7 @@
           :ir="currentIR"
           :theme="store.theme"
           :viewport="currentViewport"
+          :bottom-inset="mobileBottomInset"
           @pan-to="(wx, wy) => canvasRef?.panToWorld(wx, wy)"
         />
 
@@ -674,6 +677,7 @@ import LegendPanel from '../components/panels/LegendPanel.vue';
 import CityLineSelector from '../components/panels/CityLineSelector.vue';
 import { downloadTrackPng, downloadTrackSvg } from '../utils/exportTrack';
 import { milestoneSourceLabel } from '../utils/milestoneSource';
+import { sanitizeAssetUrl } from '../utils/safeUrl';
 
 const route = useRoute();
 const router = useRouter();
@@ -681,6 +685,7 @@ const store = useAppStore();
 
 const canvasRef = ref<InstanceType<typeof TrackCanvas> | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
+const searchBoxRef = ref<HTMLElement | null>(null);
 const exportMenuRef = ref<HTMLElement | null>(null);
 const mobileCardRef = ref<HTMLElement | null>(null);
 const drawerRef = ref<HTMLElement | null>(null);
@@ -693,6 +698,7 @@ const showLegend = ref(false);
 const showBackground = ref(false);
 const exportMenuOpen = ref(false);
 const copiedLink = ref(false);
+const searchDropdownOpen = ref(false);
 const isMobile = ref(window.innerWidth < 768);
 const isShortLandscape = ref(
   window.innerHeight <= 520 && window.innerWidth > window.innerHeight,
@@ -704,6 +710,7 @@ const stationQuery = ref('');
 let mobileMediaQuery: MediaQueryList | null = null;
 let bottomOverlayObserver: ResizeObserver | null = null;
 let suppressNextOverlayAvoidance = false;
+let queryLocateRafId: number | null = null;
 
 function updateOrientationState() {
   isShortLandscape.value =
@@ -749,9 +756,17 @@ const currentIR = computed(() => {
   return canvasRef.value?.getIR() ?? null;
 });
 
+const safeBackgroundUrl = computed(() =>
+  sanitizeAssetUrl(store.currentLineDetail?.line.backgroundUrl),
+);
+
 const hasActiveBackground = computed(() => {
-  return Boolean(showBackground.value && store.currentLineDetail?.line.backgroundUrl);
+  return Boolean(showBackground.value && safeBackgroundUrl.value);
 });
+
+const safeBackgroundCss = computed(() =>
+  safeBackgroundUrl.value ? `url("${safeBackgroundUrl.value}")` : 'none',
+);
 
 const backgroundScrimClass = computed(() => {
   if (store.theme === 'high-contrast') return 'bg-black/92';
@@ -782,6 +797,10 @@ const breakdownSegments = computed(() => {
     .sort((a, b) => b.count - a.count);
 });
 
+function stripLineParens(name: string): string {
+  return name.replace(/[（(][^）)]*[）)]/g, '');
+}
+
 const selectedTransferTargets = computed(() => {
   const sel = store.selectedEntity;
   const detail = store.currentLineDetail;
@@ -792,10 +811,24 @@ const selectedTransferTargets = computed(() => {
   const cityLines = store.cities.find((c) => c.code === detail.city.code)?.lines ?? [];
   return station.transferLines.map((label) => {
     const clean = label.replace(/\s+/g, '');
-    const matched = cityLines.find((l) => {
-      const lName = l.name.replace(/\s+/g, '');
-      return lName === clean || lName.includes(clean) || clean.includes(lName);
-    });
+    const cleanBase = stripLineParens(clean);
+    const escapedBase = cleanBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const boundaryRe = cleanBase
+      ? new RegExp(`(^|[^\\dA-Za-z])${escapedBase}([^\\dA-Za-z]|$)`)
+      : null;
+
+    const matched =
+      cityLines.find((l) => {
+        const lName = l.name.replace(/\s+/g, '');
+        return lName === clean || stripLineParens(lName) === cleanBase;
+      }) ??
+      (boundaryRe
+        ? cityLines.find((l) => {
+            const lName = l.name.replace(/\s+/g, '');
+            return boundaryRe.test(lName);
+          })
+        : undefined);
+
     return {
       label,
       lineCode: matched?.code ?? null,
@@ -807,7 +840,15 @@ const selectedTransferTargets = computed(() => {
 const submitTargetRoute = computed(() => {
   const sel = store.selectedEntity;
   if (!sel || !selectedCity.value || !selectedLine.value) return '/submit';
-  return `/submit?city=${selectedCity.value}&line=${selectedLine.value}&targetType=${sel.entityKind}&targetId=${sel.entityId}`;
+  const params = new URLSearchParams({
+    city: selectedCity.value,
+    line: selectedLine.value,
+  });
+  if (sel.entityKind !== 'custom-track') {
+    params.set('targetType', sel.entityKind);
+    params.set('targetId', sel.entityId);
+  }
+  return `/submit?${params.toString()}`;
 });
 
 function formatDate(iso: string): string {
@@ -863,6 +904,7 @@ function syncMobileBottomInset(shouldAvoid = true) {
 
 async function locateStation(id: string, name: string, status: string, note?: string) {
   stationQuery.value = '';
+  searchDropdownOpen.value = false;
   const entity: SelectedEntity = {
     entityKind: 'station',
     entityId: id,
@@ -886,6 +928,13 @@ async function locateStation(id: string, name: string, status: string, note?: st
   canvasRef.value?.zoomToStation(id);
 }
 
+function selectTopSearchMatch() {
+  const top = matchedStations.value[0];
+  if (top) {
+    void locateStation(top.id, top.name, top.status, top.note);
+  }
+}
+
 function focusMilestone(m: Milestone) {
   if (!m.targetId || !store.currentLineDetail) return;
   const data = store.currentLineDetail.data;
@@ -906,12 +955,27 @@ function focusMilestone(m: Milestone) {
   } else if (kind === 'segment') {
     const seg = data.segments.find((s) => s.id === m.targetId);
     if (seg) {
+      const srcName = data.stations.find((s) => s.id === seg.source)?.name ?? seg.source;
+      const tgtName = data.stations.find((s) => s.id === seg.target)?.name ?? seg.target;
       store.selectedEntity = {
         entityKind: 'segment',
         entityId: seg.id,
-        label: `${seg.source} → ${seg.target}`,
+        label: `${srcName} → ${tgtName}`,
         status: seg.status,
         note: seg.note,
+      };
+    }
+  } else if (kind === 'facility') {
+    const fac = data.facilities.find((f) => f.id === m.targetId);
+    if (fac) {
+      const st = data.stations.find((s) => s.id === fac.stationId);
+      const facStatus = fac.status ?? st?.status ?? '未知';
+      store.selectedEntity = {
+        entityKind: 'facility',
+        entityId: fac.id,
+        label: fac.note || `${st?.name ?? fac.stationId} ${fac.kind}`,
+        status: facStatus,
+        note: fac.note,
       };
     }
   } else if (kind === 'depot') {
@@ -975,12 +1039,17 @@ async function handleExport(format: 'png' | 'svg') {
   if (format === 'svg') {
     downloadTrackSvg(ir, opts);
   } else {
-    await downloadTrackPng(ir, opts);
+    try {
+      await downloadTrackPng(ir, opts);
+    } catch (err) {
+      store.lineError = err instanceof Error ? err.message : '导出 PNG 失败';
+    }
   }
 }
 
 async function copyShareLink() {
   const url = new URL(window.location.href);
+  url.searchParams.delete('stationName');
   if (store.selectedEntity?.entityKind === 'station') {
     url.searchParams.set('station', store.selectedEntity.entityId);
   } else {
@@ -1017,7 +1086,9 @@ function applyRouteQueries() {
       : undefined;
 
   if (matched) {
-    requestAnimationFrame(() => {
+    if (queryLocateRafId !== null) cancelAnimationFrame(queryLocateRafId);
+    queryLocateRafId = requestAnimationFrame(() => {
+      queryLocateRafId = null;
       locateStation(matched.id, matched.name, matched.status, matched.note);
     });
   }
@@ -1035,8 +1106,14 @@ async function syncFromRoute() {
     return;
   }
 
-  const savedCity = localStorage.getItem('subway-last-city') || 'tianjin';
-  const savedLine = localStorage.getItem('subway-last-line') || 'line1';
+  let savedCity = 'tianjin';
+  let savedLine = 'line1';
+  try {
+    savedCity = localStorage.getItem('subway-last-city') || 'tianjin';
+    savedLine = localStorage.getItem('subway-last-line') || 'line1';
+  } catch {
+    // Ignore storage access errors
+  }
   const validCity = store.cities.find((c) => c.code === savedCity) ?? store.cities[0];
   if (validCity && validCity.lines.length > 0) {
     const validLine =
@@ -1048,12 +1125,14 @@ async function syncFromRoute() {
 function handleGlobalKeyDown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    searchDropdownOpen.value = true;
     searchInputRef.value?.focus();
     return;
   }
   const tag = (e.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
     if (e.key === 'Escape') {
+      searchDropdownOpen.value = false;
       (e.target as HTMLElement).blur();
     }
     return;
@@ -1066,6 +1145,7 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
     canvasRef.value?.fitToView();
   } else if (e.key === 'Escape') {
     exportMenuOpen.value = false;
+    searchDropdownOpen.value = false;
     showLegend.value = false;
     store.selectedEntity = null;
   }
@@ -1074,6 +1154,9 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
 function handleDocMouseDown(e: MouseEvent) {
   if (exportMenuOpen.value && exportMenuRef.value && !exportMenuRef.value.contains(e.target as Node)) {
     exportMenuOpen.value = false;
+  }
+  if (searchDropdownOpen.value && searchBoxRef.value && !searchBoxRef.value.contains(e.target as Node)) {
+    searchDropdownOpen.value = false;
   }
 }
 
@@ -1092,7 +1175,7 @@ function handleMobileMediaChange(e: MediaQueryListEvent) {
 }
 
 watch(
-  [isMobile, drawerOpen, () => store.selectedEntity, () => store.currentLineDetail],
+  [isMobile, isShortLandscape, drawerOpen, () => store.selectedEntity, () => store.currentLineDetail],
   () => {
     if (suppressNextOverlayAvoidance) return;
     syncMobileBottomInset(true);
@@ -1117,11 +1200,19 @@ onMounted(async () => {
 
   window.addEventListener('keydown', handleGlobalKeyDown);
   document.addEventListener('mousedown', handleDocMouseDown);
-  await store.fetchCities();
+  try {
+    await store.fetchCities();
+  } catch (err) {
+    store.lineError = err instanceof Error ? err.message : '加载城市目录失败';
+  }
   await syncFromRoute();
 });
 
 onBeforeUnmount(() => {
+  if (queryLocateRafId !== null) {
+    cancelAnimationFrame(queryLocateRafId);
+    queryLocateRafId = null;
+  }
   window.removeEventListener('resize', updateOrientationState);
   mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
   bottomOverlayObserver?.disconnect();
@@ -1130,12 +1221,14 @@ onBeforeUnmount(() => {
 });
 
 watch(
-  () => [route.params.city, route.params.line],
-  async ([nextCity, nextLine]) => {
+  () => [route.params.city, route.params.line, route.query.station, route.query.stationName, route.query.status],
+  async ([nextCity, nextLine], [prevCity, prevLine]) => {
     if (nextCity && nextLine) {
-      selectedCity.value = nextCity as string;
-      selectedLine.value = nextLine as string;
-      await store.fetchLineDetail(selectedCity.value, selectedLine.value);
+      if (nextCity !== prevCity || nextLine !== prevLine) {
+        selectedCity.value = nextCity as string;
+        selectedLine.value = nextLine as string;
+        await store.fetchLineDetail(selectedCity.value, selectedLine.value);
+      }
       applyRouteQueries();
     }
   },

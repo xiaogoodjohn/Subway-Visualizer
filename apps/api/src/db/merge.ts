@@ -280,6 +280,20 @@ function sameIdOrder(a: readonly { id: string }[], b: readonly { id: string }[])
   return true;
 }
 
+function sameRelativeOrder(
+  seqA: readonly { id: string }[],
+  seqB: readonly { id: string }[],
+  commonSet: Set<string>,
+): boolean {
+  const aIds = seqA.filter((x) => commonSet.has(x.id)).map((x) => x.id);
+  const bIds = seqB.filter((x) => commonSet.has(x.id)).map((x) => x.id);
+  if (aIds.length !== bIds.length) return false;
+  for (let i = 0; i < aIds.length; i++) {
+    if (aIds[i] !== bIds[i]) return false;
+  }
+  return true;
+}
+
 function mergeCollection<T extends { id: string }>(
   collection: IdCollection,
   baseList: readonly T[],
@@ -309,14 +323,94 @@ function mergeCollection<T extends { id: string }>(
     }
     // Any item deleted in local (present in base & seed, absent in local) stays deleted.
     for (const baseItem of baseList) {
-      if (!localMap.has(baseItem.id) && seedMap.has(baseItem.id)) {
-        counters.localEditsPreserved++;
+      if (!localMap.has(baseItem.id)) {
+        const seedItem = seedMap.get(baseItem.id);
+        if (seedItem) {
+          counters.localEditsPreserved++;
+          if (!deepEqual(baseItem, seedItem)) {
+            conflicts.push({
+              collection,
+              itemId: seedItem.id,
+              localValue: undefined,
+              seedValue: cloneValue(seedItem),
+              resolution: 'kept-local',
+            });
+          }
+        }
       }
     }
     return result;
   }
 
-  // Seed added, removed, or reordered IDs: start from seed order, then splice kept local-only items.
+  // Check whether local reordered common items relative to base.
+  const commonIds = new Set(
+    baseList.filter((b) => localMap.has(b.id) && seedMap.has(b.id)).map((b) => b.id),
+  );
+  const localReordered = !sameRelativeOrder(baseList, localList, commonIds);
+
+  if (localReordered) {
+    // Preserve local ordering of surviving/kept items, then splice newly added seed items near their seed predecessor.
+    const result: T[] = [];
+    for (const localItem of localList) {
+      const baseItem = baseMap.get(localItem.id);
+      const seedItem = seedMap.get(localItem.id);
+      if (seedItem) {
+        result.push(
+          mergeCollectionItem(collection, baseItem, localItem, seedItem, conflicts, counters),
+        );
+      } else if (!baseItem) {
+        counters.localEditsPreserved++;
+        result.push(cloneValue(localItem));
+      } else if (deepEqual(baseItem, localItem)) {
+        counters.seedChangesApplied++;
+      } else {
+        counters.localEditsPreserved++;
+        conflicts.push({
+          collection,
+          itemId: localItem.id,
+          localValue: cloneValue(localItem),
+          seedValue: undefined,
+          resolution: 'kept-local',
+        });
+        result.push(cloneValue(localItem));
+      }
+    }
+    for (const baseItem of baseList) {
+      if (!localMap.has(baseItem.id)) {
+        const seedItem = seedMap.get(baseItem.id);
+        if (seedItem) {
+          counters.localEditsPreserved++;
+          if (!deepEqual(baseItem, seedItem)) {
+            conflicts.push({
+              collection,
+              itemId: seedItem.id,
+              localValue: undefined,
+              seedValue: cloneValue(seedItem),
+              resolution: 'kept-local',
+            });
+          }
+        }
+      }
+    }
+    for (let i = 0; i < seedList.length; i++) {
+      const seedItem = seedList[i];
+      if (baseMap.has(seedItem.id) || localMap.has(seedItem.id)) continue;
+      counters.seedChangesApplied++;
+      let insertAt = 0;
+      for (let j = i - 1; j >= 0; j--) {
+        const prevId = seedList[j].id;
+        const foundIdx = result.findIndex((item) => item.id === prevId);
+        if (foundIdx !== -1) {
+          insertAt = foundIdx + 1;
+          break;
+        }
+      }
+      result.splice(insertAt, 0, cloneValue(seedItem));
+    }
+    return result;
+  }
+
+  // Seed added, removed, or reordered IDs while local kept base order: start from seed order, then splice kept local-only items.
   const result: T[] = [];
   for (const seedItem of seedList) {
     const baseItem = baseMap.get(seedItem.id);
@@ -457,49 +551,113 @@ export function mergeLineData(
     ) as LineData['directions'];
   }
 
+  const mergedStations = mergeCollection(
+    'stations',
+    base.stations,
+    local.stations,
+    seed.stations,
+    conflicts,
+    counters,
+  );
+  const mergedStationIds = new Set(mergedStations.map((s) => s.id));
+  const localStationIds = new Set(local.stations.map((s) => s.id));
+
+  const mergedSegments = mergeCollection(
+    'segments',
+    base.segments,
+    local.segments,
+    seed.segments,
+    conflicts,
+    counters,
+  ).filter((seg) => {
+    const valid = mergedStationIds.has(seg.source) && mergedStationIds.has(seg.target);
+    if (!valid) {
+      conflicts.push({
+        collection: 'segments',
+        itemId: seg.id,
+        localValue: undefined,
+        seedValue: cloneValue(seg),
+        resolution: 'kept-local',
+      });
+    }
+    return valid;
+  });
+
+  const mergedFacilities = mergeCollection(
+    'facilities',
+    base.facilities,
+    local.facilities,
+    seed.facilities,
+    conflicts,
+    counters,
+  ).filter((fac) => {
+    const valid = mergedStationIds.has(fac.stationId);
+    if (!valid) {
+      conflicts.push({
+        collection: 'facilities',
+        itemId: fac.id,
+        localValue: undefined,
+        seedValue: cloneValue(fac),
+        resolution: 'kept-local',
+      });
+    }
+    return valid;
+  });
+  const mergedFacilityIds = new Set(mergedFacilities.map((f) => f.id));
+
+  const mergedDepots = mergeCollection(
+    'depots',
+    base.depots,
+    local.depots,
+    seed.depots,
+    conflicts,
+    counters,
+  ).filter((dep) => {
+    const valid =
+      dep.anchor.type === 'station'
+        ? mergedStationIds.has(dep.anchor.stationId)
+        : mergedFacilityIds.has(dep.anchor.facilityId);
+    if (!valid) {
+      conflicts.push({
+        collection: 'depots',
+        itemId: dep.id,
+        localValue: undefined,
+        seedValue: cloneValue(dep),
+        resolution: 'kept-local',
+      });
+    }
+    return valid;
+  });
+
+  const mergedCustomTracks = mergeCollection(
+    'customTracks',
+    base.customTracks,
+    local.customTracks,
+    seed.customTracks,
+    conflicts,
+    counters,
+  ).filter((ct) => {
+    const valid = ct.points.every((pt) => mergedStationIds.has(pt.stationId));
+    if (!valid && localStationIds.size > 0) {
+      conflicts.push({
+        collection: 'customTracks',
+        itemId: ct.id,
+        localValue: undefined,
+        seedValue: cloneValue(ct),
+        resolution: 'kept-local',
+      });
+    }
+    return valid;
+  });
+
   const candidate: Record<string, unknown> = {
     topology,
     ...(directions !== undefined ? { directions } : {}),
-    stations: mergeCollection(
-      'stations',
-      base.stations,
-      local.stations,
-      seed.stations,
-      conflicts,
-      counters,
-    ),
-    segments: mergeCollection(
-      'segments',
-      base.segments,
-      local.segments,
-      seed.segments,
-      conflicts,
-      counters,
-    ),
-    facilities: mergeCollection(
-      'facilities',
-      base.facilities,
-      local.facilities,
-      seed.facilities,
-      conflicts,
-      counters,
-    ),
-    depots: mergeCollection(
-      'depots',
-      base.depots,
-      local.depots,
-      seed.depots,
-      conflicts,
-      counters,
-    ),
-    customTracks: mergeCollection(
-      'customTracks',
-      base.customTracks,
-      local.customTracks,
-      seed.customTracks,
-      conflicts,
-      counters,
-    ),
+    stations: mergedStations,
+    segments: mergedSegments,
+    facilities: mergedFacilities,
+    depots: mergedDepots,
+    customTracks: mergedCustomTracks,
   };
 
   const validated = LineDataSchema.safeParse(candidate);

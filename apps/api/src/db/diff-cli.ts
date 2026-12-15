@@ -73,8 +73,12 @@ function main(): void {
   try {
     const dbCities = db.prepare('SELECT code, name FROM cities ORDER BY sort_order ASC, code ASC').all() as DbCityRow[];
     const dbLines = db.prepare('SELECT id, city_code, code, name, updated_at, current_data_json FROM lines ORDER BY city_code ASC, id ASC').all() as DbLineRow[];
+    const milestoneCols = db.prepare('PRAGMA table_info(milestones)').all() as Array<{ name: string }>;
+    const hasIsSeed = milestoneCols.some((c) => c.name === 'is_seed');
     const dbManualMilestones = db.prepare(
-      'SELECT line_id, event_date, title, target_type, target_id, source_url FROM milestones WHERE is_seed = 0 ORDER BY event_date DESC, id DESC',
+      hasIsSeed
+        ? 'SELECT line_id, event_date, title, target_type, target_id, source_url FROM milestones WHERE is_seed = 0 ORDER BY event_date DESC, id DESC'
+        : 'SELECT line_id, event_date, title, target_type, target_id, source_url FROM milestones ORDER BY event_date DESC, id DESC',
     ).all() as DbMilestoneRow[];
 
     const seedCityCodes = new Set(SEED_CITIES.map((c) => c.code));
@@ -100,16 +104,20 @@ function main(): void {
       const seedLine = seedLineMap.get(key);
       if (!seedLine) continue;
 
-      const seedData = LineDataSchema.parse(seedLine.data);
-      const localData = LineDataSchema.parse(JSON.parse(dbLine.current_data_json));
-      const diffs = diffLineData(seedData, localData);
-      if (diffs.length > 0) {
-        lineDiffs.push({
-          key,
-          name: dbLine.name,
-          updatedAt: dbLine.updated_at,
-          diffs,
-        });
+      try {
+        const seedData = LineDataSchema.parse(seedLine.data);
+        const localData = LineDataSchema.parse(JSON.parse(dbLine.current_data_json));
+        const diffs = diffLineData(seedData, localData);
+        if (diffs.length > 0) {
+          lineDiffs.push({
+            key,
+            name: dbLine.name,
+            updatedAt: dbLine.updated_at,
+            diffs,
+          });
+        }
+      } catch (err) {
+        console.error(`[db:diff] Failed to parse/diff ${key}:`, err);
       }
     }
 

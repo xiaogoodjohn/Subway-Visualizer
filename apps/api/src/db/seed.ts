@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { and, desc, eq } from 'drizzle-orm';
 import { LineDataSchema, computeLineStats, type LineData } from '@subway/shared';
 import { db, ensureSchema, DB_PATH, sqlite } from './index.js';
 import { admins, cities, lineRevisions, lines, milestones, seedBaselines } from './schema.js';
 import { mergeLineData } from './merge.js';
 import { SEED_CITIES, SEED_LINES, type SeedMilestone } from './seed-data.js';
+import { hashPassword } from '../utils/auth.js';
 
 const INITIAL_REVISION_NOTE = '初始迁移导入（基于原有线路数据）';
 const REFERENCE_REVISION_NOTE = '核对天津配线参考图及百科进度';
@@ -189,100 +191,108 @@ export function updateSeedReferences(): void {
 
       syncSeedMilestones(tx, line.id, seed.milestones, now);
 
-      const seedData = LineDataSchema.parse(seed.data);
-      const seedJson = JSON.stringify(seedData);
-      const seedHash = sha256(seedJson);
+      try {
+        const seedData = LineDataSchema.parse(seed.data);
+        const seedJson = JSON.stringify(seedData);
+        const seedHash = sha256(seedJson);
 
-      const baseline = tx.select().from(seedBaselines)
-        .where(eq(seedBaselines.lineId, line.id)).get();
-      if (baseline && baseline.seedHash === seedHash) continue;
+        const baseline = tx.select().from(seedBaselines)
+          .where(eq(seedBaselines.lineId, line.id)).get();
+        if (baseline && baseline.seedHash === seedHash) continue;
 
-      let baseData: LineData | undefined;
-      if (baseline) {
-        baseData = LineDataSchema.parse(JSON.parse(baseline.seedDataJson));
-      } else if (line.currentDataJson === seedJson) {
+        let baseData: LineData | undefined;
+        if (baseline) {
+          baseData = LineDataSchema.parse(JSON.parse(baseline.seedDataJson));
+        } else if (line.currentDataJson === seedJson) {
+          upsertSeedBaseline(tx, line.id, seedHash, seedJson, now);
+          continue;
+        } else if (
+          seed.cityCode === 'tianjin' &&
+          sha256(line.currentDataJson) === LEGACY_TIANJIN_SEED_DIGESTS[seed.code]
+        ) {
+          baseData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
+        } else {
+          const revisions = tx.select().from(lineRevisions)
+            .where(eq(lineRevisions.lineId, line.id))
+            .orderBy(desc(lineRevisions.version))
+            .all();
+          const seedRev = revisions.find(
+            (rev) => rev.operatorId === null && isSeedRevisionNote(rev.changeNote),
+          );
+          if (!seedRev) continue;
+          baseData = LineDataSchema.parse(JSON.parse(seedRev.dataJson));
+        }
+
+        const localData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
+        const merged = mergeLineData(baseData, localData, seedData);
+        const hasValidationFallback = merged.conflicts.some((c) => c.field === 'schemaValidation');
+        if (hasValidationFallback) {
+          console.warn(
+            `[seed-merge] ${seed.cityCode}/${seed.code}: skipped baseline update due to schema validation fallback (${merged.conflicts.find((c) => c.field === 'schemaValidation')?.seedValue ?? 'unknown'})`,
+          );
+          continue;
+        }
+
         upsertSeedBaseline(tx, line.id, seedHash, seedJson, now);
-        continue;
-      } else if (
-        seed.cityCode === 'tianjin' &&
-        sha256(line.currentDataJson) === LEGACY_TIANJIN_SEED_DIGESTS[seed.code]
-      ) {
-        baseData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
-      } else {
-        const revisions = tx.select().from(lineRevisions)
+
+        if (!merged.changed) continue;
+
+        const mergedJson = JSON.stringify(merged.data);
+        const latestRevision = tx.select().from(lineRevisions)
           .where(eq(lineRevisions.lineId, line.id))
           .orderBy(desc(lineRevisions.version))
-          .all();
-        const seedRev = revisions.find(
-          (rev) => rev.operatorId === null && isSeedRevisionNote(rev.changeNote),
-        );
-        if (!seedRev) continue;
-        baseData = LineDataSchema.parse(JSON.parse(seedRev.dataJson));
-      }
+          .get();
 
-      const localData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
-      const merged = mergeLineData(baseData, localData, seedData);
-      upsertSeedBaseline(tx, line.id, seedHash, seedJson, now);
+        let version = (latestRevision?.version ?? 0) + 1;
+        if (latestRevision?.dataJson !== line.currentDataJson) {
+          tx.insert(lineRevisions).values({
+            lineId: line.id,
+            version: version++,
+            dataJson: line.currentDataJson,
+            changeNote: '保留核对前的当前配线',
+            createdAt: now,
+          }).run();
+        }
 
-      if (!merged.changed) continue;
+        const changeNote =
+          merged.localEditsPreserved === 0
+            ? getSeedReferenceNote(seed.cityCode, seed.code)
+            : merged.conflicts.length === 0
+              ? `${MERGED_REVISION_PREFIX}（保留后台手动修改）`
+              : `${MERGED_REVISION_PREFIX}（保留 ${merged.conflicts.length} 处后台手动修改冲突）`;
 
-      const mergedJson = JSON.stringify(merged.data);
-      const latestRevision = tx.select().from(lineRevisions)
-        .where(eq(lineRevisions.lineId, line.id))
-        .orderBy(desc(lineRevisions.version))
-        .get();
+        tx.update(lines).set({
+          topology: merged.data.topology,
+          currentDataJson: mergedJson,
+          statusSummaryJson: JSON.stringify(computeLineStats(merged.data)),
+          updatedAt: now,
+        }).where(eq(lines.id, line.id)).run();
 
-      let version = (latestRevision?.version ?? 0) + 1;
-      if (latestRevision?.dataJson !== line.currentDataJson) {
         tx.insert(lineRevisions).values({
           lineId: line.id,
-          version: version++,
-          dataJson: line.currentDataJson,
-          changeNote: '保留核对前的当前配线',
+          version,
+          dataJson: mergedJson,
+          changeNote,
           createdAt: now,
         }).run();
-      }
 
-      const changeNote =
-        merged.localEditsPreserved === 0
-          ? getSeedReferenceNote(seed.cityCode, seed.code)
-          : merged.conflicts.length === 0
-            ? `${MERGED_REVISION_PREFIX}（保留后台手动修改）`
-            : `${MERGED_REVISION_PREFIX}（保留 ${merged.conflicts.length} 处后台手动修改冲突）`;
-
-      tx.update(lines).set({
-        topology: merged.data.topology,
-        currentDataJson: mergedJson,
-        statusSummaryJson: JSON.stringify(computeLineStats(merged.data)),
-        updatedAt: now,
-      }).where(eq(lines.id, line.id)).run();
-
-      tx.insert(lineRevisions).values({
-        lineId: line.id,
-        version,
-        dataJson: mergedJson,
-        changeNote,
-        createdAt: now,
-      }).run();
-
-      if (merged.localEditsPreserved > 0) {
-        console.log(
-          `[seed-merge] ${seed.cityCode}/${seed.code}: applied ${merged.seedChangesApplied} seed change(s), preserved ${merged.localEditsPreserved} local edit(s), conflicts=${merged.conflicts.length}`,
-        );
+        if (merged.localEditsPreserved > 0) {
+          console.log(
+            `[seed-merge] ${seed.cityCode}/${seed.code}: applied ${merged.seedChangesApplied} seed change(s), preserved ${merged.localEditsPreserved} local edit(s), conflicts=${merged.conflicts.length}`,
+          );
+        }
+      } catch (err) {
+        console.error(`[seed-merge] Failed to sync ${seed.cityCode}/${seed.code}:`, err);
       }
     }
   });
 }
 
-function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
 /** Insert seed lines that are not in the database yet; never touch existing rows. */
 export function insertMissingSeedLines(): void {
   const now = new Date().toISOString();
+  const seedCityByCode = new Map(SEED_CITIES.map((c) => [c.code, c]));
+
   for (const line of SEED_LINES) {
     const existing = db
       .select()
@@ -293,92 +303,27 @@ export function insertMissingSeedLines(): void {
 
     const validated = LineDataSchema.parse(line.data);
     const dataJson = JSON.stringify(validated);
-    const inserted = db
-      .insert(lines)
-      .values({
-        cityCode: line.cityCode,
-        code: line.code,
-        name: line.name,
-        lineColor: line.lineColor,
-        topology: validated.topology,
-        backgroundUrl: line.backgroundUrl,
-        currentDataJson: dataJson,
-        statusSummaryJson: JSON.stringify(computeLineStats(validated)),
-        published: line.published,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
 
-    db.insert(lineRevisions)
-      .values({
-        lineId: inserted.id,
-        version: 1,
-        dataJson,
-        changeNote: INITIAL_REVISION_NOTE,
-        createdAt: now,
-      })
-      .run();
-    upsertSeedBaseline(db, inserted.id, sha256(dataJson), dataJson, now);
-    db.transaction((tx) => syncSeedMilestones(tx, inserted.id, line.milestones, now));
-    console.log(`[seed] Inserted new line ${line.cityCode}/${line.code}`);
-  }
-}
+    db.transaction((tx) => {
+      const cityRow = tx.select().from(cities).where(eq(cities.code, line.cityCode)).get();
+      if (!cityRow) {
+        const seedCity = seedCityByCode.get(line.cityCode);
+        if (!seedCity) {
+          throw new Error(`Missing seed city definition for ${line.cityCode}`);
+        }
+        tx.insert(cities)
+          .values({
+            code: seedCity.code,
+            name: seedCity.name,
+            logoUrl: seedCity.logoUrl,
+            sortOrder: seedCity.sortOrder,
+            createdAt: now,
+          })
+          .onConflictDoNothing()
+          .run();
+      }
 
-export function runSeed(): void {
-  ensureSchema();
-  const now = new Date().toISOString();
-
-  for (const city of SEED_CITIES) {
-    db.insert(cities)
-      .values({
-        code: city.code,
-        name: city.name,
-        logoUrl: city.logoUrl,
-        sortOrder: city.sortOrder,
-        createdAt: now,
-      })
-      .onConflictDoUpdate({
-        target: cities.code,
-        set: {
-          name: city.name,
-          logoUrl: city.logoUrl,
-          sortOrder: city.sortOrder,
-        },
-      })
-      .run();
-  }
-
-  for (const line of SEED_LINES) {
-    const validated = LineDataSchema.parse(line.data);
-    const summary = computeLineStats(validated);
-    const dataJson = JSON.stringify(validated);
-    const summaryJson = JSON.stringify(summary);
-
-    const existing = db
-      .select()
-      .from(lines)
-      .where(and(eq(lines.cityCode, line.cityCode), eq(lines.code, line.code)))
-      .get();
-
-    let lineId: number;
-    if (existing) {
-      db.update(lines)
-        .set({
-          name: line.name,
-          lineColor: line.lineColor,
-          topology: validated.topology,
-          backgroundUrl: line.backgroundUrl,
-          currentDataJson: dataJson,
-          statusSummaryJson: summaryJson,
-          published: line.published,
-          updatedAt: now,
-        })
-        .where(eq(lines.id, existing.id))
-        .run();
-      lineId = existing.id;
-    } else {
-      const inserted = db
+      const inserted = tx
         .insert(lines)
         .values({
           cityCode: line.cityCode,
@@ -388,63 +333,175 @@ export function runSeed(): void {
           topology: validated.topology,
           backgroundUrl: line.backgroundUrl,
           currentDataJson: dataJson,
-          statusSummaryJson: summaryJson,
+          statusSummaryJson: JSON.stringify(computeLineStats(validated)),
           published: line.published,
           updatedAt: now,
         })
         .returning()
         .get();
-      lineId = inserted.id;
 
-      db.insert(lineRevisions)
+      tx.insert(lineRevisions)
         .values({
-          lineId,
+          lineId: inserted.id,
           version: 1,
           dataJson,
           changeNote: INITIAL_REVISION_NOTE,
           createdAt: now,
         })
         .run();
+      upsertSeedBaseline(tx, inserted.id, sha256(dataJson), dataJson, now);
+      syncSeedMilestones(tx, inserted.id, line.milestones, now);
+    });
+    console.log(`[seed] Inserted new line ${line.cityCode}/${line.code}`);
+  }
+}
+
+export function runSeed(): void {
+  ensureSchema();
+  const now = new Date().toISOString();
+
+  db.transaction((tx) => {
+    for (const city of SEED_CITIES) {
+      tx.insert(cities)
+        .values({
+          code: city.code,
+          name: city.name,
+          logoUrl: city.logoUrl,
+          sortOrder: city.sortOrder,
+          createdAt: now,
+        })
+        .onConflictDoUpdate({
+          target: cities.code,
+          set: {
+            name: city.name,
+            logoUrl: city.logoUrl,
+            sortOrder: city.sortOrder,
+          },
+        })
+        .run();
     }
 
-    db.transaction((tx) => syncSeedMilestones(tx, lineId, line.milestones, now));
-    upsertSeedBaseline(db, lineId, sha256(dataJson), dataJson, now);
-  }
+    for (const line of SEED_LINES) {
+      const validated = LineDataSchema.parse(line.data);
+      const summary = computeLineStats(validated);
+      const dataJson = JSON.stringify(validated);
+      const summaryJson = JSON.stringify(summary);
 
-  // Ensure default local dev admin exists
-  const defaultUsername = process.env.ADMIN_USERNAME || 'admin';
-  const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin123';
-  const existingAdmin = db
-    .select()
-    .from(admins)
-    .where(eq(admins.username, defaultUsername))
-    .get();
+      const existing = tx
+        .select()
+        .from(lines)
+        .where(and(eq(lines.cityCode, line.cityCode), eq(lines.code, line.code)))
+        .get();
 
-  if (!existingAdmin) {
-    db.insert(admins)
-      .values({
-        username: defaultUsername,
-        displayName: '系统超级管理员',
-        passwordHash: hashPassword(defaultPassword),
-        role: 'super_admin',
-        scopeType: 'all',
-        allowedCitiesJson: null,
-        allowedLinesJson: null,
-        disabled: false,
-        mustChangePassword: false,
-        createdAt: now,
-      })
-      .run();
-    console.log(
-      `[seed] Created default admin account: username="${defaultUsername}" password="${defaultPassword}"`,
-    );
-  }
+      let lineId: number;
+      if (existing) {
+        tx.update(lines)
+          .set({
+            name: line.name,
+            lineColor: line.lineColor,
+            topology: validated.topology,
+            backgroundUrl: line.backgroundUrl,
+            currentDataJson: dataJson,
+            statusSummaryJson: summaryJson,
+            published: line.published,
+            updatedAt: now,
+          })
+          .where(eq(lines.id, existing.id))
+          .run();
+        lineId = existing.id;
+
+        const latestRev = tx
+          .select({ version: lineRevisions.version, dataJson: lineRevisions.dataJson })
+          .from(lineRevisions)
+          .where(eq(lineRevisions.lineId, lineId))
+          .orderBy(desc(lineRevisions.version))
+          .get();
+        if (!latestRev || latestRev.dataJson !== dataJson) {
+          tx.insert(lineRevisions)
+            .values({
+              lineId,
+              version: (latestRev?.version ?? 0) + 1,
+              dataJson,
+              changeNote: '显式执行种子重灌更新',
+              createdAt: now,
+            })
+            .run();
+        }
+      } else {
+        const inserted = tx
+          .insert(lines)
+          .values({
+            cityCode: line.cityCode,
+            code: line.code,
+            name: line.name,
+            lineColor: line.lineColor,
+            topology: validated.topology,
+            backgroundUrl: line.backgroundUrl,
+            currentDataJson: dataJson,
+            statusSummaryJson: summaryJson,
+            published: line.published,
+            updatedAt: now,
+          })
+          .returning()
+          .get();
+        lineId = inserted.id;
+
+        tx.insert(lineRevisions)
+          .values({
+            lineId,
+            version: 1,
+            dataJson,
+            changeNote: INITIAL_REVISION_NOTE,
+            createdAt: now,
+          })
+          .run();
+      }
+
+      syncSeedMilestones(tx, lineId, line.milestones, now);
+      upsertSeedBaseline(tx, lineId, sha256(dataJson), dataJson, now);
+    }
+
+    // Ensure default admin exists
+    const defaultUsername = process.env.ADMIN_USERNAME || 'admin';
+    const hasCustomPassword = Boolean(process.env.ADMIN_DEFAULT_PASSWORD);
+    const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin123';
+    const isProd = process.env.NODE_ENV === 'production';
+    const existingAdmin = tx
+      .select()
+      .from(admins)
+      .where(eq(admins.username, defaultUsername))
+      .get();
+
+    if (!existingAdmin) {
+      tx.insert(admins)
+        .values({
+          username: defaultUsername,
+          displayName: '系统超级管理员',
+          passwordHash: hashPassword(defaultPassword),
+          role: 'super_admin',
+          scopeType: 'all',
+          allowedCitiesJson: null,
+          allowedLinesJson: null,
+          disabled: false,
+          mustChangePassword: isProd && !hasCustomPassword,
+          createdAt: now,
+        })
+        .run();
+      if (!isProd && !hasCustomPassword) {
+        console.log(
+          `[seed] Created default admin account: username="${defaultUsername}" password="${defaultPassword}"`,
+        );
+      } else {
+        console.log(`[seed] Created default admin account: username="${defaultUsername}"`);
+      }
+    }
+  });
 
   console.log(`[seed] Seeded ${SEED_CITIES.length} cities and ${SEED_LINES.length} lines into ${DB_PATH}`);
 }
 
 const isDirectRun =
-  process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]));
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
   runSeed();

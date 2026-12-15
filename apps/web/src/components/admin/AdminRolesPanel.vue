@@ -177,6 +177,7 @@ import {
   PERMISSION_GROUPS,
   type AdminPermission,
 } from '@subway/shared';
+import { safeReadJson } from '../../utils/http';
 
 export interface RoleCatalogItem {
   code: string;
@@ -242,42 +243,52 @@ async function submitRoleForm() {
     : '/api/admin/roles';
   const method = isEdit ? 'PUT' : 'POST';
 
-  const res = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(
-      isEdit
-        ? {
-            name: roleForm.name,
-            description: roleForm.description,
-            permissions: roleForm.permissions,
-          }
-        : roleForm,
-    ),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '保存角色失败';
-    return;
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        isEdit
+          ? {
+              name: roleForm.name,
+              description: roleForm.description,
+              permissions: roleForm.permissions,
+            }
+          : roleForm,
+      ),
+    });
+    const body = await safeReadJson<{ error?: string; name?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `保存角色失败 (${res.status})`;
+      return;
+    }
+    formOpen.value = false;
+    successMsg.value = isEdit
+      ? `已更新角色 ${body?.name ?? roleForm.name}`
+      : `已新建自定义角色 ${body?.name ?? roleForm.name}`;
+    emit('refresh-roles');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '网络请求失败';
   }
-  formOpen.value = false;
-  successMsg.value = isEdit ? `已更新角色 ${body.name}` : `已新建自定义角色 ${body.name}`;
-  emit('refresh-roles');
 }
 
 async function deleteRole(r: RoleCatalogItem) {
   if (!confirm(`确定删除自定义角色「${r.name} (${r.code})」吗？`)) return;
   errorMsg.value = null;
   successMsg.value = null;
-  const res = await fetch(`/api/admin/roles/${encodeURIComponent(r.code)}`, {
-    method: 'DELETE',
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '删除角色失败';
-    return;
+  try {
+    const res = await fetch(`/api/admin/roles/${encodeURIComponent(r.code)}`, {
+      method: 'DELETE',
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `删除角色失败 (${res.status})`;
+      return;
+    }
+    successMsg.value = `已删除自定义角色 ${r.name}`;
+    emit('refresh-roles');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '网络请求失败';
   }
-  successMsg.value = `已删除自定义角色 ${r.name}`;
-  emit('refresh-roles');
 }
 </script>

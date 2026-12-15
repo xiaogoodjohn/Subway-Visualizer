@@ -493,6 +493,7 @@ import {
 import AdminRolesPanel, { type RoleCatalogItem } from './AdminRolesPanel.vue';
 import AdminSessionsPanel from './AdminSessionsPanel.vue';
 import AdminAuditPanel from './AdminAuditPanel.vue';
+import { safeReadJson } from '../../utils/http';
 
 interface AdminAccountRow {
   id: number;
@@ -571,12 +572,16 @@ const editForm = reactive({
   mustChangePassword: false,
 });
 
-function userCoversCity(u: AdminAccountRow, cCode: string): boolean {
-  if (u.disabled) return false;
+function userInCityScope(u: AdminAccountRow, cCode: string): boolean {
   if (u.role === 'super_admin' || u.scopeType === 'all') return true;
   if (u.scopeType === 'cities') return Boolean(u.allowedCities?.includes(cCode));
   if (u.scopeType === 'lines') return Boolean(u.allowedLines?.some((l) => l.startsWith(`${cCode}/`)));
   return false;
+}
+
+function userCoversCity(u: AdminAccountRow, cCode: string): boolean {
+  if (u.disabled) return false;
+  return userInCityScope(u, cCode);
 }
 
 const globalScopeAdmins = computed(() =>
@@ -616,7 +621,7 @@ const filteredUsers = computed(() => {
     if (cityFilter.value === 'global') {
       if (u.role !== 'super_admin' && u.scopeType !== 'all') return false;
     } else if (cityFilter.value !== 'all') {
-      if (!userCoversCity(u, cityFilter.value)) return false;
+      if (!userInCityScope(u, cityFilter.value)) return false;
     }
     if (q) {
       const hay = `${u.username} ${u.displayName} ${u.roleName}`.toLowerCase();
@@ -691,33 +696,37 @@ async function loadUsers() {
 async function createUser() {
   errorMsg.value = null;
   successMsg.value = null;
-  const res = await fetch('/api/admin/users', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      username: createForm.username.trim(),
-      displayName: createForm.displayName.trim() || undefined,
-      password: createForm.password,
-      role: createForm.role,
-      scopeType: createForm.role === 'super_admin' ? 'all' : createForm.scopeType,
-      allowedCities: createForm.scopeType === 'cities' ? createForm.allowedCities : null,
-      allowedLines: createForm.scopeType === 'lines' ? createForm.allowedLines : null,
-      mustChangePassword: createForm.mustChangePassword,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '创建账号失败';
-    return;
+  try {
+    const res = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: createForm.username.trim(),
+        displayName: createForm.displayName.trim() || undefined,
+        password: createForm.password,
+        role: createForm.role,
+        scopeType: createForm.role === 'super_admin' ? 'all' : createForm.scopeType,
+        allowedCities: createForm.scopeType === 'cities' ? createForm.allowedCities : null,
+        allowedLines: createForm.scopeType === 'lines' ? createForm.allowedLines : null,
+        mustChangePassword: createForm.mustChangePassword,
+      }),
+    });
+    const body = await safeReadJson<{ username?: string; error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `创建账号失败 (${res.status})`;
+      return;
+    }
+    const createdPwd = createForm.password;
+    createForm.username = '';
+    createForm.displayName = '';
+    createForm.password = '';
+    createForm.allowedCities = [];
+    createForm.allowedLines = [];
+    successMsg.value = `已创建账号 @${body?.username ?? ''}${createForm.mustChangePassword ? '（首次登录需修改密码）' : ''}，初始密码：${createdPwd}`;
+    await Promise.all([loadUsers(), loadRoles()]);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '创建账号失败';
   }
-  const createdPwd = createForm.password;
-  createForm.username = '';
-  createForm.displayName = '';
-  createForm.password = '';
-  createForm.allowedCities = [];
-  createForm.allowedLines = [];
-  successMsg.value = `已创建账号 @${body.username}${createForm.mustChangePassword ? '（首次登录需修改密码）' : ''}，初始密码：${createdPwd}`;
-  await Promise.all([loadUsers(), loadRoles()]);
 }
 
 function startEdit(u: AdminAccountRow) {
@@ -735,73 +744,98 @@ async function saveUserEdit(id: number) {
   errorMsg.value = null;
   successMsg.value = null;
   const hasNewPwd = Boolean(editForm.newPassword.trim());
-  const res = await fetch(`/api/admin/users/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      displayName: editForm.displayName,
-      role: editForm.role,
-      scopeType: editForm.role === 'super_admin' ? 'all' : editForm.scopeType,
-      allowedCities: editForm.scopeType === 'cities' ? editForm.allowedCities : null,
-      allowedLines: editForm.scopeType === 'lines' ? editForm.allowedLines : null,
-      newPassword: hasNewPwd ? editForm.newPassword.trim() : undefined,
-      mustChangePassword: hasNewPwd ? true : editForm.mustChangePassword,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '更新账号失败';
-    return;
+  try {
+    const res = await fetch(`/api/admin/users/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: editForm.displayName,
+        role: editForm.role,
+        scopeType: editForm.role === 'super_admin' ? 'all' : editForm.scopeType,
+        allowedCities: editForm.scopeType === 'cities' ? editForm.allowedCities : null,
+        allowedLines: editForm.scopeType === 'lines' ? editForm.allowedLines : null,
+        newPassword: hasNewPwd ? editForm.newPassword.trim() : undefined,
+        mustChangePassword: hasNewPwd ? true : editForm.mustChangePassword,
+      }),
+    });
+    const body = await safeReadJson<{ username?: string; error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `更新账号失败 (${res.status})`;
+      return;
+    }
+    editingId.value = null;
+    successMsg.value = `已更新账号 @${body?.username ?? ''} 的权限配置`;
+    await Promise.all([loadUsers(), loadRoles()]);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '更新账号失败';
   }
-  editingId.value = null;
-  successMsg.value = `已更新账号 @${body.username} 的权限配置`;
-  await Promise.all([loadUsers(), loadRoles()]);
 }
 
 async function unlockUser(u: AdminAccountRow) {
   errorMsg.value = null;
-  const res = await fetch(`/api/admin/users/${u.id}/unlock`, { method: 'POST' });
-  if (res.ok) {
+  try {
+    const res = await fetch(`/api/admin/users/${u.id}/unlock`, { method: 'POST' });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `解除锁定失败 (${res.status})`;
+      return;
+    }
     successMsg.value = `已解除 @${u.username} 的登录锁定`;
     await loadUsers();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '解除锁定失败';
   }
 }
 
 async function revokeUserSessions(u: AdminAccountRow) {
   errorMsg.value = null;
-  const res = await fetch(`/api/admin/users/${u.id}/revoke-sessions`, { method: 'POST' });
-  const body = await res.json();
-  if (res.ok) {
-    successMsg.value = `已下线 @${u.username} 的 ${body.revokedCount} 个会话`;
+  try {
+    const res = await fetch(`/api/admin/users/${u.id}/revoke-sessions`, { method: 'POST' });
+    const body = await safeReadJson<{ revokedCount?: number; error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `下线会话失败 (${res.status})`;
+      return;
+    }
+    successMsg.value = `已下线 @${u.username} 的 ${body?.revokedCount ?? 0} 个会话`;
     await loadUsers();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '下线会话失败';
   }
 }
 
 async function toggleDisabled(u: AdminAccountRow) {
   errorMsg.value = null;
-  const res = await fetch(`/api/admin/users/${u.id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ disabled: !u.disabled }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '操作失败';
-    return;
+  try {
+    const res = await fetch(`/api/admin/users/${u.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disabled: !u.disabled }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `操作失败 (${res.status})`;
+      return;
+    }
+    await loadUsers();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '操作失败';
   }
-  await loadUsers();
 }
 
 async function deleteUser(u: AdminAccountRow) {
   if (!confirm(`确定删除管理员账号「${u.displayName} (@${u.username})」吗？`)) return;
   errorMsg.value = null;
-  const res = await fetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '删除账号失败';
-    return;
+  try {
+    const res = await fetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `删除账号失败 (${res.status})`;
+      return;
+    }
+    await Promise.all([loadUsers(), loadRoles()]);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '删除账号失败';
   }
-  await Promise.all([loadUsers(), loadRoles()]);
 }
 
 onMounted(async () => {

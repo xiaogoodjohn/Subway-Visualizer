@@ -5,13 +5,16 @@
     @click.self="$emit('close')"
   >
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="legend-dialog-title"
       class="fluent-card w-full md:max-w-lg rounded-t-2xl md:rounded-xl max-h-[84vh] flex flex-col overflow-hidden"
       style="background-color: var(--fluent-surface-solid); backdrop-filter: none; -webkit-backdrop-filter: none;"
     >
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-[var(--fluent-border)]">
         <div class="flex items-center gap-2">
           <MapIcon class="w-4 h-4 text-[var(--fluent-accent)]" />
-          <h3 class="text-base font-semibold m-0">配线与施工状态图例</h3>
+          <h3 id="legend-dialog-title" class="text-base font-semibold m-0">配线与施工状态图例</h3>
         </div>
         <button
           type="button"

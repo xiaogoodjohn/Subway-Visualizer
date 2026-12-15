@@ -52,9 +52,25 @@ export const useAppStore = defineStore('app', () => {
   const adminUser = ref<AdminSessionUser | null>(null);
   const adminChecked = ref(false);
 
+  function safeSetStorage(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota/privacy errors
+    }
+  }
+
+  function safeGetStorage(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
   function applyTheme(next: ThemeMode) {
     theme.value = next;
-    localStorage.setItem('subway-theme', next);
+    safeSetStorage('subway-theme', next);
     const root = document.documentElement;
     if (next === 'light') {
       root.removeAttribute('data-theme');
@@ -64,7 +80,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function restoreTheme() {
-    const saved = localStorage.getItem('subway-theme');
+    const saved = safeGetStorage('subway-theme');
     if (saved === 'dark' || saved === 'high-contrast' || saved === 'light') {
       applyTheme(saved);
     } else {
@@ -117,24 +133,40 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  let lineAbortController: AbortController | null = null;
+  let lineRequestSeq = 0;
+
   async function fetchLineDetail(cityCode: string, lineCode: string) {
+    lineAbortController?.abort();
+    const controller = new AbortController();
+    lineAbortController = controller;
+    const seq = ++lineRequestSeq;
+
     loadingLine.value = true;
     lineError.value = null;
     selectedEntity.value = null;
     activeStatusFilter.value = null;
     try {
-      const res = await fetch(`/api/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`);
+      const res = await fetch(
+        `/api/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`,
+        { signal: controller.signal },
+      );
       if (!res.ok) {
         throw new Error(`加载线路数据失败 (${res.status})`);
       }
-      currentLineDetail.value = (await res.json()) as LineDetailPayload;
-      localStorage.setItem('subway-last-city', cityCode);
-      localStorage.setItem('subway-last-line', lineCode);
+      const payload = (await res.json()) as LineDetailPayload;
+      if (seq !== lineRequestSeq) return;
+      currentLineDetail.value = payload;
+      safeSetStorage('subway-last-city', cityCode);
+      safeSetStorage('subway-last-line', lineCode);
     } catch (err) {
+      if (controller.signal.aborted || seq !== lineRequestSeq) return;
       lineError.value = err instanceof Error ? err.message : '加载失败';
       currentLineDetail.value = null;
     } finally {
-      loadingLine.value = false;
+      if (seq === lineRequestSeq) {
+        loadingLine.value = false;
+      }
     }
   }
 

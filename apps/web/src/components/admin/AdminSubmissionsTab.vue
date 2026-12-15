@@ -82,8 +82,8 @@
           <span>提交人：{{ sub.submitterNickname }}</span>
           <span v-if="sub.contact">联系方式：{{ sub.contact }}</span>
           <a
-            v-if="sub.sourceUrl"
-            :href="sub.sourceUrl"
+            v-if="sanitizeHttpUrl(sub.sourceUrl)"
+            :href="sanitizeHttpUrl(sub.sourceUrl)!"
             target="_blank"
             rel="noopener noreferrer"
             class="text-[var(--fluent-accent)] no-underline hover:underline"
@@ -93,8 +93,8 @@
         </div>
 
         <img
-          v-if="sub.evidenceImageUrl"
-          :src="sub.evidenceImageUrl"
+          v-if="sanitizeAssetUrl(sub.evidenceImageUrl)"
+          :src="sanitizeAssetUrl(sub.evidenceImageUrl)!"
           alt="用户提交凭证"
           class="max-h-44 rounded-lg border border-[var(--fluent-border)] object-contain"
         />
@@ -140,6 +140,8 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { getStatusColor, getStatusTextColor, type AdminPermission } from '@subway/shared';
 import { useAppStore } from '../../stores/app';
+import { sanitizeAssetUrl, sanitizeHttpUrl } from '../../utils/safeUrl';
+import { safeReadJson } from '../../utils/http';
 
 const props = defineProps<{
   permissions?: AdminPermission[];
@@ -195,12 +197,19 @@ function badgeClass(status: string) {
 }
 
 async function loadSubmissions() {
-  const res = await fetch(`/api/admin/submissions?status=${filter.value}`);
-  if (res.ok) {
-    items.value = (await res.json()) as AdminSubmissionItem[];
+  try {
+    const res = await fetch(`/api/admin/submissions?status=${filter.value}`);
+    const body = await safeReadJson<AdminSubmissionItem[] | { error?: string }>(res);
+    if (!res.ok || !Array.isArray(body)) {
+      feedbackMsg.value = !Array.isArray(body) && body?.error ? body.error : `加载投稿列表失败 (${res.status})`;
+      return;
+    }
+    items.value = body;
     if (filter.value === 'pending') {
       emit('pending-count', items.value.length);
     }
+  } catch (err) {
+    feedbackMsg.value = err instanceof Error ? err.message : '加载投稿列表失败';
   }
 }
 
@@ -211,31 +220,42 @@ async function changeFilter(next: 'pending' | 'approved' | 'rejected' | 'all') {
 
 async function approve(id: number) {
   feedbackMsg.value = null;
-  const res = await fetch(`/api/admin/submissions/${id}/approve`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reviewNote: reviewNotes[id] || undefined }),
-  });
-  const body = await res.json();
-  if (res.ok) {
-    feedbackMsg.value = `已采纳投稿 #${id}，线路已自动保存为版本 v${body.version} 并生成里程碑。`;
-    await loadSubmissions();
-    emit('refresh-public');
-  } else {
-    feedbackMsg.value = body.error || '采纳失败';
+  try {
+    const res = await fetch(`/api/admin/submissions/${id}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reviewNote: reviewNotes[id] || undefined }),
+    });
+    const body = await safeReadJson<{ version?: number; error?: string }>(res);
+    if (res.ok) {
+      feedbackMsg.value = `已采纳投稿 #${id}，线路已自动保存为版本 v${body?.version ?? '?'} 并生成里程碑。`;
+      await loadSubmissions();
+      emit('refresh-public');
+    } else {
+      feedbackMsg.value = body?.error || `采纳失败 (${res.status})`;
+    }
+  } catch (err) {
+    feedbackMsg.value = err instanceof Error ? err.message : '网络请求失败';
   }
 }
 
 async function reject(id: number) {
   feedbackMsg.value = null;
-  const res = await fetch(`/api/admin/submissions/${id}/reject`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reviewNote: reviewNotes[id] || '暂未采纳，请核实后补充来源再提交' }),
-  });
-  if (res.ok) {
-    feedbackMsg.value = `已驳回投稿 #${id}。`;
-    await loadSubmissions();
+  try {
+    const res = await fetch(`/api/admin/submissions/${id}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reviewNote: reviewNotes[id] || '暂未采纳，请核实后补充来源再提交' }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (res.ok) {
+      feedbackMsg.value = `已驳回投稿 #${id}。`;
+      await loadSubmissions();
+    } else {
+      feedbackMsg.value = body?.error || `驳回失败 (${res.status})`;
+    }
+  } catch (err) {
+    feedbackMsg.value = err instanceof Error ? err.message : '网络请求失败';
   }
 }
 

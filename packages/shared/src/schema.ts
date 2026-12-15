@@ -1,4 +1,66 @@
 import { z } from 'zod';
+import { isKnownStatus } from './statuses.js';
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
+
+export const SafeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, '仅支持 http:// 或 https:// 协议链接');
+
+export const SafeLocalOrHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((val) => {
+    if (!val) return false;
+    if (val.startsWith('/')) {
+      return !val.startsWith('//') && !/[\s"'()<>\\]/.test(val);
+    }
+    try {
+      const parsed = new URL(val);
+      return (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        !/[\s"'()<>\\]/.test(val)
+      );
+    } catch {
+      return false;
+    }
+  }, '仅支持站内相对路径（以 / 开头）或 http(s) 链接');
+
+export const SafeUploadUrlSchema = z
+  .string()
+  .trim()
+  .regex(/^\/uploads\/[a-zA-Z0-9._-]+$/, '凭证图片地址仅支持本站已上传图片');
+
+export const IsoDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式需为 YYYY-MM-DD')
+  .refine((val) => {
+    const [y, m, d] = val.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (
+      dt.getUTCFullYear() === y &&
+      dt.getUTCMonth() + 1 === m &&
+      dt.getUTCDate() === d
+    );
+  }, '无效的日历日期');
+
+export const SafeStatusSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((val) => !FORBIDDEN_KEYS.has(val) && isKnownStatus(val), '不支持的施工状态值');
 
 export const StationTypeSchema = z.enum([
   'station',
@@ -81,7 +143,7 @@ export const CenterTrackFacilitySchema = FacilityBaseSchema.extend({
     'double-stub-return',
     'triple-stub',
   ]),
-  length: z.number().positive().default(70),
+  length: z.number().min(24).default(70),
   hasScissors: z.boolean().optional(),
   hasReturnScissors: z.boolean().optional(),
   outerTracks: z.boolean().optional(),
@@ -110,7 +172,7 @@ export const TailTrackFacilitySchema = FacilityBaseSchema.extend({
 
 export const BalloonLoopFacilitySchema = FacilityBaseSchema.extend({
   kind: z.literal('balloon-loop'),
-  radius: z.number().positive().default(28),
+  radius: z.number().min(12).default(28),
   throughTrack: z
     .object({
       label: z.string().min(1),
@@ -148,15 +210,15 @@ export const DepotAnchorSchema = z.discriminatedUnion('type', [
     tapCrossoverIds: z.tuple([z.string().min(1), z.string().min(1)]).optional(),
     ySide: z.enum(['up', 'down']).default('up'),
     leadLength: z.number().positive().default(56),
-    yDistance: z.number().positive().default(74),
+    yDistance: z.number().min(28).default(74),
   }),
   z.object({
     type: z.literal('facility-end'),
     facilityId: z.string().min(1),
     ySide: z.enum(['up', 'down']).default('down'),
     nonConnectingCrossing: z.boolean().optional(),
-    bendLength: z.number().positive().default(34),
-    yDistance: z.number().positive().default(64),
+    bendLength: z.number().min(8).default(34),
+    yDistance: z.number().min(28).default(64),
   }),
 ]);
 
@@ -198,6 +260,26 @@ export const LineDataSchema = z.object({
   facilities: z.array(FacilitySchema).default([]),
   depots: z.array(DepotSchema).default([]),
   customTracks: z.array(CustomTrackSchema).default([]),
+}).superRefine((data, ctx) => {
+  const checkUnique = (items: Array<{ id: string }>, pathName: string) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < items.length; i++) {
+      const id = items[i].id;
+      if (seen.has(id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [pathName, i, 'id'],
+          message: `Duplicate id "${id}" in ${pathName}`,
+        });
+      }
+      seen.add(id);
+    }
+  };
+  checkUnique(data.stations, 'stations');
+  checkUnique(data.segments, 'segments');
+  checkUnique(data.facilities, 'facilities');
+  checkUnique(data.depots, 'depots');
+  checkUnique(data.customTracks, 'customTracks');
 });
 
 export type Station = z.infer<typeof StationSchema>;
@@ -263,17 +345,17 @@ export const SubmissionTargetTypeSchema = z.enum([
 ]);
 
 export const SubmissionCreateSchema = z.object({
-  cityCode: z.string().min(1),
-  lineCode: z.string().min(1),
+  cityCode: z.string().min(1).max(60),
+  lineCode: z.string().min(1).max(60),
   targetType: SubmissionTargetTypeSchema,
-  targetId: z.string().min(1),
-  targetLabel: z.string().min(1),
-  proposedStatus: z.string().min(1),
+  targetId: z.string().min(1).max(120),
+  targetLabel: z.string().min(1).max(120),
+  proposedStatus: SafeStatusSchema,
   proposedProgress: z.number().min(0).max(100).optional(),
-  eventDate: z.string().optional(),
+  eventDate: IsoDateSchema.optional().or(z.literal('')),
   description: z.string().min(2).max(1000),
-  sourceUrl: z.string().url().optional().or(z.literal('')),
-  evidenceImageUrl: z.string().optional(),
+  sourceUrl: SafeHttpUrlSchema.optional().or(z.literal('')),
+  evidenceImageUrl: SafeUploadUrlSchema.optional().or(z.literal('')),
   submitterNickname: z.string().min(1).max(60).default('热心网友'),
   contact: z.string().max(120).optional(),
 });

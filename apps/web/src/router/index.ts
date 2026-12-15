@@ -1,10 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import LandingPage from '../views/LandingPage.vue';
-import AboutPage from '../views/AboutPage.vue';
-import AccountPage from '../views/AccountPage.vue';
-import MapViewPage from '../views/MapViewPage.vue';
-import SubmitProgressPage from '../views/SubmitProgressPage.vue';
-import AdminPage from '../views/AdminPage.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -12,17 +6,17 @@ const router = createRouter({
     {
       path: '/',
       name: 'LandingPage',
-      component: LandingPage,
+      component: () => import('../views/LandingPage.vue'),
     },
     {
       path: '/about',
       name: 'AboutPage',
-      component: AboutPage,
+      component: () => import('../views/AboutPage.vue'),
     },
     {
       path: '/account',
       name: 'AccountPage',
-      component: AccountPage,
+      component: () => import('../views/AccountPage.vue'),
     },
     {
       path: '/login',
@@ -35,21 +29,25 @@ const router = createRouter({
     {
       path: '/map/:city?/:line?',
       name: 'MapViewPage',
-      component: MapViewPage,
+      component: () => import('../views/MapViewPage.vue'),
     },
     {
       path: '/submit',
       name: 'SubmitProgressPage',
-      component: SubmitProgressPage,
+      component: () => import('../views/SubmitProgressPage.vue'),
     },
     {
       path: '/admin',
       name: 'AdminPage',
-      component: AdminPage,
+      component: () => import('../views/AdminPage.vue'),
     },
     {
       path: '/main',
       redirect: '/map',
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/',
     },
   ],
 });

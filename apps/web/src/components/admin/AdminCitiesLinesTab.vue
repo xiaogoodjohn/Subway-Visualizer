@@ -103,24 +103,62 @@
         <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[var(--fluent-border)]">
           <div class="flex items-center gap-3">
             <img
-              v-if="city.logoUrl"
-              :src="city.logoUrl"
+              v-if="sanitizeAssetUrl(city.logoUrl)"
+              :src="sanitizeAssetUrl(city.logoUrl)!"
               :alt="city.name"
               class="h-8 w-auto bg-white rounded px-1.5 py-0.5 object-contain border border-black/10"
             />
-            <div>
+            <div v-if="editingCityCode === city.code" class="flex flex-wrap items-center gap-2">
+              <input
+                v-model="editCityForm.name"
+                type="text"
+                placeholder="城市名"
+                class="fluent-input rounded-lg px-2 py-1 text-xs w-28"
+              />
+              <input
+                v-model.number="editCityForm.sortOrder"
+                type="number"
+                class="fluent-input rounded-lg px-2 py-1 text-xs w-16"
+                title="排序"
+              />
+              <button
+                type="button"
+                class="fluent-btn-primary rounded-lg px-2.5 py-1 text-xs cursor-pointer"
+                @click="saveCityEdit(city.code)"
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                class="fluent-btn rounded-lg px-2 py-1 text-xs cursor-pointer"
+                @click="editingCityCode = null"
+              >
+                取消
+              </button>
+            </div>
+            <div v-else>
               <div class="font-bold text-sm">{{ city.name }} <span class="font-mono text-xs text-[var(--fluent-text-secondary)]">({{ city.code }})</span></div>
               <div class="text-[11px] text-[var(--fluent-text-secondary)]">排序：{{ city.sortOrder }} · {{ city.lines.length }} 条线路</div>
             </div>
           </div>
-          <button
-            v-if="canDeleteCities"
-            type="button"
-            class="fluent-btn rounded-lg px-3 py-1 text-xs text-red-500 cursor-pointer"
-            @click="deleteCity(city.code, city.name)"
-          >
-            删除城市
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button
+              v-if="canWriteCities && editingCityCode !== city.code"
+              type="button"
+              class="fluent-btn rounded-lg px-2.5 py-1 text-xs cursor-pointer"
+              @click="startEditCity(city)"
+            >
+              编辑城市
+            </button>
+            <button
+              v-if="canDeleteCities"
+              type="button"
+              class="fluent-btn rounded-lg px-3 py-1 text-xs text-red-500 cursor-pointer"
+              @click="deleteCity(city.code, city.name)"
+            >
+              删除城市
+            </button>
+          </div>
         </div>
 
         <div v-if="city.lines.length === 0" class="text-xs text-[var(--fluent-text-secondary)]">
@@ -136,7 +174,34 @@
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
                 <span class="w-3.5 h-3.5 rounded-full shrink-0" :style="{ backgroundColor: line.lineColor }" />
-                <div class="min-w-0">
+                <div v-if="editingLineKey === `${city.code}/${line.code}`" class="flex flex-wrap items-center gap-1.5">
+                  <input
+                    v-model="editLineForm.name"
+                    type="text"
+                    placeholder="线路名"
+                    class="fluent-input rounded-md px-2 py-0.5 text-xs w-28"
+                  />
+                  <input
+                    v-model="editLineForm.lineColor"
+                    type="color"
+                    class="h-6 w-8 rounded cursor-pointer border-0"
+                  />
+                  <button
+                    type="button"
+                    class="fluent-btn-primary rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
+                    @click="saveLineEdit(city.code, line.code)"
+                  >
+                    保存
+                  </button>
+                  <button
+                    type="button"
+                    class="fluent-btn rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
+                    @click="editingLineKey = null"
+                  >
+                    取消
+                  </button>
+                </div>
+                <div v-else class="min-w-0">
                   <div class="font-semibold text-sm truncate">
                     {{ line.name }}
                     <span class="font-mono text-xs text-[var(--fluent-text-secondary)]">{{ line.code }}</span>
@@ -148,6 +213,14 @@
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  v-if="canWriteLines && editingLineKey !== `${city.code}/${line.code}`"
+                  type="button"
+                  class="fluent-btn rounded-md px-2 py-1 text-[11px] cursor-pointer"
+                  @click="startEditLine(city.code, line)"
+                >
+                  编辑
+                </button>
                 <button
                   v-if="canWriteLines"
                   type="button"
@@ -198,6 +271,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import type { AdminPermission, CityWithLines, LineSummary } from '@subway/shared';
+import { safeReadJson } from '../../utils/http';
+import { sanitizeAssetUrl } from '../../utils/safeUrl';
 
 const props = defineProps<{
   permissions?: AdminPermission[];
@@ -226,6 +301,10 @@ const emit = defineEmits<{
 
 const cities = ref<CityWithLines[]>([]);
 const errorMsg = ref<string | null>(null);
+const editingCityCode = ref<string | null>(null);
+const editCityForm = reactive({ name: '', sortOrder: 10 });
+const editingLineKey = ref<string | null>(null);
+const editLineForm = reactive({ name: '', lineColor: '#0078D4' });
 
 const newCity = reactive({
   code: '',
@@ -245,14 +324,19 @@ const newLine = reactive({
 
 async function loadCities() {
   errorMsg.value = null;
-  const res = await fetch('/api/admin/cities');
-  if (!res.ok) {
-    errorMsg.value = '加载城市列表失败';
-    return;
-  }
-  cities.value = (await res.json()) as CityWithLines[];
-  if (!newLine.cityCode && cities.value.length > 0) {
-    newLine.cityCode = cities.value[0].code;
+  try {
+    const res = await fetch('/api/admin/cities');
+    const body = await safeReadJson<CityWithLines[] | { error?: string }>(res);
+    if (!res.ok || !Array.isArray(body)) {
+      errorMsg.value = !Array.isArray(body) && body?.error ? body.error : `加载城市列表失败 (${res.status})`;
+      return;
+    }
+    cities.value = body;
+    if (!newLine.cityCode && cities.value.length > 0) {
+      newLine.cityCode = cities.value[0].code;
+    }
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '加载城市列表失败';
   }
 }
 
@@ -272,117 +356,223 @@ async function uploadImageFile(file: File): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ filename: file.name, dataUrl }),
   });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || '上传失败');
-  return body.url as string;
+  const body = await safeReadJson<{ url?: string; error?: string }>(res);
+  if (!res.ok || !body?.url) throw new Error(body?.error || `上传失败 (${res.status})`);
+  return body.url;
 }
 
 async function uploadCityLogo(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
   try {
     newCity.logoUrl = await uploadImageFile(file);
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Logo 上传失败';
+  } finally {
+    input.value = '';
   }
 }
 
 async function uploadLineBackground(e: Event, cityCode: string, lineCode: string) {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
+  errorMsg.value = null;
   try {
     const url = await uploadImageFile(file);
-    await fetch(`/api/admin/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`, {
+    const res = await fetch(`/api/admin/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ backgroundUrl: url }),
     });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `更新底图失败 (${res.status})`;
+      return;
+    }
     await loadCities();
     emit('refresh-public');
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '底图上传失败';
+  } finally {
+    input.value = '';
+  }
+}
+
+function startEditCity(city: CityWithLines) {
+  editingCityCode.value = city.code;
+  editCityForm.name = city.name;
+  editCityForm.sortOrder = city.sortOrder;
+}
+
+async function saveCityEdit(code: string) {
+  errorMsg.value = null;
+  try {
+    const res = await fetch(`/api/admin/cities/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editCityForm.name.trim(),
+        sortOrder: Number.isFinite(editCityForm.sortOrder) ? editCityForm.sortOrder : 0,
+      }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `更新城市失败 (${res.status})`;
+      return;
+    }
+    editingCityCode.value = null;
+    await loadCities();
+    emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '更新城市失败';
+  }
+}
+
+function startEditLine(cityCode: string, line: LineSummary) {
+  editingLineKey.value = `${cityCode}/${line.code}`;
+  editLineForm.name = line.name;
+  editLineForm.lineColor = line.lineColor;
+}
+
+async function saveLineEdit(cityCode: string, lineCode: string) {
+  errorMsg.value = null;
+  try {
+    const res = await fetch(`/api/admin/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editLineForm.name.trim(),
+        lineColor: editLineForm.lineColor,
+      }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `更新线路失败 (${res.status})`;
+      return;
+    }
+    editingLineKey.value = null;
+    await loadCities();
+    emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '更新线路失败';
   }
 }
 
 async function createCity() {
   errorMsg.value = null;
-  const res = await fetch('/api/admin/cities', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      code: newCity.code.trim(),
-      name: newCity.name.trim(),
-      logoUrl: newCity.logoUrl.trim() || null,
-      sortOrder: newCity.sortOrder,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '添加城市失败';
-    return;
+  try {
+    const res = await fetch('/api/admin/cities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: newCity.code.trim(),
+        name: newCity.name.trim(),
+        logoUrl: newCity.logoUrl.trim() || null,
+        sortOrder: newCity.sortOrder,
+      }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `添加城市失败 (${res.status})`;
+      return;
+    }
+    newCity.code = '';
+    newCity.name = '';
+    newCity.logoUrl = '';
+    await loadCities();
+    emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '添加城市失败';
   }
-  newCity.code = '';
-  newCity.name = '';
-  newCity.logoUrl = '';
-  await loadCities();
-  emit('refresh-public');
 }
 
 async function deleteCity(code: string, name: string) {
   if (!confirm(`确定删除城市「${name} (${code})」及其下所有线路吗？`)) return;
-  const res = await fetch(`/api/admin/cities/${encodeURIComponent(code)}`, { method: 'DELETE' });
-  if (res.ok) {
+  errorMsg.value = null;
+  try {
+    const res = await fetch(`/api/admin/cities/${encodeURIComponent(code)}`, { method: 'DELETE' });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `删除城市失败 (${res.status})`;
+      return;
+    }
     await loadCities();
     emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '删除城市失败';
   }
 }
 
 async function createLine() {
   errorMsg.value = null;
-  const res = await fetch('/api/admin/lines', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      cityCode: newLine.cityCode,
-      code: newLine.code.trim(),
-      name: newLine.name.trim(),
-      lineColor: newLine.lineColor,
-      topology: newLine.topology,
-      published: newLine.published,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    errorMsg.value = body.error || '创建线路失败';
-    return;
+  try {
+    const res = await fetch('/api/admin/lines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cityCode: newLine.cityCode,
+        code: newLine.code.trim(),
+        name: newLine.name.trim(),
+        lineColor: newLine.lineColor,
+        topology: newLine.topology,
+        published: newLine.published,
+      }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `创建线路失败 (${res.status})`;
+      return;
+    }
+    const targetCity = newLine.cityCode;
+    const targetCode = newLine.code.trim();
+    newLine.code = '';
+    newLine.name = '';
+    await loadCities();
+    emit('refresh-public');
+    emit('open-editor', targetCity, targetCode);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '创建线路失败';
   }
-  const targetCity = newLine.cityCode;
-  const targetCode = newLine.code.trim();
-  newLine.code = '';
-  newLine.name = '';
-  await loadCities();
-  emit('refresh-public');
-  emit('open-editor', targetCity, targetCode);
 }
 
 async function togglePublish(line: LineSummary) {
-  await fetch(`/api/admin/lines/${encodeURIComponent(line.cityCode)}/${encodeURIComponent(line.code)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ published: !line.published }),
-  });
-  await loadCities();
-  emit('refresh-public');
+  errorMsg.value = null;
+  try {
+    const res = await fetch(`/api/admin/lines/${encodeURIComponent(line.cityCode)}/${encodeURIComponent(line.code)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ published: !line.published }),
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `更新发布状态失败 (${res.status})`;
+      return;
+    }
+    await loadCities();
+    emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '更新发布状态失败';
+  }
 }
 
 async function deleteLine(cityCode: string, lineCode: string, lineName: string) {
   if (!confirm(`确定删除线路「${lineName} (${lineCode})」吗？`)) return;
-  const res = await fetch(`/api/admin/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`, {
-    method: 'DELETE',
-  });
-  if (res.ok) {
+  errorMsg.value = null;
+  try {
+    const res = await fetch(`/api/admin/lines/${encodeURIComponent(cityCode)}/${encodeURIComponent(lineCode)}`, {
+      method: 'DELETE',
+    });
+    const body = await safeReadJson<{ error?: string }>(res);
+    if (!res.ok) {
+      errorMsg.value = body?.error || `删除线路失败 (${res.status})`;
+      return;
+    }
     await loadCities();
     emit('refresh-public');
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '删除线路失败';
   }
 }
 

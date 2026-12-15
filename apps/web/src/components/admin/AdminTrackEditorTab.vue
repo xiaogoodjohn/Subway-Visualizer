@@ -127,6 +127,33 @@
                 + 追加车站
               </button>
             </div>
+            <!-- Line Directions Configuration -->
+            <div class="p-2.5 rounded-xl border border-[var(--fluent-border)] space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-[11px]">行车方向与图面股道配置</span>
+                <button
+                  v-if="!draftData.directions && draftData.stations.length >= 2"
+                  type="button"
+                  class="fluent-btn rounded px-2 py-0.5 text-[11px] cursor-pointer"
+                  @click="initDirections"
+                >
+                  启用方向配置
+                </button>
+              </div>
+              <div v-if="draftData.directions" class="grid grid-cols-3 gap-1.5">
+                <select v-model="draftData.directions.up" aria-label="上行终点站" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+                  <option v-for="s in draftData.stations" :key="`dir_u_${s.id}`" :value="s.id">上行→{{ s.name }}</option>
+                </select>
+                <select v-model="draftData.directions.down" aria-label="下行终点站" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+                  <option v-for="s in draftData.stations" :key="`dir_d_${s.id}`" :value="s.id">下行→{{ s.name }}</option>
+                </select>
+                <select v-model="draftData.directions.upRail" aria-label="上行股道位置" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+                  <option :value="undefined">上行默认上股</option>
+                  <option value="top">上行在图上股</option>
+                  <option value="bottom">上行在图下股</option>
+                </select>
+              </div>
+            </div>
             <div class="space-y-2">
               <div
                 v-for="(st, idx) in draftData.stations"
@@ -148,16 +175,24 @@
                   <select v-model="st.type" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
                     <option value="station">标准车站</option>
                     <option value="ventilation_shaft">区间风井</option>
+                    <option value="virtual_end">虚拟终点</option>
                   </select>
                   <select v-model="st.platformType" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
                     <option value="island">岛式</option>
                     <option value="side">侧式</option>
+                    <option value="single">单线站台</option>
                     <option value="double-island-4">双岛四线</option>
                     <option value="double-island-3">双岛三线</option>
                     <option value="island-2side-3">一岛两侧</option>
                     <option value="stacked">叠落站</option>
                   </select>
-                  <input v-model.number="st.yLevel" type="number" title="0为主线，1为支线" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+                  <input
+                    :value="st.yLevel"
+                    type="number"
+                    title="0为主线，1为支线"
+                    class="fluent-btn rounded px-2 py-1 text-[11px]"
+                    @input="st.yLevel = parseFiniteNum(($event.target as HTMLInputElement).value, 0)"
+                  />
                 </div>
                 <input v-model="st.note" placeholder="备注 / 换乘说明" class="w-full fluent-btn rounded px-2 py-1 text-[11px]" />
               </div>
@@ -194,6 +229,8 @@
                     <option value="up">上行 (up)</option>
                     <option value="down">下行 (down)</option>
                     <option value="up&down">双向单线</option>
+                    <option value="express-up">快车上行 (express-up)</option>
+                    <option value="express-down">快车下行 (express-down)</option>
                   </select>
                   <select v-model="seg.trackType" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
                     <option value="double">双线</option>
@@ -253,9 +290,9 @@
 
     <!-- JSON Import/Export Modal -->
     <div v-if="jsonModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="jsonModalOpen = false">
-      <div class="fluent-card rounded-2xl w-full max-w-2xl p-5 space-y-3">
+      <div role="dialog" aria-modal="true" aria-labelledby="json-modal-title" class="fluent-card rounded-2xl w-full max-w-2xl p-5 space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold m-0">配线 JSON 导入 / 导出</h3>
+          <h3 id="json-modal-title" class="text-sm font-bold m-0">配线 JSON 导入 / 导出</h3>
           <button type="button" class="fluent-btn rounded px-2.5 py-1 text-xs cursor-pointer" @click="jsonModalOpen = false">关闭</button>
         </div>
         <textarea v-model="jsonBuffer" rows="14" class="w-full fluent-btn rounded-lg p-3 font-mono text-xs" />
@@ -267,9 +304,9 @@
 
     <!-- Revisions & Rollback Modal -->
     <div v-if="revisionsOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="revisionsOpen = false">
-      <div class="fluent-card rounded-2xl w-full max-w-lg p-5 space-y-3 max-h-[80vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-labelledby="revisions-modal-title" class="fluent-card rounded-2xl w-full max-w-lg p-5 space-y-3 max-h-[80vh] flex flex-col">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold m-0">历史版本快照与一键回滚</h3>
+          <h3 id="revisions-modal-title" class="text-sm font-bold m-0">历史版本快照与一键回滚</h3>
           <button type="button" class="fluent-btn rounded px-2.5 py-1 text-xs cursor-pointer" @click="revisionsOpen = false">关闭</button>
         </div>
         <div class="flex-1 overflow-y-auto space-y-2">
@@ -289,7 +326,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ExternalLink, Paintbrush } from 'lucide-vue-next';
 import {
   ALL_CANONICAL_STATUSES,
@@ -304,6 +341,7 @@ import { useAppStore, type SelectedEntity } from '../../stores/app';
 import TrackCanvas from '../canvas/TrackCanvas.vue';
 import EditorFacilitiesPanel from './EditorFacilitiesPanel.vue';
 import { milestoneSourceLabel } from '../../utils/milestoneSource';
+import { safeReadJson } from '../../utils/http';
 
 const props = defineProps<{
   initialCity?: string;
@@ -358,16 +396,41 @@ const availableLines = computed(() => {
   return adminCities.value.find((c) => c.code === selectedCity.value)?.lines ?? [];
 });
 
+function parseFiniteNum(raw: string, fallback: number): number {
+  const n = Number(raw);
+  return raw.trim() !== '' && Number.isFinite(n) ? n : fallback;
+}
+
+function initDirections() {
+  if (!draftData.value || draftData.value.stations.length < 2) return;
+  const first = draftData.value.stations[0].id;
+  const last = draftData.value.stations[draftData.value.stations.length - 1].id;
+  draftData.value.directions = { up: last, down: first, upRail: 'top' };
+}
+
 async function loadAdminCities() {
+  errorBanner.value = null;
   const res = await fetch('/api/admin/cities');
-  if (!res.ok) return;
-  adminCities.value = (await res.json()) as CityWithLines[];
-  if (!selectedCity.value) {
-    selectedCity.value = props.initialCity || adminCities.value[0]?.code || '';
+  if (!res.ok) {
+    errorBanner.value = '加载有权限的城市线路列表失败';
+    return;
   }
-  if (!selectedLine.value) {
-    selectedLine.value = props.initialLine || availableLines.value[0]?.code || '';
+  const parsed = await safeReadJson<CityWithLines[]>(res);
+  adminCities.value = Array.isArray(parsed) ? parsed : [];
+
+  const hasSelectedCity = adminCities.value.some((c) => c.code === selectedCity.value);
+  if (!hasSelectedCity) {
+    const initCityOk = props.initialCity && adminCities.value.some((c) => c.code === props.initialCity);
+    selectedCity.value = initCityOk ? props.initialCity! : (adminCities.value[0]?.code || '');
   }
+
+  const lines = availableLines.value;
+  const hasSelectedLine = lines.some((l) => l.code === selectedLine.value);
+  if (!hasSelectedLine) {
+    const initLineOk = props.initialLine && lines.some((l) => l.code === props.initialLine);
+    selectedLine.value = initLineOk ? props.initialLine! : (lines[0]?.code || '');
+  }
+
   await loadLine();
 }
 
@@ -377,20 +440,37 @@ async function onCityChange() {
 }
 
 async function loadLine() {
-  if (!selectedCity.value || !selectedLine.value) return;
   statusBanner.value = null;
   errorBanner.value = null;
+  newMilestone.targetId = '';
+  if (!selectedCity.value || !selectedLine.value) {
+    draftData.value = null;
+    lineMilestones.value = [];
+    selectedEntity.value = null;
+    return;
+  }
   const res = await fetch(
     `/api/admin/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}`,
   );
   if (!res.ok) {
-    errorBanner.value = '加载线路失败';
+    const errBody = await safeReadJson<{ error?: string }>(res);
+    draftData.value = null;
+    lineMilestones.value = [];
+    selectedEntity.value = null;
+    errorBanner.value = errBody?.error || '加载线路失败';
     return;
   }
-  const body = await res.json();
-  draftData.value = LineDataSchema.parse(body.data);
-  lineMilestones.value = body.milestones ?? [];
-  selectedEntity.value = null;
+  const body = await safeReadJson<{ data?: unknown; milestones?: Milestone[] }>(res);
+  try {
+    draftData.value = LineDataSchema.parse(body?.data);
+    lineMilestones.value = body?.milestones ?? [];
+    selectedEntity.value = null;
+  } catch (err) {
+    draftData.value = null;
+    lineMilestones.value = [];
+    selectedEntity.value = null;
+    errorBanner.value = err instanceof Error ? `线路数据校验失败: ${err.message}` : '线路数据解析失败';
+  }
 }
 
 function handleCanvasSelect(entity: SelectedEntity) {
@@ -454,9 +534,35 @@ function moveStation(idx: number, delta: -1 | 1) {
 
 function removeStation(id: string) {
   if (!draftData.value) return;
+  const removedFacilityIds = new Set(
+    draftData.value.facilities.filter((f) => f.stationId === id).map((f) => f.id),
+  );
   draftData.value.stations = draftData.value.stations.filter((s) => s.id !== id);
   draftData.value.segments = draftData.value.segments.filter((s) => s.source !== id && s.target !== id);
   draftData.value.facilities = draftData.value.facilities.filter((f) => f.stationId !== id);
+  draftData.value.depots = draftData.value.depots.filter((d) => {
+    if (d.anchor.type === 'station') return d.anchor.stationId !== id;
+    return !removedFacilityIds.has(d.anchor.facilityId);
+  });
+  draftData.value.customTracks = draftData.value.customTracks
+    .map((ct) => ({ ...ct, points: ct.points.filter((p) => p.stationId !== id) }))
+    .filter((ct) => ct.points.length >= 2);
+  if (draftData.value.directions) {
+    const remainingIds = draftData.value.stations.map((s) => s.id);
+    if (remainingIds.length === 0) {
+      draftData.value.directions = undefined;
+    } else {
+      if (draftData.value.directions.up === id) {
+        draftData.value.directions.up = remainingIds[remainingIds.length - 1];
+      }
+      if (draftData.value.directions.down === id) {
+        draftData.value.directions.down = remainingIds[0];
+      }
+    }
+  }
+  if (newMilestone.targetId === id) {
+    newMilestone.targetId = '';
+  }
 }
 
 function addSegment() {
@@ -494,9 +600,9 @@ async function saveLineData() {
         body: JSON.stringify({ data: validated, changeNote: changeNote.value || '更新配线数据' }),
       },
     );
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || '保存失败');
-    statusBanner.value = `已保存并生成版本快照 v${body.version}（综合进度 ${body.statusSummary.completionPercent}%）`;
+    const body = await safeReadJson<{ version?: number; statusSummary?: { completionPercent?: number }; error?: string }>(res);
+    if (!res.ok) throw new Error(body?.error || '保存失败');
+    statusBanner.value = `已保存并生成版本快照 v${body?.version ?? '?'}（综合进度 ${body?.statusSummary?.completionPercent ?? 0}%）`;
     emit('refresh-public');
   } catch (err) {
     errorBanner.value = err instanceof Error ? err.message : '校验或保存失败';
@@ -523,32 +629,40 @@ function applyJsonImport() {
 
 async function openRevisions() {
   if (!selectedCity.value || !selectedLine.value) return;
+  errorBanner.value = null;
   const res = await fetch(
     `/api/admin/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}/revisions`,
   );
-  if (res.ok) {
-    revisions.value = await res.json();
-    revisionsOpen.value = true;
+  const body = await safeReadJson<Array<{ id: number; version: number; changeNote: string; createdAt: string }> | { error?: string }>(res);
+  if (!res.ok) {
+    errorBanner.value = (!Array.isArray(body) && body?.error) || '加载历史版本失败';
+    return;
   }
+  revisions.value = Array.isArray(body) ? body : [];
+  revisionsOpen.value = true;
 }
 
 async function rollbackTo(version: number) {
   if (!confirm(`确定回滚到版本 v${version} 吗？`)) return;
+  errorBanner.value = null;
   const res = await fetch(
     `/api/admin/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}/rollback/${version}`,
     { method: 'POST' },
   );
-  const body = await res.json();
-  if (res.ok) {
-    draftData.value = LineDataSchema.parse(body.data);
-    revisionsOpen.value = false;
-    statusBanner.value = `已回滚至 v${version}（生成新版本 v${body.version}）`;
-    emit('refresh-public');
+  const body = await safeReadJson<{ data?: unknown; version?: number; error?: string }>(res);
+  if (!res.ok) {
+    errorBanner.value = body?.error || '版本回滚失败';
+    return;
   }
+  draftData.value = LineDataSchema.parse(body?.data);
+  revisionsOpen.value = false;
+  statusBanner.value = `已回滚至 v${version}（生成新版本 v${body?.version ?? '?'}）`;
+  emit('refresh-public');
 }
 
 async function addMilestone() {
   if (!newMilestone.title.trim()) return;
+  errorBanner.value = null;
   const res = await fetch(
     `/api/admin/lines/${encodeURIComponent(selectedCity.value)}/${encodeURIComponent(selectedLine.value)}/milestones`,
     {
@@ -563,30 +677,57 @@ async function addMilestone() {
       }),
     },
   );
-  if (res.ok) {
-    newMilestone.title = '';
-    newMilestone.sourceUrl = '';
-    await loadLine();
+  const body = await safeReadJson<Milestone & { error?: string }>(res);
+  if (!res.ok || !body?.id) {
+    errorBanner.value = body?.error || '添加里程碑失败';
+    return;
   }
+  lineMilestones.value = [body, ...lineMilestones.value];
+  newMilestone.title = '';
+  newMilestone.sourceUrl = '';
+  statusBanner.value = '已添加施工里程碑（当前画布未保存编辑已保留）';
 }
 
 async function deleteMilestone(id: number) {
+  errorBanner.value = null;
   const res = await fetch(`/api/admin/milestones/${id}`, { method: 'DELETE' });
-  if (res.ok) {
-    lineMilestones.value = lineMilestones.value.filter((m) => m.id !== id);
+  if (!res.ok) {
+    const body = await safeReadJson<{ error?: string }>(res);
+    errorBanner.value = body?.error || '删除里程碑失败';
+    return;
+  }
+  lineMilestones.value = lineMilestones.value.filter((m) => m.id !== id);
+}
+
+function onModalKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    jsonModalOpen.value = false;
+    revisionsOpen.value = false;
   }
 }
 
 watch(
   () => [props.initialCity, props.initialLine],
   ([c, l]) => {
-    if (c && l && (c !== selectedCity.value || l !== selectedLine.value)) {
+    if (
+      c &&
+      l &&
+      (c !== selectedCity.value || l !== selectedLine.value) &&
+      adminCities.value.some((city) => city.code === c && city.lines.some((line) => line.code === l))
+    ) {
       selectedCity.value = c;
       selectedLine.value = l;
-      loadLine();
+      void loadLine();
     }
   },
 );
 
-onMounted(loadAdminCities);
+onMounted(() => {
+  window.addEventListener('keydown', onModalKeyDown);
+  void loadAdminCities();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onModalKeyDown);
+});
 </script>

@@ -32,24 +32,33 @@ export function hitTestIR(
   ir: CompiledLineIR,
   tolerance = 14,
 ): HitResult | null {
-  // 1. Check Stations first (highest priority)
+  const tol = Math.max(0, tolerance);
+  const outerPad = tol + 30;
+  if (
+    x < ir.bounds.minX - outerPad ||
+    x > ir.bounds.maxX + outerPad ||
+    y < ir.bounds.minY - outerPad ||
+    y > ir.bounds.maxY + outerPad
+  ) {
+    return null;
+  }
+
+  // 1. Check Stations first (highest priority, return nearest center)
+  let bestStationDistSq = Infinity;
+  let bestStation: HitResult | null = null;
   for (let i = ir.stations.length - 1; i >= 0; i--) {
     const st = ir.stations[i];
-    const hitR = st.radius + Math.max(4, tolerance * 0.4);
+    const hitR = st.radius + Math.max(4, tol * 0.4);
     const dx = x - st.x;
     const dy = y - st.y;
-    if (st.type === 'ventilation_shaft') {
-      if (Math.abs(dx) <= hitR && Math.abs(dy) <= hitR) {
-        return {
-          entityKind: 'station',
-          entityId: st.id,
-          label: st.name,
-          status: st.status,
-          note: st.note,
-        };
-      }
-    } else if (dx * dx + dy * dy <= hitR * hitR) {
-      return {
+    const distSq = dx * dx + dy * dy;
+    const matched =
+      st.type === 'ventilation_shaft'
+        ? Math.abs(dx) <= hitR && Math.abs(dy) <= hitR
+        : distSq <= hitR * hitR;
+    if (matched && distSq < bestStationDistSq) {
+      bestStationDistSq = distSq;
+      bestStation = {
         entityKind: 'station',
         entityId: st.id,
         label: st.name,
@@ -58,15 +67,17 @@ export function hitTestIR(
       };
     }
   }
+  if (bestStation) return bestStation;
 
   // 2. Check Depots
+  const depotPad = Math.max(4, tol * 0.4);
   for (let i = ir.depots.length - 1; i >= 0; i--) {
     const dep = ir.depots[i];
     if (
-      x >= dep.x - 4 &&
-      x <= dep.x + dep.width + 4 &&
-      y >= dep.y - 4 &&
-      y <= dep.y + dep.height + 4
+      x >= dep.x - depotPad &&
+      x <= dep.x + dep.width + depotPad &&
+      y >= dep.y - depotPad &&
+      y <= dep.y + dep.height + depotPad
     ) {
       return {
         entityKind: 'depot',
@@ -78,17 +89,51 @@ export function hitTestIR(
     }
   }
 
-  // 3. Check Tracks (segments, facilities, depot leads)
+  // 3. Check Portals
+  const portalPad = Math.max(8, tol * 0.5);
+  for (let i = ir.portals.length - 1; i >= 0; i--) {
+    const pt = ir.portals[i];
+    if (
+      Math.abs(x - pt.x) <= portalPad &&
+      Math.abs(y - pt.y) <= portalPad
+    ) {
+      return {
+        entityKind: pt.entityKind,
+        entityId: pt.entityId,
+        label: pt.label,
+        status: pt.status,
+      };
+    }
+  }
+
+  // 4. Check Tracks (segments, facilities, depot leads)
   const pt: Point2D = { x, y };
-  const maxDistSq = tolerance * tolerance;
-  let bestDistSq = maxDistSq;
+  let bestEffDist = tol;
   let bestTrack: HitResult | null = null;
 
   for (const tr of ir.tracks) {
+    if (tr.points.length < 2) continue;
+    const halfW = (tr.width || 0) / 2;
+    const pad = tol + halfW;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of tr.points) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (x < minX - pad || x > maxX + pad || y < minY - pad || y > maxY + pad) {
+      continue;
+    }
+
     for (let i = 0; i < tr.points.length - 1; i++) {
       const distSq = pointToSegmentDistSq(pt, tr.points[i], tr.points[i + 1]);
-      if (distSq <= bestDistSq) {
-        bestDistSq = distSq;
+      const effDist = Math.max(0, Math.sqrt(distSq) - halfW);
+      if (effDist <= bestEffDist) {
+        bestEffDist = effDist;
         bestTrack = {
           entityKind: tr.entityKind,
           entityId: tr.entityId,

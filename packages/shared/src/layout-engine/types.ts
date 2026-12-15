@@ -1,4 +1,4 @@
-import type { LineData, Station, Segment, Facility, Depot } from '../schema.js';
+import type { LineData, Station, Segment, Facility, Depot, CustomTrack } from '../schema.js';
 
 export interface Point2D {
   x: number;
@@ -124,5 +124,6 @@ export interface CompiledLineIR {
     segmentsById: Record<string, Segment>;
     facilitiesById: Record<string, Facility>;
     depotsById: Record<string, Depot>;
+    customTracksById: Record<string, CustomTrack>;
   };
 }

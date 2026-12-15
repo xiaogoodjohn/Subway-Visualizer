@@ -423,10 +423,10 @@
 
             <button
               type="submit"
-              :disabled="!canSubmitPwd"
+              :disabled="!canSubmitPwd || submittingPwd"
               class="w-full m365-btn-primary rounded-xl py-2.5 text-xs sm:text-sm cursor-pointer disabled:opacity-50"
             >
-              确认更新密码
+              {{ submittingPwd ? '提交中...' : '确认更新密码' }}
             </button>
           </form>
 
@@ -571,6 +571,7 @@ import AdminUsersTab from '../components/admin/AdminUsersTab.vue';
 import AdminRolesPanel, { type RoleCatalogItem } from '../components/admin/AdminRolesPanel.vue';
 import AdminSessionsPanel from '../components/admin/AdminSessionsPanel.vue';
 import AdminAuditPanel from '../components/admin/AdminAuditPanel.vue';
+import { safeReadJson } from '../utils/http';
 
 interface MySessionItem {
   id: number;
@@ -593,6 +594,7 @@ const mySessions = ref<MySessionItem[]>([]);
 const roles = ref<RoleCatalogItem[]>([]);
 const pwdMsg = ref<string | null>(null);
 const pwdErr = ref(false);
+const submittingPwd = ref(false);
 
 const loginForm = reactive({
   username: '',
@@ -711,17 +713,19 @@ async function login() {
         captchaCode: loginForm.captchaCode.trim(),
       }),
     });
-    const body = await res.json();
-    if (!res.ok) {
-      loginError.value = body.error || '登录失败';
+    const body = await safeReadJson<{ admin?: AdminSessionUser; error?: string }>(res);
+    if (!res.ok || !body?.admin) {
+      loginError.value = body?.error || `登录失败 (${res.status})`;
       await captchaFieldRef.value?.refresh(true);
       return;
     }
-    store.setAdminUser(body.admin as AdminSessionUser);
+    store.setAdminUser(body.admin);
     loginForm.password = '';
     loginForm.captchaCode = '';
     await store.fetchCurrentAdmin(true);
     await hydrateAuthenticated();
+  } catch (err) {
+    loginError.value = err instanceof Error ? err.message : '网络请求失败';
   } finally {
     loggingIn.value = false;
   }
@@ -742,29 +746,37 @@ async function revokeMySession(sessionId: number) {
 }
 
 async function submitChangePassword() {
-  if (!canSubmitPwd.value) return;
+  if (!canSubmitPwd.value || submittingPwd.value) return;
   pwdMsg.value = null;
   pwdErr.value = false;
-  const res = await fetch('/api/admin/change-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      currentPassword: pwdForm.currentPassword,
-      newPassword: pwdForm.newPassword,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
+  submittingPwd.value = true;
+  try {
+    const res = await fetch('/api/admin/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentPassword: pwdForm.currentPassword,
+        newPassword: pwdForm.newPassword,
+      }),
+    });
+    const body = await safeReadJson<{ error?: string; revokedOtherSessions?: number }>(res);
+    if (!res.ok) {
+      pwdErr.value = true;
+      pwdMsg.value = body?.error || `修改失败 (${res.status})`;
+      return;
+    }
+    pwdMsg.value = `密码已更新，已下线其他 ${body?.revokedOtherSessions ?? 0} 台设备`;
+    pwdForm.currentPassword = '';
+    pwdForm.newPassword = '';
+    pwdForm.confirmPassword = '';
+    await store.fetchCurrentAdmin(true);
+    await hydrateAuthenticated();
+  } catch (err) {
     pwdErr.value = true;
-    pwdMsg.value = body.error || '修改失败';
-    return;
+    pwdMsg.value = err instanceof Error ? err.message : '网络请求失败';
+  } finally {
+    submittingPwd.value = false;
   }
-  pwdMsg.value = `密码已更新，已下线其他 ${body.revokedOtherSessions ?? 0} 台设备`;
-  pwdForm.currentPassword = '';
-  pwdForm.newPassword = '';
-  pwdForm.confirmPassword = '';
-  await store.fetchCurrentAdmin(true);
-  await hydrateAuthenticated();
 }
 
 onMounted(checkAuth);

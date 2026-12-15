@@ -84,7 +84,7 @@
                 ? 'border-[var(--fluent-accent)] bg-[var(--fluent-accent-subtle)]'
                 : 'border-[var(--m365-card-border)] hover:bg-[var(--fluent-subtle-hover)]'
             "
-            @click="pickLine(activeCityCode, l.code)"
+            @click="pickLine(activeCity?.code || activeCityCode, l.code)"
           >
             <div class="flex items-center justify-between gap-1.5">
               <span class="flex items-center gap-1.5 min-w-0">
@@ -179,7 +179,7 @@
             :key="`ml_${l.code}`"
             type="button"
             class="w-full text-left p-2.5 rounded-xl border border-[var(--m365-card-border)] bg-[var(--m365-surface)] text-[var(--m365-heading)] flex items-center justify-between gap-2 cursor-pointer"
-            @click="pickLine(activeCityCode, l.code)"
+            @click="pickLine(activeCity?.code || activeCityCode, l.code)"
           >
             <span class="flex items-center gap-2 min-w-0">
               <span

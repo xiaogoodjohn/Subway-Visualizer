@@ -167,8 +167,23 @@
             </div>
           </div>
 
-          <button type="submit" :disabled="!pwdStrength.valid" class="w-full m365-btn-primary rounded-xl py-2.5 text-xs cursor-pointer disabled:opacity-50">
-            确认更新密码并进入后台
+          <div class="space-y-1">
+            <input
+              id="admin-force-confirm-pwd"
+              name="confirmPassword"
+              v-model="pwdForm.confirmPassword"
+              type="password"
+              required
+              placeholder="确认新密码"
+              class="w-full fluent-input rounded-xl px-3 py-2 text-xs"
+            />
+            <div v-if="pwdMismatch" class="text-[11px] text-red-500">
+              两次输入的新密码不一致
+            </div>
+          </div>
+
+          <button type="submit" :disabled="!canSubmitPwd" class="w-full m365-btn-primary rounded-xl py-2.5 text-xs cursor-pointer disabled:opacity-50">
+            {{ submittingPwd ? '提交中...' : '确认更新密码并进入后台' }}
           </button>
         </form>
       </div>
@@ -261,6 +276,9 @@
     <div
       v-if="securityModalOpen"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="账号安全与登录设备管理"
       @click.self="securityModalOpen = false"
     >
       <div
@@ -299,8 +317,20 @@
           <div v-if="pwdForm.newPassword" class="text-[11px]" :class="pwdStrength.valid ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
             {{ pwdStrength.valid ? `密码强度良好 (${pwdStrength.score}/4)` : pwdStrength.reason }}
           </div>
-          <button type="submit" :disabled="!pwdStrength.valid" class="m365-btn-primary rounded-xl px-4 py-1.5 text-xs cursor-pointer disabled:opacity-50">
-            确认修改密码
+          <input
+            id="modal-confirm-pwd"
+            name="modalConfirmPwd"
+            v-model="pwdForm.confirmPassword"
+            type="password"
+            required
+            placeholder="确认新密码"
+            class="w-full fluent-input rounded-xl px-3 py-1.5 text-xs"
+          />
+          <div v-if="pwdMismatch" class="text-[11px] text-red-500">
+            两次输入的新密码不一致
+          </div>
+          <button type="submit" :disabled="!canSubmitPwd" class="m365-btn-primary rounded-xl px-4 py-1.5 text-xs cursor-pointer disabled:opacity-50">
+            {{ submittingPwd ? '提交中...' : '确认修改密码' }}
           </button>
         </form>
 
@@ -336,7 +366,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import {
   ArrowLeft,
   KeyRound,
@@ -367,7 +397,7 @@ interface MySessionItem {
 const store = useAppStore();
 const checkingAuth = ref(true);
 const loggingIn = ref(false);
-const adminUser = ref<AdminSessionUser | null>(null);
+const adminUser = computed(() => store.adminUser);
 const loginError = ref<string | null>(null);
 const captchaFieldRef = ref<InstanceType<typeof LoginCaptchaField> | null>(null);
 const activeTab = ref<'cities' | 'editor' | 'submissions' | 'users'>('cities');
@@ -377,10 +407,21 @@ const securityModalOpen = ref(false);
 const mySessions = ref<MySessionItem[]>([]);
 const pwdMsg = ref<string | null>(null);
 const pwdErr = ref(false);
-const pwdForm = reactive({ currentPassword: '', newPassword: '' });
+const submittingPwd = ref(false);
+const pwdForm = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' });
 
 const pwdStrength = computed(() =>
   validatePasswordStrength(pwdForm.newPassword, adminUser.value?.username),
+);
+const pwdMismatch = computed(
+  () => Boolean(pwdForm.confirmPassword) && pwdForm.newPassword !== pwdForm.confirmPassword,
+);
+const canSubmitPwd = computed(
+  () =>
+    !submittingPwd.value &&
+    Boolean(pwdForm.currentPassword) &&
+    pwdStrength.value.valid &&
+    pwdForm.newPassword === pwdForm.confirmPassword,
 );
 
 const editorTarget = reactive({
@@ -412,7 +453,7 @@ const canShowEditorTab = computed(() =>
 
 const canShowSubmissionsTab = computed(() => {
   const perms = adminUser.value?.permissions ?? [];
-  return perms.includes('submissions:read') || perms.includes('submissions:review');
+  return perms.includes('submissions:read');
 });
 
 const canShowUsersTab = computed(() => {
@@ -443,14 +484,13 @@ function pickDefaultTab() {
 async function checkMe() {
   checkingAuth.value = true;
   try {
-    const u = await store.fetchCurrentAdmin(true);
-    adminUser.value = u;
+    await store.fetchCurrentAdmin(true);
     if (adminUser.value && !adminUser.value.mustChangePassword) {
       pickDefaultTab();
       if (canShowSubmissionsTab.value) {
         const subRes = await fetch('/api/admin/submissions?status=pending');
         if (subRes.ok) {
-          const list = await subRes.json();
+          const list = await subRes.json().catch(() => null);
           pendingCount.value = Array.isArray(list) ? list.length : 0;
         }
       }
@@ -478,17 +518,18 @@ async function login() {
         captchaCode: loginForm.captchaCode.trim(),
       }),
     });
-    const body = await res.json();
-    if (!res.ok) {
-      loginError.value = body.error || '登录失败';
+    const body = (await res.json().catch(() => ({}))) as { admin?: AdminSessionUser; error?: string };
+    if (!res.ok || !body.admin) {
+      loginError.value = body.error || `登录失败 (${res.status})`;
       await captchaFieldRef.value?.refresh(true);
       return;
     }
-    adminUser.value = body.admin as AdminSessionUser;
+    store.setAdminUser(body.admin);
     loginForm.password = '';
     loginForm.captchaCode = '';
-    store.setAdminUser(adminUser.value);
     await checkMe();
+  } catch (err) {
+    loginError.value = err instanceof Error ? err.message : '网络请求失败';
   } finally {
     loggingIn.value = false;
   }
@@ -496,7 +537,6 @@ async function login() {
 
 async function logout() {
   await store.logoutAdmin();
-  adminUser.value = null;
 }
 
 async function loadMySessions() {
@@ -521,26 +561,43 @@ async function revokeMySession(sessionId: number) {
 }
 
 async function submitChangePassword() {
+  if (!canSubmitPwd.value) return;
   pwdMsg.value = null;
   pwdErr.value = false;
-  const res = await fetch('/api/admin/change-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(pwdForm),
-  });
-  const body = await res.json();
-  if (!res.ok) {
+  submittingPwd.value = true;
+  try {
+    const res = await fetch('/api/admin/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentPassword: pwdForm.currentPassword,
+        newPassword: pwdForm.newPassword,
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      revokedOtherSessions?: number;
+    };
+    if (!res.ok) {
+      pwdErr.value = true;
+      pwdMsg.value = body.error || `修改失败 (${res.status})`;
+      return;
+    }
+    pwdMsg.value = `密码已更新，已下线其他 ${body.revokedOtherSessions ?? 0} 台设备`;
+    pwdForm.currentPassword = '';
+    pwdForm.newPassword = '';
+    pwdForm.confirmPassword = '';
+    if (adminUser.value?.mustChangePassword) {
+      await checkMe();
+    } else {
+      await store.fetchCurrentAdmin(true);
+      await loadMySessions();
+    }
+  } catch (err) {
     pwdErr.value = true;
-    pwdMsg.value = body.error || '修改失败';
-    return;
-  }
-  pwdMsg.value = `密码已更新，已下线其他 ${body.revokedOtherSessions ?? 0} 台设备`;
-  pwdForm.currentPassword = '';
-  pwdForm.newPassword = '';
-  if (adminUser.value?.mustChangePassword) {
-    await checkMe();
-  } else {
-    await loadMySessions();
+    pwdMsg.value = err instanceof Error ? err.message : '网络请求失败';
+  } finally {
+    submittingPwd.value = false;
   }
 }
 
@@ -551,5 +608,18 @@ function openEditorForLine(cityCode: string, lineCode: string) {
   activeTab.value = 'editor';
 }
 
-onMounted(checkMe);
+function handleAdminKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && securityModalOpen.value) {
+    securityModalOpen.value = false;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleAdminKeydown);
+  void checkMe();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleAdminKeydown);
+});
 </script>

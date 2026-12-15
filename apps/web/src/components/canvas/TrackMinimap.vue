@@ -41,13 +41,14 @@
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
       >
-        <polyline
+        <path
           v-for="tr in ir.tracks"
           :key="`m_${tr.id}`"
-          :points="tr.points.map((p) => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ')"
+          :d="trackSvgPath(tr)"
           fill="none"
           :stroke="getStatusColor(tr.status, theme)"
-          :stroke-width="tr.isMainLine ? 6 : 3"
+          :stroke-width="tr.isMainLine ? 2.2 : 1.2"
+          vector-effect="non-scaling-stroke"
           stroke-linecap="round"
         />
         <circle
@@ -55,7 +56,7 @@
           :key="`mst_${st.id}`"
           :cx="st.x"
           :cy="st.y"
-          r="5"
+          :r="stationDotRadius"
           :fill="getStatusColor(st.status, theme)"
         />
         <rect
@@ -67,7 +68,8 @@
           fill="var(--fluent-accent)"
           fill-opacity="0.14"
           stroke="var(--fluent-accent)"
-          stroke-width="6"
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
           rx="4"
         />
       </svg>
@@ -80,11 +82,13 @@ import { computed, ref } from 'vue';
 import { Map as MapIcon, Minimize2 } from 'lucide-vue-next';
 import { getStatusColor, type CompiledLineIR, type ThemeMode } from '@subway/shared';
 import type { CanvasViewport } from './TrackCanvas.vue';
+import { trackSvgPath } from '../../utils/trackSvg';
 
 const props = defineProps<{
   ir: CompiledLineIR;
   theme: ThemeMode;
   viewport: CanvasViewport | null;
+  bottomInset?: number;
 }>();
 
 const emit = defineEmits<{
@@ -95,14 +99,21 @@ const collapsed = ref(false);
 const dragging = ref(false);
 const miniSvgRef = ref<SVGSVGElement | null>(null);
 
+const stationDotRadius = computed(() =>
+  Math.max(4, Math.max(props.ir.bounds.width, props.ir.bounds.height) * 0.004),
+);
+
 const viewportBox = computed(() => {
   if (!props.viewport) return null;
   const { x, y, k, width, height } = props.viewport;
   if (!k) return null;
+  const rawInset = props.bottomInset ?? 0;
+  const inset = Math.max(0, Math.min(rawInset, Math.max(0, height - 140)));
+  const visibleHeight = height - inset;
   const wx = -x / k;
   const wy = -y / k;
   const ww = width / k;
-  const wh = height / k;
+  const wh = visibleHeight / k;
   return {
     x: wx,
     y: wy,

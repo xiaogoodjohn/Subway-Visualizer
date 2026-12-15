@@ -217,6 +217,7 @@
               <div class="flex flex-wrap items-center gap-3">
                 <input
                   id="submit-evidence-file"
+                  ref="evidenceInputRef"
                   name="evidenceFile"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
@@ -228,7 +229,7 @@
                   v-if="form.evidenceImageUrl"
                   type="button"
                   class="fluent-btn rounded-md px-2 py-1 text-xs cursor-pointer"
-                  @click="form.evidenceImageUrl = ''"
+                  @click="clearEvidenceImage"
                 >
                   移除图片
                 </button>
@@ -358,8 +359,8 @@
               <div class="flex items-center justify-between text-[11px] text-[var(--m365-ink-muted)]">
                 <span>{{ item.submitterNickname }} · {{ item.eventDate || item.createdAt.slice(0, 10) }}</span>
                 <a
-                  v-if="item.sourceUrl"
-                  :href="item.sourceUrl"
+                  v-if="sanitizeHttpUrl(item.sourceUrl)"
+                  :href="sanitizeHttpUrl(item.sourceUrl)!"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="text-[var(--fluent-accent)] no-underline hover:underline"
@@ -385,7 +386,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft } from 'lucide-vue-next';
 import { LEGEND_STATUS_GROUPS, getStatusColor, getStatusTextColor, type LineData } from '@subway/shared';
@@ -393,6 +394,8 @@ import { useAppStore } from '../stores/app';
 import SiteHeader from '../components/layout/SiteHeader.vue';
 import SiteFooter from '../components/layout/SiteFooter.vue';
 import LoginCaptchaField from '../components/auth/LoginCaptchaField.vue';
+import { sanitizeHttpUrl } from '../utils/safeUrl';
+import { safeReadJson } from '../utils/http';
 
 interface PublicSubmissionItem {
   id: number;
@@ -422,6 +425,17 @@ const submitting = ref(false);
 const submitError = ref<string | null>(null);
 const submitSuccess = ref<{ id: number } | null>(null);
 const captchaFieldRef = ref<InstanceType<typeof LoginCaptchaField> | null>(null);
+const evidenceInputRef = ref<HTMLInputElement | null>(null);
+
+let lineLoadAbort: AbortController | null = null;
+let lineLoadSeq = 0;
+
+function clearEvidenceImage() {
+  form.evidenceImageUrl = '';
+  if (evidenceInputRef.value) {
+    evidenceInputRef.value.value = '';
+  }
+}
 
 const form = reactive({
   cityCode: '',
@@ -449,6 +463,7 @@ const targetOptions = computed(() => {
   if (!data) return [];
 
   const stationName = (id: string) => data.stations.find((s) => s.id === id)?.name ?? id;
+  const stationStatus = (id: string) => data.stations.find((s) => s.id === id)?.status ?? '未知';
 
   if (form.targetType === 'station') {
     return data.stations
@@ -466,7 +481,7 @@ const targetOptions = computed(() => {
     return data.facilities.map((f) => ({
       id: f.id,
       label: `${stationName(f.stationId)} ${f.side === 'west' ? '西侧' : '东侧'} · ${f.kind}${f.note ? ` (${f.note})` : ''}`,
-      status: f.status ?? stationName(f.stationId),
+      status: f.status ?? stationStatus(f.stationId),
     }));
   }
   return data.depots.map((d) => ({ id: d.id, label: d.name, status: d.status }));
@@ -496,19 +511,37 @@ function onTargetTypeChange() {
 }
 
 async function loadTargetLineData() {
+  lineLoadAbort?.abort();
+  const controller = new AbortController();
+  lineLoadAbort = controller;
+  const seq = ++lineLoadSeq;
+
   if (!form.cityCode || !form.lineCode) {
     targetLineData.value = null;
+    form.targetId = '';
     return;
   }
-  const res = await fetch(
-    `/api/lines/${encodeURIComponent(form.cityCode)}/${encodeURIComponent(form.lineCode)}`,
-  );
-  if (res.ok) {
-    const json = await res.json();
-    targetLineData.value = json.data as LineData;
+  try {
+    const res = await fetch(
+      `/api/lines/${encodeURIComponent(form.cityCode)}/${encodeURIComponent(form.lineCode)}`,
+      { signal: controller.signal },
+    );
+    if (seq !== lineLoadSeq) return;
+    if (!res.ok) {
+      targetLineData.value = null;
+      form.targetId = '';
+      return;
+    }
+    const json = await safeReadJson<{ data?: LineData }>(res);
+    if (seq !== lineLoadSeq) return;
+    targetLineData.value = json?.data ?? null;
     if (!targetOptions.value.some((o) => o.id === form.targetId)) {
       form.targetId = targetOptions.value[0]?.id ?? '';
     }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError' || seq !== lineLoadSeq) return;
+    targetLineData.value = null;
+    form.targetId = '';
   }
 }
 
@@ -532,8 +565,8 @@ async function handleImageSelect(event: Event) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename: file.name, dataUrl }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || '图片上传失败');
+    const body = await safeReadJson<{ url?: string; error?: string }>(res);
+    if (!res.ok || !body?.url) throw new Error(body?.error || '图片上传失败');
     form.evidenceImageUrl = body.url;
   } catch (err) {
     submitError.value = err instanceof Error ? err.message : '图片上传失败';
@@ -578,12 +611,12 @@ async function handleSubmit() {
         captchaCode: form.captchaCode.trim(),
       }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || '提交失败');
+    const body = await safeReadJson<{ id?: number; error?: string }>(res);
+    if (!res.ok || !body?.id) throw new Error(body?.error || '提交失败');
     submitSuccess.value = { id: body.id };
     form.description = '';
     form.sourceUrl = '';
-    form.evidenceImageUrl = '';
+    clearEvidenceImage();
     await captchaFieldRef.value?.refresh(true);
     await loadPublicSubmissions();
   } catch (err) {
@@ -621,5 +654,9 @@ onMounted(async () => {
   }
 
   await loadPublicSubmissions();
+});
+
+onBeforeUnmount(() => {
+  lineLoadAbort?.abort();
 });
 </script>

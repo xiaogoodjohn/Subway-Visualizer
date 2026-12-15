@@ -485,8 +485,16 @@ describe('Subway API Integration Tests', () => {
     });
     expect(changePwdRes.statusCode).toBe(200);
     expect(changePwdRes.json().revokedOtherSessions).toBeGreaterThanOrEqual(1);
+    const rotatedEditorCookie = extractCookie(changePwdRes);
 
-    // Other device session was automatically revoked
+    // Old & other device sessions were automatically revoked
+    const revokedOld = await app.inject({
+      method: 'GET',
+      url: '/api/admin/me',
+      headers: { cookie: editorCookie1 },
+    });
+    expect(revokedOld.json().authenticated).toBe(false);
+
     const revokedOther = await app.inject({
       method: 'GET',
       url: '/api/admin/me',
@@ -496,13 +504,13 @@ describe('Subway API Integration Tests', () => {
 
     // 5. Line-level scope enforcement: can access tianjin/lineZ4, 403 on tianjin/line1 & beijing/line1
     expect(
-      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/lineZ4', headers: { cookie: editorCookie1 } })).statusCode,
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/lineZ4', headers: { cookie: rotatedEditorCookie } })).statusCode,
     ).toBe(200);
     expect(
-      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/line1', headers: { cookie: editorCookie1 } })).statusCode,
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/tianjin/line1', headers: { cookie: rotatedEditorCookie } })).statusCode,
     ).toBe(403);
     expect(
-      (await app.inject({ method: 'GET', url: '/api/admin/lines/beijing/line1', headers: { cookie: editorCookie1 } })).statusCode,
+      (await app.inject({ method: 'GET', url: '/api/admin/lines/beijing/line1', headers: { cookie: rotatedEditorCookie } })).statusCode,
     ).toBe(403);
 
     // 6. Custom role user enforcement
@@ -700,6 +708,214 @@ describe('Subway API Integration Tests', () => {
           .prepare('INSERT INTO seed_baselines (line_id, seed_hash, seed_data_json, updated_at) VALUES (?, ?, ?, ?)')
           .run(b1Row.id, origBaseline.seed_hash, origBaseline.seed_data_json, origBaseline.updated_at);
       }
+    }
+  });
+
+  it('blocks RBAC privilege escalation, unsafe uploads/URLs, malformed cookies, and draft leaks, and resets expired lockouts cleanly', async () => {
+    // 1. Magic-byte upload check rejects fake PNG payload
+    const fakePng = `data:image/png;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}`;
+    const badUpload = await app.inject({
+      method: 'POST',
+      url: '/api/uploads/image',
+      payload: { filename: 'evil.png', dataUrl: fakePng },
+    });
+    expect(badUpload.statusCode).toBe(400);
+
+    // 2. Malformed Cookie header does not throw HTTP 500
+    const badCookieRes = await app.inject({
+      method: 'GET',
+      url: '/api/admin/me',
+      headers: { cookie: 'bad=%E0%A4%A; subway_session=abc' },
+    });
+    expect(badCookieRes.statusCode).toBe(200);
+    expect(badCookieRes.json().authenticated).toBe(false);
+
+    // 3. Submission rejects javascript: URL, prototype-key status, and draft lines
+    const draftRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/lines',
+      headers: { cookie: adminCookie },
+      payload: {
+        cityCode: 'tianjin',
+        code: 'line-sec-draft',
+        name: '保密草稿线',
+        lineColor: '#333333',
+        topology: 'linear',
+        published: false,
+      },
+    });
+    expect(draftRes.statusCode).toBe(201);
+
+    try {
+      const capA = await issueTestCaptcha('/api/submissions/captcha');
+      const protoSub = await app.inject({
+        method: 'POST',
+        url: '/api/submissions',
+        payload: {
+          cityCode: 'tianjin',
+          lineCode: 'lineZ4',
+          targetType: 'station',
+          targetId: 'kejidaxue',
+          targetLabel: '科技大学',
+          proposedStatus: 'toString',
+          description: '原型键测试',
+          ...capA,
+        },
+      });
+      expect(protoSub.statusCode).toBe(400);
+
+      const capB = await issueTestCaptcha('/api/submissions/captcha');
+      const xssSub = await app.inject({
+        method: 'POST',
+        url: '/api/submissions',
+        payload: {
+          cityCode: 'tianjin',
+          lineCode: 'lineZ4',
+          targetType: 'station',
+          targetId: 'kejidaxue',
+          targetLabel: '科技大学',
+          proposedStatus: '试运行',
+          sourceUrl: 'javascript:alert(1)',
+          description: 'XSS链接测试',
+          ...capB,
+        },
+      });
+      expect(xssSub.statusCode).toBe(400);
+
+      const capC = await issueTestCaptcha('/api/submissions/captcha');
+      const draftSub = await app.inject({
+        method: 'POST',
+        url: '/api/submissions',
+        payload: {
+          cityCode: 'tianjin',
+          lineCode: 'line-sec-draft',
+          targetType: 'station',
+          targetId: 'station_1',
+          targetLabel: '起点站',
+          proposedStatus: '运营中',
+          description: '尝试向未发布线路提交',
+          ...capC,
+        },
+      });
+      expect(draftSub.statusCode).toBe(404);
+
+      // 4. Scoped admin with admins:manage & roles:manage cannot escalate to super_admin or grant missing permissions
+      const secRoleRes = await app.inject({
+        method: 'POST',
+        url: '/api/admin/roles',
+        headers: { cookie: adminCookie },
+        payload: {
+          code: 'scoped_mgr',
+          name: '受限管理员',
+          description: '仅可管理线路与下级账号',
+          permissions: ['cities:read', 'lines:write', 'admins:manage', 'roles:manage'],
+        },
+      });
+      expect(secRoleRes.statusCode).toBe(201);
+
+      const mgrUserRes = await app.inject({
+        method: 'POST',
+        url: '/api/admin/users',
+        headers: { cookie: adminCookie },
+        payload: {
+          username: 'scoped_mgr_user',
+          password: 'MgrUser#2026',
+          role: 'scoped_mgr',
+          scopeType: 'lines',
+          allowedLines: ['tianjin/lineZ4'],
+          mustChangePassword: false,
+        },
+      });
+      expect(mgrUserRes.statusCode).toBe(201);
+      const mgrUserId = mgrUserRes.json().id;
+
+      try {
+        const mgrCap = await issueTestCaptcha();
+        const mgrLogin = await app.inject({
+          method: 'POST',
+          url: '/api/admin/login',
+          payload: { username: 'scoped_mgr_user', password: 'MgrUser#2026', ...mgrCap },
+        });
+        const mgrCookie = extractCookie(mgrLogin);
+
+        // Cannot upgrade self or create super_admin
+        const selfUpgrade = await app.inject({
+          method: 'PUT',
+          url: `/api/admin/users/${mgrUserId}`,
+          headers: { cookie: mgrCookie },
+          payload: { role: 'super_admin' },
+        });
+        expect(selfUpgrade.statusCode).toBe(403);
+
+        // Cannot edit own role to add tracks:edit / cities:delete
+        const roleSelfEsc = await app.inject({
+          method: 'PUT',
+          url: '/api/admin/roles/scoped_mgr',
+          headers: { cookie: mgrCookie },
+          payload: { permissions: ['cities:read', 'roles:manage', 'cities:delete'] },
+        });
+        expect(roleSelfEsc.statusCode).toBe(403);
+
+        // Line-scoped user cannot create arbitrary new lines in that city
+        const lineCreateDenied = await app.inject({
+          method: 'POST',
+          url: '/api/admin/lines',
+          headers: { cookie: mgrCookie },
+          payload: { cityCode: 'tianjin', code: 'line-unauthorized', name: '越权线路', lineColor: '#123456', topology: 'linear' },
+        });
+        expect(lineCreateDenied.statusCode).toBe(403);
+
+        // Role without cities:read gets 403 on /api/admin/cities & /api/admin/lines
+        const noReadRole = await app.inject({
+          method: 'POST',
+          url: '/api/admin/roles',
+          headers: { cookie: adminCookie },
+          payload: { code: 'sub_only_mgr', name: '无目录读取', permissions: ['submissions:read'] },
+        });
+        expect(noReadRole.statusCode).toBe(201);
+        const noReadUser = await app.inject({
+          method: 'POST',
+          url: '/api/admin/users',
+          headers: { cookie: adminCookie },
+          payload: { username: 'no_read_u', password: 'NoRead#2026', role: 'sub_only_mgr', scopeType: 'all', mustChangePassword: false },
+        });
+        const noReadCap = await issueTestCaptcha();
+        const noReadLogin = await app.inject({
+          method: 'POST',
+          url: '/api/admin/login',
+          payload: { username: 'no_read_u', password: 'NoRead#2026', ...noReadCap },
+        });
+        const noReadCookie = extractCookie(noReadLogin);
+        expect((await app.inject({ method: 'GET', url: '/api/admin/cities', headers: { cookie: noReadCookie } })).statusCode).toBe(403);
+        expect((await app.inject({ method: 'GET', url: '/api/admin/lines', headers: { cookie: noReadCookie } })).statusCode).toBe(403);
+
+        // 5. Expired lockout resets failedLoginCount so 1 wrong attempt doesn't immediately re-lock
+        sqlite.prepare(
+          "UPDATE admins SET failed_login_count = 5, locked_until = '2020-01-01T00:00:00.000Z' WHERE username = 'no_read_u'",
+        ).run();
+        const failOnceCap = await issueTestCaptcha();
+        const failOnce = await app.inject({
+          method: 'POST',
+          url: '/api/admin/login',
+          payload: { username: 'no_read_u', password: 'WrongPass#1', ...failOnceCap },
+        });
+        expect(failOnce.statusCode).toBe(401);
+        const okAfterFailCap = await issueTestCaptcha();
+        const okAfterFail = await app.inject({
+          method: 'POST',
+          url: '/api/admin/login',
+          payload: { username: 'no_read_u', password: 'NoRead#2026', ...okAfterFailCap },
+        });
+        expect(okAfterFail.statusCode).toBe(200);
+
+        await app.inject({ method: 'DELETE', url: `/api/admin/users/${noReadUser.json().id}`, headers: { cookie: adminCookie } });
+        await app.inject({ method: 'DELETE', url: '/api/admin/roles/sub_only_mgr', headers: { cookie: adminCookie } });
+      } finally {
+        await app.inject({ method: 'DELETE', url: `/api/admin/users/${mgrUserId}`, headers: { cookie: adminCookie } });
+        await app.inject({ method: 'DELETE', url: '/api/admin/roles/scoped_mgr', headers: { cookie: adminCookie } });
+      }
+    } finally {
+      await app.inject({ method: 'DELETE', url: '/api/admin/lines/tianjin/line-sec-draft', headers: { cookie: adminCookie } });
     }
   });
 });

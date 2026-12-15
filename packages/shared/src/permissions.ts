@@ -201,19 +201,24 @@ export const ADMIN_ROLE_META: Record<AdminRole, AdminRoleMeta> = {
 
 export const BUILTIN_ROLES = Object.values(ADMIN_ROLE_META);
 
-export function normalizeAdminRole(raw?: string | null): AdminRole {
-  if (!raw) return 'reviewer';
+export function resolveBuiltinRole(raw?: string | null): AdminRole | null {
+  if (!raw) return null;
   if (raw === 'admin' || raw === 'super_admin') return 'super_admin';
   if (raw === 'city_admin') return 'city_admin';
   if (raw === 'editor') return 'editor';
   if (raw === 'reviewer') return 'reviewer';
   if (raw === 'auditor') return 'auditor';
-  return 'reviewer';
+  return null;
+}
+
+export function normalizeAdminRole(raw?: string | null): AdminRole {
+  return resolveBuiltinRole(raw) ?? 'reviewer';
 }
 
 export function getRolePermissions(role?: string | null): AdminPermission[] {
-  const normalized = normalizeAdminRole(role);
-  return ADMIN_ROLE_META[normalized].permissions;
+  const resolved = resolveBuiltinRole(role);
+  if (!resolved) return [];
+  return [...ADMIN_ROLE_META[resolved].permissions];
 }
 
 export function hasPermission(
@@ -241,10 +246,16 @@ export function canAccessCity(
   allowedCities: string[] | null | undefined,
   cityCode: string,
 ): boolean {
-  if (normalizeAdminRole(role) === 'super_admin' && role !== 'custom') {
-    if (role === 'admin' || role === 'super_admin') return true;
+  if (role === 'admin' || role === 'super_admin') {
+    return true;
   }
-  if (!allowedCities || allowedCities.length === 0 || allowedCities.includes('*')) {
+  if (allowedCities === null || allowedCities === undefined) {
+    return true;
+  }
+  if (allowedCities.length === 0) {
+    return false;
+  }
+  if (allowedCities.includes('*')) {
     return true;
   }
   return allowedCities.includes(cityCode);
@@ -322,7 +333,7 @@ export function validatePasswordStrength(
   const hasLower = /[a-z]/.test(password);
   const hasUpper = /[A-Z]/.test(password);
   const hasDigit = /[0-9]/.test(password);
-  const hasSymbol = /[^a-zA-Z0-9]/.test(password);
+  const hasSymbol = /[^a-zA-Z0-9\s]/.test(password);
   const classes = [hasLower, hasUpper, hasDigit, hasSymbol].filter(Boolean).length;
 
   let score = classes;

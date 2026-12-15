@@ -282,19 +282,36 @@ const STATUS_ALIASES: Record<string, string> = {
 
 export const ALL_CANONICAL_STATUSES = Object.keys(STATUS_REGISTRY);
 
-export function normalizeStatus(status?: string): string {
-  if (!status) return '规划中';
+export function isKnownStatus(status?: string): boolean {
+  if (!status) return false;
   const trimmed = status.trim();
-  return STATUS_ALIASES[trimmed] ?? trimmed;
+  if (!trimmed) return false;
+  return Object.hasOwn(STATUS_REGISTRY, trimmed) || Object.hasOwn(STATUS_ALIASES, trimmed);
+}
+
+export function normalizeStatus(status?: string): string {
+  const trimmed = status?.trim() ?? '';
+  if (!trimmed) return '规划中';
+  if (Object.hasOwn(STATUS_ALIASES, trimmed)) {
+    return STATUS_ALIASES[trimmed];
+  }
+  return trimmed;
 }
 
 export function getStatusMeta(status?: string): StatusMeta {
   const canonical = normalizeStatus(status);
-  return STATUS_REGISTRY[canonical] ?? STATUS_REGISTRY['规划中'];
+  return Object.hasOwn(STATUS_REGISTRY, canonical)
+    ? STATUS_REGISTRY[canonical]
+    : STATUS_REGISTRY['规划中'];
 }
 
 export function getStatusColor(status?: string, theme: ThemeMode = 'light'): string {
   return getStatusMeta(status).colors[theme];
+}
+
+function toLinearChannel(srgb: number): number {
+  const c = srgb / 255;
+  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
 export function getStatusTextColor(
@@ -306,8 +323,12 @@ export function getStatusTextColor(
   const r = Number.parseInt(hex.slice(0, 2), 16);
   const g = Number.parseInt(hex.slice(2, 4), 16);
   const b = Number.parseInt(hex.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? '#000000' : '#ffffff';
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return '#ffffff';
+  const luminance =
+    0.2126 * toLinearChannel(r) +
+    0.7152 * toLinearChannel(g) +
+    0.0722 * toLinearChannel(b);
+  return luminance > 0.1791 ? '#000000' : '#ffffff';
 }
 
 export function getTrackDashArray(

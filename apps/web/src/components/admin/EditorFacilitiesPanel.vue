@@ -66,11 +66,12 @@
             <option value="east">东侧</option>
           </select>
           <input
-            v-model.number="f.order"
+            :value="f.order"
             type="number"
             min="0"
             title="同侧由近及远顺序"
             class="fluent-btn rounded px-2 py-1 text-[11px]"
+            @input="f.order = Math.max(0, Math.floor(parseNum(($event.target as HTMLInputElement).value, 0)))"
           />
           <select v-model="f.status" class="fluent-btn rounded px-2 py-1 text-[11px]">
             <option :value="undefined">继承站状态</option>
@@ -98,7 +99,15 @@
             <option value="double-stub-return">双股+剪刀+回正线</option>
             <option value="triple-stub">三股折返线</option>
           </select>
-          <input v-model.number="f.length" type="number" min="30" max="200" placeholder="长度" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+          <input
+            :value="f.length"
+            type="number"
+            min="24"
+            max="200"
+            placeholder="长度"
+            class="fluent-btn rounded px-2 py-1 text-[11px]"
+            @input="f.length = Math.max(24, parseNum(($event.target as HTMLInputElement).value, 70))"
+          />
           <label v-if="f.trackLayout === 'double-stub-return'" class="col-span-2 flex items-center gap-1 text-[11px]">
             <input v-model="f.outerTracks" type="checkbox" /> 两侧另设停车线
           </label>
@@ -123,7 +132,15 @@
           </div>
           <div class="grid grid-cols-2 gap-1.5">
             <input v-model="f.label" placeholder="标签文字 (如 海光寺存车线)" class="fluent-btn rounded px-2 py-1 text-[11px]" />
-            <input v-model.number="f.length" type="number" min="20" max="150" placeholder="长度" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+            <input
+              :value="f.length"
+              type="number"
+              min="16"
+              max="150"
+              placeholder="长度"
+              class="fluent-btn rounded px-2 py-1 text-[11px]"
+              @input="f.length = Math.max(16, parseNum(($event.target as HTMLInputElement).value, 46))"
+            />
           </div>
           <select v-model="f.facing" aria-label="引出线走向" class="fluent-btn rounded px-2 py-1 text-[11px] w-full">
             <option :value="undefined">背离锚定站引出</option>
@@ -132,7 +149,14 @@
         </div>
 
         <div v-else-if="f.kind === 'tail-track'" class="grid grid-cols-3 gap-1.5 items-center">
-          <input v-model.number="f.length" type="number" min="20" max="200" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+          <input
+            :value="f.length"
+            type="number"
+            min="20"
+            max="200"
+            class="fluent-btn rounded px-2 py-1 text-[11px]"
+            @input="f.length = Math.max(20, parseNum(($event.target as HTMLInputElement).value, 68))"
+          />
           <select v-model.number="f.trackCount" class="fluent-btn rounded px-2 py-1 text-[11px]">
             <option :value="2">双线</option>
             <option :value="1">单线</option>
@@ -148,11 +172,26 @@
             <option value="up-only">仅上行</option>
             <option value="down-only">仅下行</option>
           </select>
-          <input v-model.number="f.length" type="number" min="40" max="160" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+          <input
+            :value="f.length"
+            type="number"
+            min="40"
+            max="160"
+            class="fluent-btn rounded px-2 py-1 text-[11px]"
+            @input="f.length = Math.max(40, parseNum(($event.target as HTMLInputElement).value, 72))"
+          />
         </div>
 
         <div v-else-if="f.kind === 'balloon-loop'" class="grid grid-cols-2 gap-1.5">
-          <input v-model.number="f.radius" type="number" min="16" max="60" placeholder="半径" class="fluent-btn rounded px-2 py-1 text-[11px]" />
+          <input
+            :value="f.radius"
+            type="number"
+            min="12"
+            max="60"
+            placeholder="半径"
+            class="fluent-btn rounded px-2 py-1 text-[11px]"
+            @input="f.radius = Math.max(12, parseNum(($event.target as HTMLInputElement).value, 28))"
+          />
           <input v-model="f.note" placeholder="备注" class="fluent-btn rounded px-2 py-1 text-[11px]" />
         </div>
       </div>
@@ -265,11 +304,24 @@ const addForm = reactive({
   kind: 'crossover' as Facility['kind'],
 });
 
+function parseNum(raw: string, fallback: number): number {
+  const n = Number(raw);
+  return raw.trim() !== '' && Number.isFinite(n) ? n : fallback;
+}
+
 watch(
   stations,
   (list) => {
-    if (!addForm.stationId && list.length > 0) {
+    if (list.length === 0) {
+      addForm.stationId = '';
+      filterStationId.value = '';
+      return;
+    }
+    if (!list.some((s) => s.id === addForm.stationId)) {
       addForm.stationId = list[0].id;
+    }
+    if (filterStationId.value && !list.some((s) => s.id === filterStationId.value)) {
+      filterStationId.value = '';
     }
   },
   { immediate: true },
@@ -319,6 +371,20 @@ function addFacility() {
 function removeFacility(id: string) {
   const idx = props.data.facilities.findIndex((f) => f.id === id);
   if (idx !== -1) props.data.facilities.splice(idx, 1);
+  // Clean up dangling references from depots
+  for (let i = props.data.depots.length - 1; i >= 0; i--) {
+    const d = props.data.depots[i];
+    if (d.anchor.type === 'facility-end' && d.anchor.facilityId === id) {
+      props.data.depots.splice(i, 1);
+    } else if (d.anchor.type === 'station') {
+      if (d.anchor.straddleCrossoverId === id) {
+        d.anchor.straddleCrossoverId = undefined;
+      }
+      if (d.anchor.tapCrossoverIds?.includes(id)) {
+        d.anchor.tapCrossoverIds = undefined;
+      }
+    }
+  }
 }
 
 function addDepot() {

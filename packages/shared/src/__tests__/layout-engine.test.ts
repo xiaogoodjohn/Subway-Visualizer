@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_CANONICAL_STATUSES,
   LineDataSchema,
+  SubmissionCreateSchema,
   canAccessCity,
   canAccessCityScope,
   canAccessLineScope,
   compileLineLayout,
   computeLineStats,
+  getRolePermissions,
   getStatusColor,
   getStatusTextColor,
   hasPermission,
   hitTestIR,
   normalizeAdminRole,
+  normalizeStatus,
+  resolveBuiltinRole,
   validatePasswordStrength,
 } from '../index.js';
 import { SEED_LINES } from '../../../../apps/api/src/db/seed-data.js';
@@ -813,8 +817,12 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     const bj2 = getLine('beijing', 'line2');
     const ir2 = compileLineLayout(bj2);
     expect(ir2.portals.filter((p) => p.portalType === 'loop-wrap')).toHaveLength(2);
-    const wrapTrack = ir2.tracks.find((t) => t.entityId === 'seg_fuchengmen_chegongzhuang_up');
+    const wrapTrack = ir2.tracks.find(
+      (t) => !t.id.startsWith('loop_stub_') && t.entityId === 'seg_fuchengmen_chegongzhuang_up',
+    );
     expect(wrapTrack).toBeUndefined();
+    expect(ir2.tracks.some((t) => t.id === 'loop_stub_west_-10' && t.entityId === 'seg_fuchengmen_chegongzhuang_up')).toBe(true);
+    expect(ir2.tracks.some((t) => t.id === 'loop_stub_west_10' && t.entityId === 'seg_fuchengmen_chegongzhuang_down')).toBe(true);
   });
 
   it('supports future complex trackwork presets, custom tracks, hitTestIR, and 3-theme colors', () => {
@@ -960,5 +968,175 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(validatePasswordStrength('MyUser#2026', 'MyUser').valid).toBe(false);
     expect(validatePasswordStrength('Subway#2026', 'editor').valid).toBe(true);
     expect(validatePasswordStrength('longpassphrase12', 'editor').valid).toBe(true);
+    // Whitespace should not count as a special symbol
+    expect(validatePasswordStrength('A        1', 'editor').valid).toBe(false);
+    expect(validatePasswordStrength('        1234', 'editor').valid).toBe(false);
+
+    // Fail-closed permission helpers for null/unknown/custom roles & empty city arrays
+    expect(resolveBuiltinRole('unknown')).toBeNull();
+    expect(getRolePermissions(null)).toEqual([]);
+    expect(getRolePermissions('custom_observer')).toEqual([]);
+    expect(hasPermission(null, 'submissions:review')).toBe(false);
+    expect(hasPermission(undefined, 'cities:read')).toBe(false);
+    expect(hasPermission('custom_observer', 'submissions:review')).toBe(false);
+    expect(canAccessCity('editor', [], 'beijing')).toBe(false);
+    const perms = getRolePermissions('editor');
+    perms.push('admins:manage');
+    expect(getRolePermissions('editor')).not.toContain('admins:manage');
+  });
+
+  it('fixes geometry edge cases: eastward branch, eight-way clearance, passing-loop upRail/overlap, toward-station siding, loop dual wrap, portals hitTest, WCAG contrast, and prototype status safety', () => {
+    // 1. Eastward branch (demo/demo-line) advances rightward cleanly without hairpin reversal
+    const demoIr = compileLineLayout(getLine('demo', 'demo-line'));
+    const hub = demoIr.stationPositions.demo_branch_hub;
+    const br1 = demoIr.stationPositions.demo_br_1;
+    const br2 = demoIr.stationPositions.demo_br_2;
+    const br3 = demoIr.stationPositions.demo_br_3;
+    expect(br1.x).toBeGreaterThan(hub.x);
+    expect(br2.x).toBeGreaterThan(br1.x);
+    expect(br3.x).toBeGreaterThan(br2.x);
+
+    // 2. Non-straddling eight-way depot inner leg stays clear of station circle and same-side crossovers
+    const ewLine = LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 's1', name: '站1', status: '运营中' },
+        { id: 's2', name: '站2', status: '运营中' },
+      ],
+      segments: [{ id: 'seg1', source: 's1', target: 's2', direction: 'up', status: '运营中' }],
+      facilities: [{ id: 'cx1', kind: 'crossover', stationId: 's1', side: 'west', crossoverType: 'up-down' }],
+      depots: [
+        {
+          id: 'dep_ew',
+          name: '八字段',
+          status: '规划中',
+          anchor: { type: 'station', stationId: 's1', side: 'west', leadType: 'eight-way', ySide: 'up', yDistance: 80 },
+        },
+      ],
+    });
+    const ewIr = compileLineLayout(ewLine);
+    const ewS1 = ewIr.stationPositions.s1;
+    const ewCxMaxMin = Math.min(...ewIr.tracks.find((t) => t.entityId === 'cx1')!.points.map((p) => p.x));
+    const ewLeads = ewIr.tracks.filter((t) => t.entityId === 'dep_ew');
+    for (const lead of ewLeads) {
+      expect(lead.points[0].x).toBeLessThan(ewCxMaxMin);
+      expect(Math.abs(lead.points[0].x - ewS1.x)).toBeGreaterThan(20);
+    }
+
+    // 3. Passing-loop on upRail='bottom' flips labels & avoids overlap with same-side crossover
+    const plCxLine = LineDataSchema.parse({
+      topology: 'linear',
+      directions: { up: 's2', down: 's1', upRail: 'bottom' },
+      stations: [
+        { id: 's1', name: '越行站', status: '运营中' },
+        { id: 's2', name: '下站', status: '运营中' },
+      ],
+      segments: [{ id: 'seg1', source: 's1', target: 's2', direction: 'up', status: '运营中' }],
+      facilities: [
+        { id: 'pl1', kind: 'passing-loop', stationId: 's1', side: 'east', sides: 'both', length: 70 },
+        { id: 'cx1', kind: 'crossover', stationId: 's1', side: 'east', crossoverType: 'double-slip' },
+      ],
+    });
+    const plCxIr = compileLineLayout(plCxLine);
+    expect(plCxIr.tracks.find((t) => t.id === 'fac_pl1_up')?.label).toBe('越行站下行越行线');
+    expect(plCxIr.tracks.find((t) => t.id === 'fac_pl1_down')?.label).toBe('越行站上行越行线');
+    const plMaxX = Math.max(...plCxIr.tracks.filter((t) => t.entityId === 'pl1').flatMap((t) => t.points.map((p) => p.x)));
+    const cxMinX = Math.min(...plCxIr.tracks.filter((t) => t.entityId === 'cx1').flatMap((t) => t.points.map((p) => p.x)));
+    expect(cxMinX).toBeGreaterThan(plMaxX);
+
+    // 4. Siding status-driven dashed style & toward-station label placement + portal hitTest
+    const sidLine = LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 's1', name: 'A', status: '运营中' },
+        { id: 's2', name: 'B', status: '规划中' },
+      ],
+      segments: [{ id: 'seg1', source: 's1', target: 's2', direction: 'up', status: '运营中' }],
+      facilities: [
+        {
+          id: 'sid_in',
+          kind: 'siding',
+          stationId: 's1',
+          side: 'east',
+          fromTrack: 'up',
+          direction: 'out-up',
+          facing: 'toward-station',
+          sidingType: 'siding',
+          label: '向站存车线',
+          status: '规划中',
+          length: 40,
+        },
+        {
+          id: 'sid_conn',
+          kind: 'siding',
+          stationId: 's2',
+          side: 'east',
+          fromTrack: 'down',
+          direction: 'out-down',
+          sidingType: 'connecting',
+          targetLineName: '9号线',
+          length: 40,
+        },
+      ],
+    });
+    const sidIr = compileLineLayout(sidLine);
+    const sidTrack = sidIr.tracks.find((t) => t.entityId === 'sid_in')!;
+    expect(sidTrack.style).toBeUndefined();
+    const sidLbl = sidIr.labels.find((l) => l.id === 'lbl_fac_sid_in')!;
+    expect(sidLbl.anchor).toBe('end');
+    expect(sidLbl.x).toBeLessThan(sidTrack.points[2].x);
+
+    const portal = sidIr.portals[0];
+    const portalHit = hitTestIR(portal.x, portal.y, sidIr);
+    expect(portalHit?.entityId).toBe('sid_conn');
+
+    // 5. Loop asymmetric wrap preserves distinct up/down statuses
+    const loopLine = LineDataSchema.parse({
+      topology: 'loop',
+      directions: { up: 's1', down: 's3', upRail: 'top' },
+      stations: [
+        { id: 's1', name: 'A', status: '运营中' },
+        { id: 's2', name: 'B', status: '运营中' },
+        { id: 's3', name: 'C', status: '运营中' },
+      ],
+      segments: [
+        { id: 'ab_u', source: 's1', target: 's2', direction: 'up', status: '运营中' },
+        { id: 'bc_u', source: 's2', target: 's3', direction: 'up', status: '运营中' },
+        { id: 'ca_u', source: 's3', target: 's1', direction: 'up', status: '已贯通' },
+        { id: 'ca_d', source: 's3', target: 's1', direction: 'down', status: '盾构施工中' },
+      ],
+    });
+    const loopIr = compileLineLayout(loopLine);
+    expect(loopIr.tracks.find((t) => t.id === 'loop_stub_west_-10')?.status).toBe('已贯通');
+    expect(loopIr.tracks.find((t) => t.id === 'loop_stub_west_10')?.status).toBe('盾构施工中');
+
+    // 6. WCAG badge contrast, whitespace normalizeStatus, prototype key safety, and safe submission schema
+    expect(getStatusTextColor('试运行', 'light')).toBe('#000000');
+    expect(getStatusTextColor('主体结构封顶', 'dark')).toBe('#000000');
+    expect(normalizeStatus('   ')).toBe('规划中');
+    expect(normalizeStatus('toString')).toBe('toString');
+    expect(
+      SubmissionCreateSchema.safeParse({
+        cityCode: 'tianjin',
+        lineCode: 'line1',
+        targetType: 'station',
+        targetId: 'liuyuan',
+        targetLabel: '刘园',
+        proposedStatus: 'toString',
+        description: '测试状态校验',
+      }).success,
+    ).toBe(false);
+    expect(
+      SubmissionCreateSchema.safeParse({
+        cityCode: 'tianjin',
+        lineCode: 'line1',
+        targetType: 'station',
+        targetId: 'liuyuan',
+        targetLabel: '刘园',
+        proposedStatus: '运营中',
+        sourceUrl: 'javascript:alert(1)',
+        description: '测试非法URL校验',
+      }).success,
+    ).toBe(false);
   });
 });

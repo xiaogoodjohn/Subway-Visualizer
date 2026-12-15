@@ -1,12 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import { and, asc, desc, eq, isNull, max } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull, like, max, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AdminPermissionSchema,
   AdminScopeTypeSchema,
+  IsoDateSchema,
   LineDataSchema,
   LineTopologySchema,
   RoleCodeSchema,
+  SafeHttpUrlSchema,
+  SafeLocalOrHttpUrlSchema,
   StatusSummarySchema,
   canAccessCityScope,
   canAccessLineScope,
@@ -15,6 +18,7 @@ import {
   type AdminPermission,
   type AdminScopeType,
   type LineData,
+  type StatusSummary,
 } from '@subway/shared';
 import { db, sqlite } from '../db/index.js';
 import { compareLinesByDisplayOrder } from '../utils/line-order.js';
@@ -30,6 +34,7 @@ import {
   progressSubmissions,
 } from '../db/schema.js';
 import {
+  DUMMY_PASSWORD_HASH,
   assertCityAccess,
   assertLineAccess,
   buildClearSessionCookie,
@@ -40,6 +45,7 @@ import {
   hashPassword,
   needsPasswordRehash,
   parseStringArrayJson,
+  pruneExpiredSessions,
   requireAdmin,
   requireCsrfOriginCheck,
   requirePasswordChanged,
@@ -50,36 +56,76 @@ import {
   revokeSessionByToken,
   verifyPassword,
   writeAuditLog,
+  type AuthenticatedAdmin,
 } from '../utils/auth.js';
 import { issueLoginCaptcha, verifyLoginCaptcha } from '../utils/captcha.js';
+import { BoundedRateLimiter } from '../utils/rate-limit.js';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES = 15;
-const loginIpBucket = new Map<string, { count: number; resetAt: number }>();
-const captchaIpBucket = new Map<string, { count: number; resetAt: number }>();
+const loginIpLimiter = new BoundedRateLimiter(25);
+const captchaIpLimiter = new BoundedRateLimiter(60);
+const changePwdLimiter = new BoundedRateLimiter(10, 5 * 60_000);
 
-function checkLoginIpRate(ip: string): boolean {
-  const now = Date.now();
-  const entry = loginIpBucket.get(ip);
-  if (!entry || now > entry.resetAt) {
-    loginIpBucket.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
+const EMPTY_SUMMARY: StatusSummary = {
+  completionPercent: 0,
+  totalStations: 0,
+  operatingStations: 0,
+  totalSegments: 0,
+  operatingSegments: 0,
+  statusBreakdown: {},
+};
+
+function safeParseStatusSummary(raw: string): StatusSummary {
+  try {
+    return StatusSummarySchema.parse(JSON.parse(raw));
+  } catch {
+    return EMPTY_SUMMARY;
   }
-  if (entry.count >= 25) return false;
-  entry.count++;
-  return true;
 }
 
-function checkCaptchaIpRate(ip: string): boolean {
-  const now = Date.now();
-  const entry = captchaIpBucket.get(ip);
-  if (!entry || now > entry.resetAt) {
-    captchaIpBucket.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
+function parsePositiveIntId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function isSqliteUniqueError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  return code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY';
+}
+
+function isCallerSuperAdmin(caller: AuthenticatedAdmin): boolean {
+  return caller.role === 'super_admin' || caller.role === 'admin';
+}
+
+function callerCoversScope(
+  caller: AuthenticatedAdmin,
+  targetScopeType: AdminScopeType,
+  targetCities: string[] | null,
+  targetLines: string[] | null,
+): boolean {
+  if (isCallerSuperAdmin(caller) || caller.scopeType === 'all') return true;
+  if (targetScopeType === 'all') return false;
+  if (targetScopeType === 'cities') {
+    if (caller.scopeType !== 'cities' || !targetCities || targetCities.length === 0) return false;
+    return targetCities.every((c) => canAccessCityScope(caller, c));
   }
-  if (entry.count >= 60) return false;
-  entry.count++;
-  return true;
+  if (targetScopeType === 'lines') {
+    if (!targetLines || targetLines.length === 0) return false;
+    return targetLines.every((entry) => {
+      const slash = entry.indexOf('/');
+      if (slash <= 0 || slash === entry.length - 1) return false;
+      return canAccessLineScope(caller, entry.slice(0, slash), entry.slice(slash + 1));
+    });
+  }
+  return false;
+}
+
+function callerHasAllPermissions(caller: AuthenticatedAdmin, perms: AdminPermission[]): boolean {
+  if (isCallerSuperAdmin(caller)) return true;
+  const callerSet = new Set(caller.permissions);
+  return perms.every((p) => callerSet.has(p));
 }
 
 const LoginSchema = z.object({
@@ -132,13 +178,13 @@ const CustomRoleUpdateSchema = z.object({
 const CityCreateSchema = z.object({
   code: z.string().min(1).max(40).regex(/^[a-z0-9-]+$/),
   name: z.string().min(1).max(40),
-  logoUrl: z.string().nullable().optional(),
+  logoUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   sortOrder: z.number().int().default(10),
 });
 
 const CityUpdateSchema = z.object({
   name: z.string().min(1).max(40).optional(),
-  logoUrl: z.string().nullable().optional(),
+  logoUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   sortOrder: z.number().int().optional(),
 });
 
@@ -146,18 +192,18 @@ const LineCreateSchema = z.object({
   cityCode: z.string().min(1),
   code: z.string().min(1).max(40).regex(/^[a-zA-Z0-9-]+$/),
   name: z.string().min(1).max(50),
-  lineColor: z.string().min(1).default('#0078D4'),
+  lineColor: z.string().min(1).max(32).default('#0078D4'),
   topology: LineTopologySchema.default('linear'),
-  backgroundUrl: z.string().nullable().optional(),
+  backgroundUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   published: z.boolean().default(true),
   data: LineDataSchema.optional(),
 });
 
 const LineMetaUpdateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
-  lineColor: z.string().min(1).optional(),
+  lineColor: z.string().min(1).max(32).optional(),
   topology: LineTopologySchema.optional(),
-  backgroundUrl: z.string().nullable().optional(),
+  backgroundUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   published: z.boolean().optional(),
 });
 
@@ -167,12 +213,12 @@ const LineDataSaveSchema = z.object({
 });
 
 const MilestoneCreateSchema = z.object({
-  eventDate: z.string().min(4),
+  eventDate: IsoDateSchema,
   title: z.string().min(2).max(240),
   description: z.string().max(1000).optional(),
   targetType: z.enum(['station', 'segment', 'facility', 'depot', 'line']).default('line'),
   targetId: z.string().optional(),
-  sourceUrl: z.string().url().optional().or(z.literal('')),
+  sourceUrl: SafeHttpUrlSchema.optional().or(z.literal('')),
 });
 
 const ReviewActionSchema = z.object({
@@ -241,16 +287,33 @@ function applySubmissionTargetMutation(
   return { updated: false };
 }
 
-function serializeAdminRow(row: typeof admins.$inferSelect) {
-  const roleMeta = resolveRoleMetadata(row.role);
+function serializeAdminRow(
+  row: typeof admins.$inferSelect,
+  roleMetaMap?: Map<string, { role: string; roleName: string; permissions: AdminPermission[] }>,
+  activeSessionCountMap?: Map<number, number>,
+) {
+  const effectiveCode = row.role === 'admin' ? 'super_admin' : row.role;
+  const roleMeta = roleMetaMap?.get(effectiveCode) ?? resolveRoleMetadata(row.role);
   const rawScope = row.scopeType === 'cities' || row.scopeType === 'lines' ? row.scopeType : 'all';
   const scopeType: AdminScopeType = roleMeta.role === 'super_admin' ? 'all' : rawScope;
 
-  const activeSessionCount = db
-    .select({ id: adminSessions.id })
-    .from(adminSessions)
-    .where(and(eq(adminSessions.adminId, row.id), isNull(adminSessions.revokedAt)))
-    .all().length;
+  const nowIso = new Date().toISOString();
+  const activeSessionCount =
+    activeSessionCountMap !== undefined
+      ? (activeSessionCountMap.get(row.id) ?? 0)
+      : Number(
+          db
+            .select({ cnt: count() })
+            .from(adminSessions)
+            .where(
+              and(
+                eq(adminSessions.adminId, row.id),
+                isNull(adminSessions.revokedAt),
+                gt(adminSessions.expiresAt, nowIso),
+              ),
+            )
+            .get()?.cnt ?? 0,
+        );
 
   return {
     id: row.id,
@@ -290,16 +353,16 @@ export async function registerAdminRoutes(app: FastifyInstance) {
   // Public Auth Routes
   app.get('/api/admin/captcha', async (request, reply) => {
     const ip = request.ip || 'unknown';
-    if (!checkCaptchaIpRate(ip)) {
+    if (!captchaIpLimiter.check(ip)) {
       return reply.code(429).send({ error: '获取验证码过于频繁，请稍后再试' });
     }
     reply.header('Cache-Control', 'no-store');
     return issueLoginCaptcha();
   });
 
-  app.post('/api/admin/login', async (request, reply) => {
+  app.post('/api/admin/login', { preHandler: requireCsrfOriginCheck }, async (request, reply) => {
     const ip = request.ip || 'unknown';
-    if (!checkLoginIpRate(ip)) {
+    if (!loginIpLimiter.check(ip)) {
       return reply.code(429).send({ error: '登录尝试过于频繁，请 1 分钟后再试' });
     }
 
@@ -335,6 +398,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       .get();
 
     // Check account lockout first (before exposing password mismatch)
+    let lockExpiredReset = false;
     if (admin?.lockedUntil) {
       const lockMs = new Date(admin.lockedUntil).getTime();
       if (!Number.isNaN(lockMs) && lockMs > Date.now()) {
@@ -351,11 +415,17 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           error: `连续输错密码次数过多，账号已锁定（约 ${remainMin} 分钟后解锁，或联系超级管理员解锁）`,
         });
       }
+      lockExpiredReset = true;
     }
 
-    if (!admin || !verifyPassword(parsed.data.password, admin.passwordHash)) {
+    const passwordValid = admin
+      ? verifyPassword(parsed.data.password, admin.passwordHash)
+      : (verifyPassword(parsed.data.password, DUMMY_PASSWORD_HASH), false);
+
+    if (!admin || !passwordValid) {
       if (admin) {
-        const nextFails = (admin.failedLoginCount ?? 0) + 1;
+        const baseFails = lockExpiredReset ? 0 : (admin.failedLoginCount ?? 0);
+        const nextFails = baseFails + 1;
         const shouldLock = nextFails >= MAX_FAILED_LOGINS;
         const lockedUntil = shouldLock
           ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000).toISOString()
@@ -399,6 +469,8 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       );
       return reply.code(403).send({ error: '该管理员账号已被停用，请联系超级管理员' });
     }
+
+    pruneExpiredSessions();
 
     const now = new Date().toISOString();
     const upgradedHash = needsPasswordRehash(admin.passwordHash)
@@ -450,7 +522,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/api/admin/logout', async (request, reply) => {
+  app.post('/api/admin/logout', { preHandler: requireCsrfOriginCheck }, async (request, reply) => {
     const admin = getAdminFromRequest(request);
     const rawToken = getRawSessionToken(request);
     if (rawToken) {
@@ -483,11 +555,14 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     sessionApp.addHook('preHandler', requireCsrfOriginCheck);
 
     sessionApp.post('/api/admin/change-password', async (request, reply) => {
+      const user = request.adminUser!;
+      if (!changePwdLimiter.check(`pwd:${user.id}:${request.ip || 'unknown'}`)) {
+        return reply.code(429).send({ error: '修改密码尝试过于频繁，请稍后再试' });
+      }
       const parsed = ChangePasswordSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: '请输入当前密码与新密码' });
       }
-      const user = request.adminUser!;
       const adminRow = db.select().from(admins).where(eq(admins.id, user.id)).get();
       if (!adminRow || !verifyPassword(parsed.data.currentPassword, adminRow.passwordHash)) {
         writeAuditLog(user, 'admin.password.change_failed', 'admin', String(user.id), '当前密码错误', {
@@ -505,22 +580,28 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       }
 
       const now = new Date().toISOString();
-      db.update(admins)
-        .set({
-          passwordHash: hashPassword(parsed.data.newPassword),
-          mustChangePassword: false,
-          passwordChangedAt: now,
-        })
-        .where(eq(admins.id, adminRow.id))
-        .run();
+      const { revokedCount, newToken } = sqlite.transaction(() => {
+        db.update(admins)
+          .set({
+            passwordHash: hashPassword(parsed.data.newPassword),
+            mustChangePassword: false,
+            passwordChangedAt: now,
+          })
+          .where(eq(admins.id, adminRow.id))
+          .run();
 
-      const revokedCount = revokeAllAdminSessions(adminRow.id, user.sessionId);
+        const createdSession = createAdminSession(adminRow.id, request);
+        const revoked = revokeAllAdminSessions(adminRow.id, createdSession.sessionId);
+        return { revokedCount: revoked, newToken: createdSession.token };
+      })();
+
+      reply.header('Set-Cookie', buildSessionCookie(newToken));
       writeAuditLog(
         user,
         'admin.password.change',
         'admin',
         String(adminRow.id),
-        `修改登录密码并自动下线其他 ${revokedCount} 台设备`,
+        `修改登录密码并轮换会话（下线其他 ${revokedCount} 台设备）`,
         { request, result: 'success' },
       );
       return { ok: true, revokedOtherSessions: revokedCount };
@@ -528,14 +609,19 @@ export async function registerAdminRoutes(app: FastifyInstance) {
 
     sessionApp.get('/api/admin/sessions/mine', async (request) => {
       const user = request.adminUser!;
-      const nowMs = Date.now();
+      const nowIso = new Date().toISOString();
       return db
         .select()
         .from(adminSessions)
-        .where(and(eq(adminSessions.adminId, user.id), isNull(adminSessions.revokedAt)))
+        .where(
+          and(
+            eq(adminSessions.adminId, user.id),
+            isNull(adminSessions.revokedAt),
+            gt(adminSessions.expiresAt, nowIso),
+          ),
+        )
         .orderBy(desc(adminSessions.lastActiveAt))
         .all()
-        .filter((s) => new Date(s.expiresAt).getTime() > nowMs)
         .map((s) => ({
           id: s.id,
           ip: s.ip,
@@ -550,7 +636,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     sessionApp.delete<{ Params: { id: string } }>(
       '/api/admin/sessions/:id',
       async (request, reply) => {
-        const sessionId = Number(request.params.id);
+        const sessionId = parsePositiveIntId(request.params.id);
+        if (!sessionId) {
+          return reply.code(400).send({ error: '无效会话 ID' });
+        }
         const user = request.adminUser!;
         const target = db
           .select()
@@ -560,9 +649,24 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!target || target.revokedAt) {
           return reply.code(404).send({ error: '会话不存在或已下线' });
         }
-        const canManageAll = user.permissions.includes('admins:manage');
-        if (target.adminId !== user.id && !canManageAll) {
-          return reply.code(403).send({ error: '无权踢出其他管理员的会话' });
+        if (target.adminId !== user.id) {
+          if (user.mustChangePassword) {
+            return reply.code(403).send({
+              error: '首次登录或密码已被重置，请先修改密码后再继续操作',
+              code: 'PASSWORD_CHANGE_REQUIRED',
+            });
+          }
+          if (!user.permissions.includes('admins:manage')) {
+            return reply.code(403).send({ error: '无权踢出其他管理员的会话' });
+          }
+          const targetAdmin = db.select().from(admins).where(eq(admins.id, target.adminId)).get();
+          if (
+            targetAdmin &&
+            (targetAdmin.role === 'super_admin' || targetAdmin.role === 'admin') &&
+            !isCallerSuperAdmin(user)
+          ) {
+            return reply.code(403).send({ error: '无权踢出超级管理员的会话' });
+          }
         }
         revokeSessionById(sessionId);
         writeAuditLog(
@@ -585,39 +689,62 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     protectedApp.addHook('preHandler', requireCsrfOriginCheck);
 
     // Cities Read (scoped to permitted cities/lines)
-    protectedApp.get('/api/admin/cities', async (request) => {
-      const admin = request.adminUser!;
-      const allCities = db
-        .select()
-        .from(cities)
-        .orderBy(asc(cities.sortOrder))
-        .all()
-        .filter((c) => canAccessCityScope(admin, c.code));
-      const allLines = db.select().from(lines).orderBy(asc(lines.id)).all();
-      return allCities.map((c) => ({
-        ...c,
-        lines: allLines
-          .filter((l) => l.cityCode === c.code && canAccessLineScope(admin, l.cityCode, l.code))
-          .sort(compareLinesByDisplayOrder)
-          .map((l) => ({
-            id: l.id,
-            cityCode: l.cityCode,
-            code: l.code,
-            name: l.name,
-            lineColor: l.lineColor,
-            topology: l.topology,
-            backgroundUrl: l.backgroundUrl,
-            published: Boolean(l.published),
-            updatedAt: l.updatedAt,
-            statusSummary: StatusSummarySchema.parse(JSON.parse(l.statusSummaryJson)),
-          })),
-      }));
-    });
+    protectedApp.get(
+      '/api/admin/cities',
+      { preHandler: requirePermission('cities:read') },
+      async (request) => {
+        const admin = request.adminUser!;
+        const allCities = db
+          .select()
+          .from(cities)
+          .orderBy(asc(cities.sortOrder))
+          .all()
+          .filter((c) => canAccessCityScope(admin, c.code));
+        const allLines = db
+          .select({
+            id: lines.id,
+            cityCode: lines.cityCode,
+            code: lines.code,
+            name: lines.name,
+            lineColor: lines.lineColor,
+            topology: lines.topology,
+            backgroundUrl: lines.backgroundUrl,
+            published: lines.published,
+            updatedAt: lines.updatedAt,
+            statusSummaryJson: lines.statusSummaryJson,
+          })
+          .from(lines)
+          .orderBy(asc(lines.id))
+          .all();
+        return allCities.map((c) => ({
+          ...c,
+          lines: allLines
+            .filter((l) => l.cityCode === c.code && canAccessLineScope(admin, l.cityCode, l.code))
+            .sort(compareLinesByDisplayOrder)
+            .map((l) => ({
+              id: l.id,
+              cityCode: l.cityCode,
+              code: l.code,
+              name: l.name,
+              lineColor: l.lineColor,
+              topology: l.topology,
+              backgroundUrl: l.backgroundUrl,
+              published: Boolean(l.published),
+              updatedAt: l.updatedAt,
+              statusSummary: safeParseStatusSummary(l.statusSummaryJson),
+            })),
+        }));
+      },
+    );
 
     protectedApp.post(
       '/api/admin/cities',
       { preHandler: requirePermission('cities:write') },
       async (request, reply) => {
+        const caller = request.adminUser!;
+        if (!isCallerSuperAdmin(caller) && caller.scopeType !== 'all') {
+          return reply.code(403).send({ error: '权限不足：仅全局管理员可新增城市' });
+        }
         const parsed = CityCreateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '城市参数无效', details: parsed.error.flatten() });
@@ -626,19 +753,26 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (existing) {
           return reply.code(409).send({ error: `城市代码已存在: ${parsed.data.code}` });
         }
-        const created = db
-          .insert(cities)
-          .values({
-            code: parsed.data.code,
-            name: parsed.data.name,
-            logoUrl: parsed.data.logoUrl ?? null,
-            sortOrder: parsed.data.sortOrder,
-            createdAt: new Date().toISOString(),
-          })
-          .returning()
-          .get();
-        writeAuditLog(request.adminUser, 'city.create', 'city', created.code, `新增城市 ${created.name}`, { request });
-        return reply.code(201).send(created);
+        try {
+          const created = db
+            .insert(cities)
+            .values({
+              code: parsed.data.code,
+              name: parsed.data.name,
+              logoUrl: parsed.data.logoUrl ? parsed.data.logoUrl : null,
+              sortOrder: parsed.data.sortOrder,
+              createdAt: new Date().toISOString(),
+            })
+            .returning()
+            .get();
+          writeAuditLog(caller, 'city.create', 'city', created.code, `新增城市 ${created.name}`, { request });
+          return reply.code(201).send(created);
+        } catch (err) {
+          if (isSqliteUniqueError(err)) {
+            return reply.code(409).send({ error: `城市代码已存在: ${parsed.data.code}` });
+          }
+          throw err;
+        }
       },
     );
 
@@ -646,6 +780,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/cities/:code',
       { preHandler: requirePermission('cities:write') },
       async (request, reply) => {
+        if (!assertCityAccess(request, reply, request.params.code)) return;
         const parsed = CityUpdateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '城市参数无效', details: parsed.error.flatten() });
@@ -658,7 +793,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           .update(cities)
           .set({
             name: parsed.data.name ?? existing.name,
-            logoUrl: parsed.data.logoUrl !== undefined ? parsed.data.logoUrl : existing.logoUrl,
+            logoUrl:
+              parsed.data.logoUrl !== undefined
+                ? (parsed.data.logoUrl || null)
+                : existing.logoUrl,
             sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
           })
           .where(eq(cities.code, request.params.code))
@@ -673,42 +811,62 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/cities/:code',
       { preHandler: requirePermission('cities:delete') },
       async (request, reply) => {
+        const caller = request.adminUser!;
+        if (!isCallerSuperAdmin(caller) && caller.scopeType !== 'all') {
+          return reply.code(403).send({ error: '权限不足：仅全局管理员可删除城市' });
+        }
         const existing = db.select().from(cities).where(eq(cities.code, request.params.code)).get();
         if (!existing) {
           return reply.code(404).send({ error: '未找到城市' });
         }
         db.delete(cities).where(eq(cities.code, request.params.code)).run();
-        writeAuditLog(request.adminUser, 'city.delete', 'city', existing.code, `删除城市 ${existing.name}`, { request });
+        writeAuditLog(caller, 'city.delete', 'city', existing.code, `删除城市 ${existing.name}`, { request });
         return { ok: true };
       },
     );
 
     // Lines Read & Detail
-    protectedApp.get('/api/admin/lines', async (request) => {
-      const admin = request.adminUser!;
-      return db
-        .select()
-        .from(lines)
-        .orderBy(asc(lines.cityCode), asc(lines.id))
-        .all()
-        .filter((l) => canAccessLineScope(admin, l.cityCode, l.code))
-        .sort((a, b) => a.cityCode.localeCompare(b.cityCode) || compareLinesByDisplayOrder(a, b))
-        .map((l) => ({
-          id: l.id,
-          cityCode: l.cityCode,
-          code: l.code,
-          name: l.name,
-          lineColor: l.lineColor,
-          topology: l.topology,
-          backgroundUrl: l.backgroundUrl,
-          published: Boolean(l.published),
-          updatedAt: l.updatedAt,
-          statusSummary: StatusSummarySchema.parse(JSON.parse(l.statusSummaryJson)),
-        }));
-    });
+    protectedApp.get(
+      '/api/admin/lines',
+      { preHandler: requirePermission('cities:read') },
+      async (request) => {
+        const admin = request.adminUser!;
+        return db
+          .select({
+            id: lines.id,
+            cityCode: lines.cityCode,
+            code: lines.code,
+            name: lines.name,
+            lineColor: lines.lineColor,
+            topology: lines.topology,
+            backgroundUrl: lines.backgroundUrl,
+            published: lines.published,
+            updatedAt: lines.updatedAt,
+            statusSummaryJson: lines.statusSummaryJson,
+          })
+          .from(lines)
+          .orderBy(asc(lines.cityCode), asc(lines.id))
+          .all()
+          .filter((l) => canAccessLineScope(admin, l.cityCode, l.code))
+          .sort((a, b) => a.cityCode.localeCompare(b.cityCode) || compareLinesByDisplayOrder(a, b))
+          .map((l) => ({
+            id: l.id,
+            cityCode: l.cityCode,
+            code: l.code,
+            name: l.name,
+            lineColor: l.lineColor,
+            topology: l.topology,
+            backgroundUrl: l.backgroundUrl,
+            published: Boolean(l.published),
+            updatedAt: l.updatedAt,
+            statusSummary: safeParseStatusSummary(l.statusSummaryJson),
+          }));
+      },
+    );
 
     protectedApp.get<{ Params: { city: string; line: string } }>(
       '/api/admin/lines/:city/:line',
+      { preHandler: requirePermission('cities:read') },
       async (request, reply) => {
         const { city: cityCode, line: lineCode } = request.params;
         if (!assertLineAccess(request, reply, cityCode, lineCode)) return;
@@ -745,7 +903,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             backgroundUrl: lineRow.backgroundUrl,
             published: Boolean(lineRow.published),
             updatedAt: lineRow.updatedAt,
-            statusSummary: StatusSummarySchema.parse(JSON.parse(lineRow.statusSummaryJson)),
+            statusSummary: safeParseStatusSummary(lineRow.statusSummaryJson),
           },
           data: LineDataSchema.parse(JSON.parse(lineRow.currentDataJson)),
           milestones: lineMilestones,
@@ -764,6 +922,18 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         const { cityCode, code, name, lineColor, topology, backgroundUrl, published, data } =
           parsed.data;
 
+        const caller = request.adminUser!;
+        if (!isCallerSuperAdmin(caller) && caller.scopeType === 'lines') {
+          writeAuditLog(
+            caller,
+            'security.scope_denied',
+            'city',
+            cityCode,
+            `线路级作用域管理员尝试在 ${cityCode} 新建线路 ${code}`,
+            { request, result: 'denied' },
+          );
+          return reply.code(403).send({ error: '权限不足：仅单线作用域管理员不可新建线路' });
+        }
         if (!assertCityAccess(request, reply, cityCode)) return;
 
         const city = db.select().from(cities).where(eq(cities.code, cityCode)).get();
@@ -785,35 +955,46 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         const now = new Date().toISOString();
         const dataJson = JSON.stringify(initialData);
 
-        const created = db
-          .insert(lines)
-          .values({
-            cityCode,
-            code,
-            name,
-            lineColor,
-            topology: initialData.topology,
-            backgroundUrl: backgroundUrl ?? null,
-            currentDataJson: dataJson,
-            statusSummaryJson: JSON.stringify(summary),
-            published,
-            updatedAt: now,
-          })
-          .returning()
-          .get();
+        let created: typeof lines.$inferSelect;
+        try {
+          created = sqlite.transaction(() => {
+            const ins = db
+              .insert(lines)
+              .values({
+                cityCode,
+                code,
+                name,
+                lineColor,
+                topology: initialData.topology,
+                backgroundUrl: backgroundUrl || null,
+                currentDataJson: dataJson,
+                statusSummaryJson: JSON.stringify(summary),
+                published,
+                updatedAt: now,
+              })
+              .returning()
+              .get();
 
-        db.insert(lineRevisions)
-          .values({
-            lineId: created.id,
-            version: 1,
-            dataJson,
-            changeNote: '创建线路初始化',
-            operatorId: request.adminUser?.id ?? null,
-            createdAt: now,
-          })
-          .run();
+            db.insert(lineRevisions)
+              .values({
+                lineId: ins.id,
+                version: 1,
+                dataJson,
+                changeNote: '创建线路初始化',
+                operatorId: caller.id,
+                createdAt: now,
+              })
+              .run();
+            return ins;
+          })();
+        } catch (err) {
+          if (isSqliteUniqueError(err)) {
+            return reply.code(409).send({ error: `线路已存在: ${cityCode}/${code}` });
+          }
+          throw err;
+        }
 
-        writeAuditLog(request.adminUser, 'line.create', 'line', `${cityCode}/${code}`, `新增线路 ${name}`, { request });
+        writeAuditLog(caller, 'line.create', 'line', `${cityCode}/${code}`, `新增线路 ${name}`, { request });
 
         return reply.code(201).send({
           id: created.id,
@@ -849,23 +1030,51 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }
 
         const now = new Date().toISOString();
-        const updated = db
-          .update(lines)
-          .set({
-            name: parsed.data.name ?? existing.name,
-            lineColor: parsed.data.lineColor ?? existing.lineColor,
-            topology: parsed.data.topology ?? existing.topology,
-            backgroundUrl:
-              parsed.data.backgroundUrl !== undefined
-                ? parsed.data.backgroundUrl
-                : existing.backgroundUrl,
-            published:
-              parsed.data.published !== undefined ? parsed.data.published : existing.published,
-            updatedAt: now,
-          })
-          .where(eq(lines.id, existing.id))
-          .returning()
-          .get();
+        const updated = sqlite.transaction(() => {
+          let nextDataJson = existing.currentDataJson;
+          let nextSummaryJson = existing.statusSummaryJson;
+          const nextTopology = parsed.data.topology ?? existing.topology;
+
+          if (parsed.data.topology && parsed.data.topology !== existing.topology) {
+            const parsedData = LineDataSchema.parse(JSON.parse(existing.currentDataJson));
+            if (parsedData.topology !== parsed.data.topology) {
+              parsedData.topology = parsed.data.topology;
+              nextDataJson = JSON.stringify(parsedData);
+              nextSummaryJson = JSON.stringify(computeLineStats(parsedData));
+              const nextVer = getNextVersion(existing.id);
+              db.insert(lineRevisions)
+                .values({
+                  lineId: existing.id,
+                  version: nextVer,
+                  dataJson: nextDataJson,
+                  changeNote: `调整线路拓扑为 ${parsed.data.topology}`,
+                  operatorId: request.adminUser?.id ?? null,
+                  createdAt: now,
+                })
+                .run();
+            }
+          }
+
+          return db
+            .update(lines)
+            .set({
+              name: parsed.data.name ?? existing.name,
+              lineColor: parsed.data.lineColor ?? existing.lineColor,
+              topology: nextTopology,
+              currentDataJson: nextDataJson,
+              statusSummaryJson: nextSummaryJson,
+              backgroundUrl:
+                parsed.data.backgroundUrl !== undefined
+                  ? (parsed.data.backgroundUrl || null)
+                  : existing.backgroundUrl,
+              published:
+                parsed.data.published !== undefined ? parsed.data.published : existing.published,
+              updatedAt: now,
+            })
+            .where(eq(lines.id, existing.id))
+            .returning()
+            .get();
+        })();
 
         writeAuditLog(
           request.adminUser,
@@ -886,7 +1095,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           backgroundUrl: updated.backgroundUrl,
           published: Boolean(updated.published),
           updatedAt: updated.updatedAt,
-          statusSummary: StatusSummarySchema.parse(JSON.parse(updated.statusSummaryJson)),
+          statusSummary: safeParseStatusSummary(updated.statusSummaryJson),
         };
       },
     );
@@ -1143,13 +1352,19 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/milestones/:id',
       { preHandler: requirePermission('tracks:edit') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效里程碑 ID' });
+        }
         const existing = db.select().from(milestones).where(eq(milestones.id, id)).get();
         if (!existing) {
           return reply.code(404).send({ error: '未找到里程碑' });
         }
         const lineRow = db.select().from(lines).where(eq(lines.id, existing.lineId)).get();
-        if (lineRow && !assertLineAccess(request, reply, lineRow.cityCode, lineRow.code)) return;
+        if (!lineRow) {
+          return reply.code(404).send({ error: '关联线路不存在' });
+        }
+        if (!assertLineAccess(request, reply, lineRow.cityCode, lineRow.code)) return;
         db.delete(milestones).where(eq(milestones.id, id)).run();
         writeAuditLog(
           request.adminUser,
@@ -1170,7 +1385,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       async (request) => {
         const admin = request.adminUser!;
         const statusFilter = request.query.status;
-        const rows = db
+        const baseQuery = db
           .select({
             id: progressSubmissions.id,
             lineId: progressSubmissions.lineId,
@@ -1198,14 +1413,17 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           })
           .from(progressSubmissions)
           .innerJoin(lines, eq(progressSubmissions.lineId, lines.id))
-          .innerJoin(cities, eq(lines.cityCode, cities.code))
+          .innerJoin(cities, eq(lines.cityCode, cities.code));
+
+        const rows = (
+          statusFilter && statusFilter !== 'all'
+            ? baseQuery.where(eq(progressSubmissions.reviewStatus, statusFilter))
+            : baseQuery
+        )
           .orderBy(desc(progressSubmissions.id))
           .all()
           .filter((r) => canAccessLineScope(admin, r.cityCode, r.lineCode));
 
-        if (statusFilter && statusFilter !== 'all') {
-          return rows.filter((r) => r.reviewStatus === statusFilter);
-        }
         return rows;
       },
     );
@@ -1214,32 +1432,37 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/submissions/:id/approve',
       { preHandler: requirePermission('submissions:review') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效投稿 ID' });
+        }
         const parsed = ReviewActionSchema.safeParse(request.body ?? {});
         if (!parsed.success) {
           return reply.code(400).send({ error: '审核参数无效' });
         }
 
-        const sub = db
-          .select()
-          .from(progressSubmissions)
-          .where(eq(progressSubmissions.id, id))
-          .get();
-        if (!sub) {
-          return reply.code(404).send({ error: '未找到投稿记录' });
-        }
-        if (sub.reviewStatus !== 'pending') {
-          return reply.code(409).send({ error: `该投稿已处理（当前状态：${sub.reviewStatus}）` });
-        }
-
-        const lineRow = db.select().from(lines).where(eq(lines.id, sub.lineId)).get();
-        if (!lineRow) {
-          return reply.code(404).send({ error: '关联线路不存在' });
-        }
-        if (!assertLineAccess(request, reply, lineRow.cityCode, lineRow.code)) return;
-
         const now = new Date().toISOString();
-        const result = sqlite.transaction(() => {
+        const txResult = sqlite.transaction(() => {
+          const sub = db
+            .select()
+            .from(progressSubmissions)
+            .where(eq(progressSubmissions.id, id))
+            .get();
+          if (!sub) {
+            return { kind: 'not_found' as const };
+          }
+          if (sub.reviewStatus !== 'pending') {
+            return { kind: 'already_reviewed' as const, status: sub.reviewStatus };
+          }
+
+          const lineRow = db.select().from(lines).where(eq(lines.id, sub.lineId)).get();
+          if (!lineRow) {
+            return { kind: 'line_missing' as const };
+          }
+          if (!canAccessLineScope(request.adminUser!, lineRow.cityCode, lineRow.code)) {
+            return { kind: 'forbidden' as const, lineRow };
+          }
+
           const lineData = LineDataSchema.parse(JSON.parse(lineRow.currentDataJson));
           const mutated = applySubmissionTargetMutation(
             lineData,
@@ -1248,10 +1471,33 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             sub.proposedStatus,
             sub.proposedProgress,
           );
+          if (!mutated.updated) {
+            return { kind: 'target_missing' as const, sub, lineRow };
+          }
 
           const validated = LineDataSchema.parse(lineData);
           const summary = computeLineStats(validated);
           const dataJson = JSON.stringify(validated);
+
+          const updatedSub = db
+            .update(progressSubmissions)
+            .set({
+              reviewStatus: 'approved',
+              reviewNote: parsed.data.reviewNote ?? '已审核采纳并同步更新线路图',
+              reviewedBy: request.adminUser?.id ?? null,
+              reviewedAt: now,
+            })
+            .where(
+              and(
+                eq(progressSubmissions.id, sub.id),
+                eq(progressSubmissions.reviewStatus, 'pending'),
+              ),
+            )
+            .returning()
+            .get();
+          if (!updatedSub) {
+            return { kind: 'already_reviewed' as const, status: 'processed' };
+          }
 
           db.update(lines)
             .set({
@@ -1289,37 +1535,49 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             .returning()
             .get();
 
-          const updatedSub = db
-            .update(progressSubmissions)
-            .set({
-              reviewStatus: 'approved',
-              reviewNote: parsed.data.reviewNote ?? '已审核采纳并同步更新线路图',
-              reviewedBy: request.adminUser?.id ?? null,
-              reviewedAt: now,
-            })
-            .where(eq(progressSubmissions.id, sub.id))
-            .returning()
-            .get();
-
           return {
-            ok: true,
-            mutatedTargetFound: mutated.updated,
-            version: nextVer,
-            milestone: milestoneRow,
-            submission: updatedSub,
+            kind: 'ok' as const,
+            sub,
+            lineRow,
+            payload: {
+              ok: true,
+              mutatedTargetFound: true,
+              version: nextVer,
+              milestone: milestoneRow,
+              submission: updatedSub,
+            },
           };
         })();
+
+        if (txResult.kind === 'not_found') {
+          return reply.code(404).send({ error: '未找到投稿记录' });
+        }
+        if (txResult.kind === 'line_missing') {
+          return reply.code(404).send({ error: '关联线路不存在' });
+        }
+        if (txResult.kind === 'forbidden') {
+          assertLineAccess(request, reply, txResult.lineRow.cityCode, txResult.lineRow.code);
+          return;
+        }
+        if (txResult.kind === 'already_reviewed') {
+          return reply.code(409).send({ error: `该投稿已处理（当前状态：${txResult.status}）` });
+        }
+        if (txResult.kind === 'target_missing') {
+          return reply.code(409).send({
+            error: `目标对象（${txResult.sub.targetType}:${txResult.sub.targetId}）在线路中已不存在，无法自动更新，请驳回或手动修改`,
+          });
+        }
 
         writeAuditLog(
           request.adminUser,
           'submission.approve',
           'submission',
-          String(sub.id),
-          `${lineRow.cityCode}/${lineRow.code} ${sub.targetLabel} → ${sub.proposedStatus}`,
+          String(txResult.sub.id),
+          `${txResult.lineRow.cityCode}/${txResult.lineRow.code} ${txResult.sub.targetLabel} → ${txResult.sub.proposedStatus}`,
           { request },
         );
 
-        return result;
+        return txResult.payload;
       },
     );
 
@@ -1327,7 +1585,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/submissions/:id/reject',
       { preHandler: requirePermission('submissions:review') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效投稿 ID' });
+        }
         const parsed = ReviewActionSchema.safeParse(request.body ?? {});
         if (!parsed.success) {
           return reply.code(400).send({ error: '审核参数无效' });
@@ -1346,7 +1607,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }
 
         const lineRow = db.select().from(lines).where(eq(lines.id, sub.lineId)).get();
-        if (lineRow && !assertLineAccess(request, reply, lineRow.cityCode, lineRow.code)) return;
+        if (!lineRow) {
+          return reply.code(404).send({ error: '关联线路不存在' });
+        }
+        if (!assertLineAccess(request, reply, lineRow.cityCode, lineRow.code)) return;
 
         const now = new Date().toISOString();
         const updated = db
@@ -1357,9 +1621,17 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             reviewedBy: request.adminUser?.id ?? null,
             reviewedAt: now,
           })
-          .where(eq(progressSubmissions.id, id))
+          .where(
+            and(
+              eq(progressSubmissions.id, id),
+              eq(progressSubmissions.reviewStatus, 'pending'),
+            ),
+          )
           .returning()
           .get();
+        if (!updated) {
+          return reply.code(409).send({ error: '该投稿已被处理' });
+        }
 
         writeAuditLog(
           request.adminUser,
@@ -1379,12 +1651,46 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users',
       { preHandler: requirePermission('admins:manage') },
       async () => {
-        return db
-          .select()
-          .from(admins)
-          .orderBy(asc(admins.id))
-          .all()
-          .map(serializeAdminRow);
+        const allAdmins = db.select().from(admins).orderBy(asc(admins.id)).all();
+        const allRoles = db.select().from(adminRoles).all();
+        const roleMetaMap = new Map<
+          string,
+          { role: string; roleName: string; permissions: AdminPermission[] }
+        >();
+        for (const r of allRoles) {
+          let perms: AdminPermission[] = [];
+          try {
+            const parsed = JSON.parse(r.permissionsJson);
+            if (Array.isArray(parsed)) {
+              perms = parsed.filter(
+                (p): p is AdminPermission => AdminPermissionSchema.safeParse(p).success,
+              );
+            }
+          } catch {
+            perms = [];
+          }
+          roleMetaMap.set(r.code, { role: r.code, roleName: r.name, permissions: perms });
+        }
+
+        const nowIso = new Date().toISOString();
+        const sessionCounts = db
+          .select({ adminId: adminSessions.adminId, cnt: count() })
+          .from(adminSessions)
+          .where(
+            and(
+              isNull(adminSessions.revokedAt),
+              gt(adminSessions.expiresAt, nowIso),
+            ),
+          )
+          .groupBy(adminSessions.adminId)
+          .all();
+        const activeSessionCountMap = new Map(
+          sessionCounts.map((s) => [s.adminId, Number(s.cnt)]),
+        );
+
+        return allAdmins.map((row) =>
+          serializeAdminRow(row, roleMetaMap, activeSessionCountMap),
+        );
       },
     );
 
@@ -1392,18 +1698,30 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users',
       { preHandler: requirePermission('admins:manage') },
       async (request, reply) => {
+        const caller = request.adminUser!;
         const parsed = AdminUserCreateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '账号参数无效（用户名需为 3-32 位字母数字下划线）' });
         }
 
+        const targetRoleCode = parsed.data.role === 'admin' ? 'super_admin' : parsed.data.role;
         const roleExists = db
           .select()
           .from(adminRoles)
-          .where(eq(adminRoles.code, parsed.data.role))
+          .where(eq(adminRoles.code, targetRoleCode))
           .get();
         if (!roleExists) {
           return reply.code(400).send({ error: `角色不存在: ${parsed.data.role}` });
+        }
+        const targetRoleMeta = resolveRoleMetadata(targetRoleCode);
+
+        if (!isCallerSuperAdmin(caller)) {
+          if (targetRoleCode === 'super_admin') {
+            return reply.code(403).send({ error: '权限不足：仅超级管理员可创建超级管理员账号' });
+          }
+          if (!callerHasAllPermissions(caller, targetRoleMeta.permissions)) {
+            return reply.code(403).send({ error: '权限不足：不能授予超出自身拥有的角色权限' });
+          }
         }
 
         const strength = validatePasswordStrength(parsed.data.password, parsed.data.username);
@@ -1420,48 +1738,60 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           return reply.code(409).send({ error: `用户名已存在: ${parsed.data.username}` });
         }
 
-        const isSuper = parsed.data.role === 'super_admin';
+        const isSuper = targetRoleCode === 'super_admin';
         const scopeType: AdminScopeType = isSuper ? 'all' : parsed.data.scopeType;
-        const allowedCitiesJson =
+        const allowedCitiesList =
           scopeType === 'cities' && parsed.data.allowedCities?.length
-            ? JSON.stringify(parsed.data.allowedCities)
+            ? parsed.data.allowedCities
             : null;
-        const allowedLinesJson =
+        const allowedLinesList =
           scopeType === 'lines' && parsed.data.allowedLines?.length
-            ? JSON.stringify(parsed.data.allowedLines)
+            ? parsed.data.allowedLines
             : null;
 
-        if (scopeType === 'cities' && !allowedCitiesJson) {
+        if (scopeType === 'cities' && !allowedCitiesList) {
           return reply.code(400).send({ error: '指定城市作用域时请至少选择一个城市' });
         }
-        if (scopeType === 'lines' && !allowedLinesJson) {
+        if (scopeType === 'lines' && !allowedLinesList) {
           return reply.code(400).send({ error: '指定线路作用域时请至少选择一条线路' });
         }
 
-        const created = db
-          .insert(admins)
-          .values({
-            username: parsed.data.username,
-            displayName: parsed.data.displayName?.trim() || parsed.data.username,
-            passwordHash: hashPassword(parsed.data.password),
-            role: parsed.data.role,
-            scopeType,
-            allowedCitiesJson,
-            allowedLinesJson,
-            disabled: false,
-            mustChangePassword: parsed.data.mustChangePassword,
-            failedLoginCount: 0,
-            createdAt: new Date().toISOString(),
-          })
-          .returning()
-          .get();
+        if (!callerCoversScope(caller, scopeType, allowedCitiesList, allowedLinesList)) {
+          return reply.code(403).send({ error: '权限不足：不能授予超出自身管辖范围的作用域' });
+        }
+
+        let created: typeof admins.$inferSelect;
+        try {
+          created = db
+            .insert(admins)
+            .values({
+              username: parsed.data.username,
+              displayName: parsed.data.displayName?.trim() || parsed.data.username,
+              passwordHash: hashPassword(parsed.data.password),
+              role: targetRoleCode,
+              scopeType,
+              allowedCitiesJson: allowedCitiesList ? JSON.stringify(allowedCitiesList) : null,
+              allowedLinesJson: allowedLinesList ? JSON.stringify(allowedLinesList) : null,
+              disabled: false,
+              mustChangePassword: parsed.data.mustChangePassword,
+              failedLoginCount: 0,
+              createdAt: new Date().toISOString(),
+            })
+            .returning()
+            .get();
+        } catch (err) {
+          if (isSqliteUniqueError(err)) {
+            return reply.code(409).send({ error: `用户名已存在: ${parsed.data.username}` });
+          }
+          throw err;
+        }
 
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.user.create',
           'admin',
           String(created.id),
-          `创建账号 ${created.username}（角色 ${parsed.data.role}，作用域 ${scopeType}）`,
+          `创建账号 ${created.username}（角色 ${targetRoleCode}，作用域 ${scopeType}）`,
           { request },
         );
 
@@ -1473,7 +1803,11 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users/:id',
       { preHandler: requirePermission('admins:manage') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const caller = request.adminUser!;
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效账号 ID' });
+        }
         const parsed = AdminUserUpdateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '账号更新参数无效' });
@@ -1483,29 +1817,42 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           return reply.code(404).send({ error: '未找到管理员账号' });
         }
 
-        const nextRole = parsed.data.role ?? existing.role;
+        const existingIsSuper = existing.role === 'super_admin' || existing.role === 'admin';
+        if (!isCallerSuperAdmin(caller) && existingIsSuper) {
+          return reply.code(403).send({ error: '权限不足：仅超级管理员可修改超级管理员账号' });
+        }
+
+        const nextRoleRaw = parsed.data.role ?? existing.role;
+        const nextRole = nextRoleRaw === 'admin' ? 'super_admin' : nextRoleRaw;
         const roleExists = db.select().from(adminRoles).where(eq(adminRoles.code, nextRole)).get();
         if (!roleExists) {
           return reply.code(400).send({ error: `角色不存在: ${nextRole}` });
+        }
+        const nextRoleMeta = resolveRoleMetadata(nextRole);
+
+        if (!isCallerSuperAdmin(caller)) {
+          if (nextRole === 'super_admin') {
+            return reply.code(403).send({ error: '权限不足：仅超级管理员可分配超级管理员角色' });
+          }
+          if (!callerHasAllPermissions(caller, nextRoleMeta.permissions)) {
+            return reply.code(403).send({ error: '权限不足：不能授予超出自身拥有的角色权限' });
+          }
         }
 
         const nextDisabled =
           parsed.data.disabled !== undefined ? parsed.data.disabled : Boolean(existing.disabled);
 
-        if (id === request.adminUser!.id) {
+        if (id === caller.id) {
           if (nextDisabled) {
             return reply.code(400).send({ error: '不能停用当前登录的自己的账号' });
           }
-          if (
-            (existing.role === 'super_admin' || existing.role === 'admin') &&
-            nextRole !== 'super_admin'
-          ) {
+          if (existingIsSuper && nextRole !== 'super_admin') {
             return reply.code(400).send({ error: '不能降级当前登录的自己的超级管理员权限' });
           }
         }
 
         if (
-          (existing.role === 'super_admin' || existing.role === 'admin') &&
+          existingIsSuper &&
           (nextDisabled || nextRole !== 'super_admin') &&
           countActiveSuperAdmins(id) === 0
         ) {
@@ -1527,29 +1874,33 @@ export async function registerAdminRoutes(app: FastifyInstance) {
               ? existing.scopeType
               : 'all');
 
-        const nextAllowedCitiesJson =
+        const nextAllowedCitiesList =
           nextScopeType === 'cities'
             ? parsed.data.allowedCities !== undefined
               ? parsed.data.allowedCities?.length
-                ? JSON.stringify(parsed.data.allowedCities)
+                ? parsed.data.allowedCities
                 : null
-              : existing.allowedCitiesJson
+              : parseStringArrayJson(existing.allowedCitiesJson)
             : null;
 
-        const nextAllowedLinesJson =
+        const nextAllowedLinesList =
           nextScopeType === 'lines'
             ? parsed.data.allowedLines !== undefined
               ? parsed.data.allowedLines?.length
-                ? JSON.stringify(parsed.data.allowedLines)
+                ? parsed.data.allowedLines
                 : null
-              : existing.allowedLinesJson
+              : parseStringArrayJson(existing.allowedLinesJson)
             : null;
 
-        if (nextScopeType === 'cities' && !nextAllowedCitiesJson) {
+        if (nextScopeType === 'cities' && !nextAllowedCitiesList) {
           return reply.code(400).send({ error: '指定城市作用域时请至少选择一个城市' });
         }
-        if (nextScopeType === 'lines' && !nextAllowedLinesJson) {
+        if (nextScopeType === 'lines' && !nextAllowedLinesList) {
           return reply.code(400).send({ error: '指定线路作用域时请至少选择一条线路' });
+        }
+
+        if (!callerCoversScope(caller, nextScopeType, nextAllowedCitiesList, nextAllowedLinesList)) {
+          return reply.code(403).send({ error: '权限不足：不能授予超出自身管辖范围的作用域' });
         }
 
         const nextMustChange =
@@ -1568,10 +1919,12 @@ export async function registerAdminRoutes(app: FastifyInstance) {
                 : existing.displayName,
             role: nextRole,
             scopeType: nextScopeType,
-            allowedCitiesJson: nextAllowedCitiesJson,
-            allowedLinesJson: nextAllowedLinesJson,
+            allowedCitiesJson: nextAllowedCitiesList ? JSON.stringify(nextAllowedCitiesList) : null,
+            allowedLinesJson: nextAllowedLinesList ? JSON.stringify(nextAllowedLinesList) : null,
             disabled: nextDisabled,
             mustChangePassword: nextMustChange,
+            failedLoginCount: parsed.data.newPassword ? 0 : existing.failedLoginCount,
+            lockedUntil: parsed.data.newPassword ? null : existing.lockedUntil,
             passwordHash: parsed.data.newPassword
               ? hashPassword(parsed.data.newPassword)
               : existing.passwordHash,
@@ -1589,7 +1942,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }
 
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.user.update',
           'admin',
           String(updated.id),
@@ -1605,10 +1958,17 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users/:id/unlock',
       { preHandler: requirePermission('admins:manage') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const caller = request.adminUser!;
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效账号 ID' });
+        }
         const existing = db.select().from(admins).where(eq(admins.id, id)).get();
         if (!existing) {
           return reply.code(404).send({ error: '未找到管理员账号' });
+        }
+        if ((existing.role === 'super_admin' || existing.role === 'admin') && !isCallerSuperAdmin(caller)) {
+          return reply.code(403).send({ error: '权限不足：无权操作超级管理员账号' });
         }
         const updated = db
           .update(admins)
@@ -1617,7 +1977,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           .returning()
           .get();
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.user.unlock',
           'admin',
           String(id),
@@ -1632,17 +1992,24 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users/:id/revoke-sessions',
       { preHandler: requirePermission('admins:manage') },
       async (request, reply) => {
-        const id = Number(request.params.id);
+        const caller = request.adminUser!;
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效账号 ID' });
+        }
         const existing = db.select().from(admins).where(eq(admins.id, id)).get();
         if (!existing) {
           return reply.code(404).send({ error: '未找到管理员账号' });
         }
+        if ((existing.role === 'super_admin' || existing.role === 'admin') && !isCallerSuperAdmin(caller)) {
+          return reply.code(403).send({ error: '权限不足：无权踢出超级管理员的会话' });
+        }
         const count = revokeAllAdminSessions(
           id,
-          id === request.adminUser!.id ? request.adminUser!.sessionId : undefined,
+          id === caller.id ? caller.sessionId : undefined,
         );
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.user.revoke_sessions',
           'admin',
           String(id),
@@ -1657,16 +2024,24 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/users/:id',
       { preHandler: requirePermission('admins:manage') },
       async (request, reply) => {
-        const id = Number(request.params.id);
-        if (id === request.adminUser!.id) {
+        const caller = request.adminUser!;
+        const id = parsePositiveIntId(request.params.id);
+        if (!id) {
+          return reply.code(400).send({ error: '无效账号 ID' });
+        }
+        if (id === caller.id) {
           return reply.code(400).send({ error: '不能删除当前登录的账号' });
         }
         const existing = db.select().from(admins).where(eq(admins.id, id)).get();
         if (!existing) {
           return reply.code(404).send({ error: '未找到管理员账号' });
         }
+        const existingIsSuper = existing.role === 'super_admin' || existing.role === 'admin';
+        if (existingIsSuper && !isCallerSuperAdmin(caller)) {
+          return reply.code(403).send({ error: '权限不足：仅超级管理员可删除超级管理员账号' });
+        }
         if (
-          (existing.role === 'super_admin' || existing.role === 'admin') &&
+          existingIsSuper &&
           !existing.disabled &&
           countActiveSuperAdmins(id) === 0
         ) {
@@ -1674,7 +2049,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }
         db.delete(admins).where(eq(admins.id, id)).run();
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.user.delete',
           'admin',
           String(id),
@@ -1725,10 +2100,16 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/roles',
       { preHandler: requirePermission('roles:manage') },
       async (request, reply) => {
+        const caller = request.adminUser!;
         const parsed = CustomRoleCreateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '角色参数无效（代码 2-40 位小写字母/数字/下划线，且至少选择 1 项权限）' });
         }
+        const uniquePerms = Array.from(new Set(parsed.data.permissions));
+        if (!callerHasAllPermissions(caller, uniquePerms)) {
+          return reply.code(403).send({ error: '权限不足：不能授予超出自身拥有的权限项' });
+        }
+
         const dup = db
           .select()
           .from(adminRoles)
@@ -1737,22 +2118,30 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (dup) {
           return reply.code(409).send({ error: `角色代码已存在: ${parsed.data.code}` });
         }
-        const uniquePerms = Array.from(new Set(parsed.data.permissions));
-        const created = db
-          .insert(adminRoles)
-          .values({
-            code: parsed.data.code,
-            name: parsed.data.name.trim(),
-            description: parsed.data.description.trim(),
-            permissionsJson: JSON.stringify(uniquePerms),
-            isSystem: false,
-            createdAt: new Date().toISOString(),
-          })
-          .returning()
-          .get();
+
+        let created: typeof adminRoles.$inferSelect;
+        try {
+          created = db
+            .insert(adminRoles)
+            .values({
+              code: parsed.data.code,
+              name: parsed.data.name.trim(),
+              description: parsed.data.description.trim(),
+              permissionsJson: JSON.stringify(uniquePerms),
+              isSystem: false,
+              createdAt: new Date().toISOString(),
+            })
+            .returning()
+            .get();
+        } catch (err) {
+          if (isSqliteUniqueError(err)) {
+            return reply.code(409).send({ error: `角色代码已存在: ${parsed.data.code}` });
+          }
+          throw err;
+        }
 
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.role.create',
           'role',
           created.code,
@@ -1776,6 +2165,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       '/api/admin/roles/:code',
       { preHandler: requirePermission('roles:manage') },
       async (request, reply) => {
+        const caller = request.adminUser!;
         const parsed = CustomRoleUpdateSchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: '角色更新参数无效' });
@@ -1791,9 +2181,29 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (existing.isSystem) {
           return reply.code(400).send({ error: '系统内置角色受保护，不可修改' });
         }
+        if (!isCallerSuperAdmin(caller) && existing.code === caller.role) {
+          return reply.code(403).send({ error: '权限不足：不能修改当前账号自身所属的角色权限' });
+        }
+
+        let existingPerms: AdminPermission[] = [];
+        try {
+          const arr = JSON.parse(existing.permissionsJson);
+          if (Array.isArray(arr)) {
+            existingPerms = arr.filter(
+              (p): p is AdminPermission => AdminPermissionSchema.safeParse(p).success,
+            );
+          }
+        } catch {
+          existingPerms = [];
+        }
+
         const nextPerms = parsed.data.permissions
           ? Array.from(new Set(parsed.data.permissions))
-          : (JSON.parse(existing.permissionsJson) as AdminPermission[]);
+          : existingPerms;
+
+        if (!callerHasAllPermissions(caller, nextPerms)) {
+          return reply.code(403).send({ error: '权限不足：不能授予超出自身拥有的权限项' });
+        }
 
         const updated = db
           .update(adminRoles)
@@ -1809,8 +2219,14 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           .returning()
           .get();
 
+        const userCountRow = db
+          .select({ cnt: count() })
+          .from(admins)
+          .where(eq(admins.role, updated.code))
+          .get();
+
         writeAuditLog(
-          request.adminUser,
+          caller,
           'admin.role.update',
           'role',
           updated.code,
@@ -1824,6 +2240,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           description: updated.description,
           permissions: nextPerms,
           isSystem: false,
+          userCount: Number(userCountRow?.cnt ?? 0),
           createdAt: updated.createdAt,
         };
       },
@@ -1873,7 +2290,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       if (!perms.includes('audit:read') && !perms.includes('admins:manage')) {
         return reply.code(403).send({ error: '权限不足：无法查看全局在线会话' });
       }
-      const nowMs = Date.now();
+      const nowIso = new Date().toISOString();
       return db
         .select({
           id: adminSessions.id,
@@ -1889,10 +2306,14 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         })
         .from(adminSessions)
         .innerJoin(admins, eq(adminSessions.adminId, admins.id))
-        .where(isNull(adminSessions.revokedAt))
+        .where(
+          and(
+            isNull(adminSessions.revokedAt),
+            gt(adminSessions.expiresAt, nowIso),
+          ),
+        )
         .orderBy(desc(adminSessions.lastActiveAt))
         .all()
-        .filter((s) => new Date(s.expiresAt).getTime() > nowMs)
         .map((s) => ({
           ...s,
           displayName: s.displayName || s.username,
@@ -1900,7 +2321,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }));
     });
 
-    // Audit Logs (Filterable + Paginated)
+    // Audit Logs (Filterable + SQL Paginated)
     protectedApp.get<{
       Querystring: {
         username?: string;
@@ -1915,31 +2336,54 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       { preHandler: requirePermission('audit:read') },
       async (request) => {
         const { username, action, result, q } = request.query;
-        const page = Math.max(1, Number(request.query.page) || 1);
-        const pageSize = Math.min(100, Math.max(5, Number(request.query.pageSize) || 30));
+        const page = Math.max(1, Math.floor(Number(request.query.page) || 1));
+        const pageSize = Math.min(100, Math.max(5, Math.floor(Number(request.query.pageSize) || 30)));
 
-        const all = db
-          .select()
-          .from(adminAuditLogs)
+        const conditions = [];
+        if (username) {
+          conditions.push(eq(adminAuditLogs.adminUsername, username));
+        }
+        if (action) {
+          const escaped = action.replace(/[%_\\]/g, '\\$&');
+          conditions.push(like(adminAuditLogs.action, `%${escaped}%`));
+        }
+        if (result && result !== 'all') {
+          conditions.push(eq(adminAuditLogs.result, result));
+        }
+        if (q && q.trim()) {
+          const needle = q.trim().toLowerCase().replace(/[%_\\]/g, '\\$&');
+          const pat = `%${needle}%`;
+          conditions.push(
+            or(
+              sql`lower(${adminAuditLogs.adminUsername}) LIKE ${pat} ESCAPE '\\'`,
+              sql`lower(${adminAuditLogs.action}) LIKE ${pat} ESCAPE '\\'`,
+              sql`lower(coalesce(${adminAuditLogs.targetId}, '')) LIKE ${pat} ESCAPE '\\'`,
+              sql`lower(coalesce(${adminAuditLogs.detail}, '')) LIKE ${pat} ESCAPE '\\'`,
+              sql`lower(coalesce(${adminAuditLogs.ip}, '')) LIKE ${pat} ESCAPE '\\'`,
+            ),
+          );
+        }
+
+        const whereExpr = conditions.length > 0 ? and(...conditions) : undefined;
+        const totalRow = (
+          whereExpr
+            ? db.select({ cnt: count() }).from(adminAuditLogs).where(whereExpr)
+            : db.select({ cnt: count() }).from(adminAuditLogs)
+        ).get();
+        const total = Number(totalRow?.cnt ?? 0);
+
+        const items = (
+          whereExpr
+            ? db.select().from(adminAuditLogs).where(whereExpr)
+            : db.select().from(adminAuditLogs)
+        )
           .orderBy(desc(adminAuditLogs.id))
+          .limit(pageSize)
+          .offset((page - 1) * pageSize)
           .all();
 
-        const filtered = all.filter((row) => {
-          if (username && row.adminUsername !== username) return false;
-          if (action && !row.action.includes(action)) return false;
-          if (result && result !== 'all' && row.result !== result) return false;
-          if (q && q.trim()) {
-            const needle = q.trim().toLowerCase();
-            const hay = `${row.adminUsername} ${row.action} ${row.targetId || ''} ${row.detail || ''} ${row.ip || ''}`.toLowerCase();
-            if (!hay.includes(needle)) return false;
-          }
-          return true;
-        });
-
-        const total = filtered.length;
-        const start = (page - 1) * pageSize;
         return {
-          items: filtered.slice(start, start + pageSize),
+          items,
           total,
           page,
           pageSize,
