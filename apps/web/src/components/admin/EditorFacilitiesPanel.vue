@@ -91,24 +91,42 @@
           <input v-model="f.note" placeholder="备注" class="fluent-btn rounded px-2 py-1 text-[11px]" />
         </div>
 
-        <div v-else-if="f.kind === 'center-track'" class="grid grid-cols-2 gap-1.5">
-          <select v-model="f.trackLayout" class="fluent-btn rounded px-2 py-1 text-[11px]">
-            <option value="single-stub">单股尽头停车线</option>
-            <option value="through">通过式单停车线</option>
-            <option value="double-stub">双股+剪刀渡线</option>
-            <option value="double-stub-return">双股+剪刀+回正线</option>
-            <option value="triple-stub">三股折返线</option>
-          </select>
-          <input
-            :value="f.length"
-            type="number"
-            min="24"
-            max="200"
-            placeholder="长度"
-            class="fluent-btn rounded px-2 py-1 text-[11px]"
-            @input="f.length = Math.max(24, parseNum(($event.target as HTMLInputElement).value, 70))"
-          />
-          <label v-if="f.trackLayout === 'double-stub-return'" class="col-span-2 flex items-center gap-1 text-[11px]">
+        <div v-else-if="f.kind === 'center-track'" class="space-y-1.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <select v-model="f.trackLayout" class="fluent-btn rounded px-2 py-1 text-[11px]">
+              <option value="single-stub">单股尽头停车线</option>
+              <option value="through">通过式单停车线</option>
+              <option value="double-stub">双股+剪刀渡线</option>
+              <option value="double-stub-return">双股+剪刀+回正线</option>
+              <option value="triple-stub">三股折返线</option>
+            </select>
+            <input
+              :value="f.length"
+              type="number"
+              min="24"
+              max="200"
+              placeholder="长度"
+              class="fluent-btn rounded px-2 py-1 text-[11px]"
+              @input="f.length = Math.max(24, parseNum(($event.target as HTMLInputElement).value, 70))"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select v-model="f.placement" aria-label="停车线位置" class="fluent-btn rounded px-2 py-1 text-[11px]">
+              <option value="outside">站外区间</option>
+              <option value="in-station">站台中间</option>
+            </select>
+            <select
+              v-if="f.placement === 'in-station'"
+              v-model="f.connectFrom"
+              aria-label="接轨股道"
+              class="fluent-btn rounded px-2 py-1 text-[11px]"
+            >
+              <option value="both">双股接轨</option>
+              <option value="up">图上股接轨</option>
+              <option value="down">图下股接轨</option>
+            </select>
+          </div>
+          <label v-if="f.trackLayout === 'double-stub-return'" class="flex items-center gap-1 text-[11px]">
             <input v-model="f.outerTracks" type="checkbox" /> 两侧另设停车线
           </label>
         </div>
@@ -349,7 +367,7 @@ function addFacility() {
       created = { id: uid, kind: 'crossover', stationId: stId, side, order, crossoverType: 'up-down' };
       break;
     case 'center-track':
-      created = { id: uid, kind: 'center-track', stationId: stId, side, order, trackLayout: 'double-stub', length: 76 };
+      created = { id: uid, kind: 'center-track', stationId: stId, side, order, trackLayout: 'double-stub', length: 76, placement: 'outside', connectFrom: 'both' };
       break;
     case 'siding':
       created = { id: uid, kind: 'siding', stationId: stId, side, order, fromTrack: 'down', direction: 'out-down', sidingType: 'siding', length: 46, label: '存车线' };

@@ -26,13 +26,13 @@ const tianjinLine6Data: LineDataInput = {
     { id: 'yibindao', name: '宜宾道', status: '运营中' },
     { id: 'anshanxidao', name: '鞍山西道', status: '运营中', transferLines: ['8号线'], note: '换乘 8号线' },
     { id: 'tiantuo', name: '天拖', status: '运营中' },
-    { id: 'yizhongxinyiyuan', name: '一中心医院', status: '运营中' },
+    { id: 'yizhongxinyiyuan', name: '一中心医院', status: '运营中', transferLines: ['11号线'], note: '换乘 11号线' },
     { id: 'hongqinanlu', name: '红旗南路', status: '运营中', transferLines: ['3号线'], note: '换乘 3号线' },
     { id: 'yingfengdao', name: '迎风道', status: '运营中' },
     { id: 'nancuiping', name: '南翠屏', status: '运营中' },
     { id: 'shuishanggongyuandonglu', name: '水上公园东路', status: '运营中', platformType: 'side', note: '侧式站台；东侧设 5/6号线联络线，往肿瘤医院区间接拧麻花立体交叉隧道' },
-    { id: 'zhongliuyiyuan', name: '肿瘤医院', status: '运营中', platformType: 'stacked', transferLines: ['5号线', '7号线'], note: '5/6号线叠落岛式同台换乘（-2层往南孙庄、-3层往渌水道），-3层东侧设联络线；2026年10月17日开通地下三线换乘通道换乘 7号线' },
-    { id: 'tianjinbinguan', name: '天津宾馆', status: '运营中', platformType: 'stacked', transferLines: ['5号线'], note: '5/6号线叠落岛式同台换乘（-2层往南孙庄、-3层往渌水道），西侧为5/6号线拧麻花隧道区间' },
+    { id: 'zhongliuyiyuan', name: '肿瘤医院', status: '运营中', platformType: 'stacked', stackedUpperRail: 'bottom', stackedFloorLabels: ['-2F', '-3F'], transferLines: ['5号线', '7号线'], note: '5/6号线叠落岛式同台换乘（-2层往渌水道、-3层往南孙庄），-3层东侧设联络线；2026年10月17日开通地下三线换乘通道换乘 7号线' },
+    { id: 'tianjinbinguan', name: '天津宾馆', status: '运营中', platformType: 'stacked', stackedUpperRail: 'bottom', stackedFloorLabels: ['-2F', '-3F'], transferLines: ['5号线'], note: '5/6号线叠落岛式同台换乘（-2层往渌水道、-3层往南孙庄），西侧为5/6号线拧麻花隧道区间' },
     { id: 'wenhuazhongxin', name: '文化中心', status: '运营中', transferLines: ['5号线', '11号线'], note: '换乘 5号线、11号线' },
     { id: 'leyuandao', name: '乐园道', status: '运营中', transferLines: ['11号线'], note: '换乘 11号线' },
     { id: 'jianshanlu', name: '尖山路', status: '运营中', note: '与医大二院之间设地下停车线，两端接正线。' },
@@ -99,10 +99,10 @@ const tianjinLine6Data: LineDataInput = {
 
     // 北宁公园西侧单渡线；外院附中中股通过式存车线
     { id: 'c_beining', kind: 'crossover', stationId: 'beininggongyuan', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
-    { id: 'ct_waiyuanfuzhong', kind: 'center-track', stationId: 'waiyuanfuzhong', side: 'east', order: 0, trackLayout: 'through', length: 58, status: '运营中', note: '外院附中通过式存车线' },
+    { id: 'ct_waiyuanfuzhong', kind: 'center-track', stationId: 'waiyuanfuzhong', side: 'east', order: 0, trackLayout: 'through', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '外院附中站内通过式存车线' },
 
-    // 人民医院东侧：通过式单停车线
-    { id: 'ct_renminyiyuan', kind: 'center-track', stationId: 'renminyiyuan', side: 'east', order: 0, trackLayout: 'through', length: 58, status: '运营中', note: '通过式停车线' },
+    // 人民医院东侧：站内通过式单停车线
+    { id: 'ct_renminyiyuan', kind: 'center-track', stationId: 'renminyiyuan', side: 'east', order: 0, trackLayout: 'through', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '人民医院站内通过式存车线' },
 
     // 长虹公园东侧：2/6号线联络线
     { id: 'sid_changhong_conn', kind: 'siding', stationId: 'changhonggongyuan', side: 'east', order: 0, fromTrack: 'up', direction: 'out-up', sidingType: 'connecting', length: 40, label: '2/6号线联络线', targetLineName: '2号线', status: '运营中' },
@@ -110,8 +110,9 @@ const tianjinLine6Data: LineDataInput = {
     // 天拖西侧：单渡线
     { id: 'c_tiantuo', kind: 'crossover', stationId: 'tiantuo', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中' },
 
-    // 水上公园东路 & 肿瘤医院：5/6号线联络线
-    { id: 'sid_shuishang_conn', kind: 'siding', stationId: 'shuishanggongyuandonglu', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 44, label: '5/6号线联络线', targetLineName: '5号线', status: '运营中', note: '连接5号线体育中心与6号线水上公园东路' },
+    // 水上公园东路 & 肿瘤医院：站内通过式存车线 + 5/6号线联络线
+    { id: 'ct_shuishanggongyuandonglu', kind: 'center-track', stationId: 'shuishanggongyuandonglu', side: 'east', order: 0, trackLayout: 'through', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '水上公园东路站内通过式存车线' },
+    { id: 'sid_shuishang_conn', kind: 'siding', stationId: 'shuishanggongyuandonglu', side: 'east', order: 1, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 44, label: '5/6号线联络线', targetLineName: '5号线', status: '运营中', note: '连接5号线体育中心与6号线水上公园东路' },
     { id: 'sid_zhongliu_conn', kind: 'siding', stationId: 'zhongliuyiyuan', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 40, label: '5/6号线(-3层)联络线', targetLineName: '5号线', status: '运营中', note: '位于-3层，连接5号线与6号线' },
 
     // 尖山路东侧：尖山路停车场出入段咽喉交叉渡线

@@ -203,6 +203,8 @@
           :selected-entity="store.selectedEntity"
           :status-filter="store.activeStatusFilter"
           :bottom-inset="mobileBottomInset"
+          :city-code="store.currentLineDetail.city.code"
+          :line-color-map="cityLineColorMap"
           @select="handleEntitySelect"
           @background-click="handleCanvasBackgroundClick"
           @zoom-change="(k) => (currentZoom = k)"
@@ -217,14 +219,14 @@
           <span>请在上方选择城市和线路查看配线与施工进度</span>
         </div>
 
-        <!-- City Logo Badge -->
+        <!-- City / Operator Logo Badge -->
         <div
           v-if="store.currentLineDetail"
           class="hidden sm:flex absolute top-3 right-3 z-20 rounded-xl px-3 py-1.5 items-center gap-2 pointer-events-none bg-white/95 text-[#1b1b1b] border border-black/15 shadow-sm"
         >
           <img
-            v-if="store.currentLineDetail.city.logoUrl"
-            :src="store.currentLineDetail.city.logoUrl"
+            v-if="activeBadgeLogoUrl"
+            :src="activeBadgeLogoUrl"
             :alt="store.currentLineDetail.city.name"
             class="h-7 w-auto object-contain"
           />
@@ -669,7 +671,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-vue-next';
-import { getStatusColor, getStatusTextColor, type Milestone } from '@subway/shared';
+import { getStatusColor, getStatusTextColor, parseTransferLineToken, type Milestone } from '@subway/shared';
 import { useAppStore, type SelectedEntity } from '../stores/app';
 import TrackCanvas, { type CanvasViewport } from '../components/canvas/TrackCanvas.vue';
 import TrackMinimap from '../components/canvas/TrackMinimap.vue';
@@ -755,6 +757,28 @@ const currentIR = computed(() => {
   if (!store.currentLineDetail) return null;
   return canvasRef.value?.getIR() ?? null;
 });
+
+const cityLineColorMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  const city = store.cities.find(
+    (c) => c.code === (store.currentLineDetail?.city.code || selectedCity.value),
+  );
+  if (!city) return map;
+  for (const line of city.lines) {
+    map[line.name] = line.lineColor;
+    const { lineName } = parseTransferLineToken(line.name);
+    if (lineName && !map[lineName]) {
+      map[lineName] = line.lineColor;
+    }
+  }
+  return map;
+});
+
+const activeBadgeLogoUrl = computed(
+  () =>
+    sanitizeAssetUrl(store.currentLineDetail?.line.logoUrl) ||
+    sanitizeAssetUrl(store.currentLineDetail?.city.logoUrl),
+);
 
 const safeBackgroundUrl = computed(() =>
   sanitizeAssetUrl(store.currentLineDetail?.line.backgroundUrl),
@@ -1031,8 +1055,10 @@ async function handleExport(format: 'png' | 'svg') {
 
   const opts = {
     cityName: detail.city.name,
+    cityCode: detail.city.code,
     lineName: detail.line.name,
     lineColor: detail.line.lineColor,
+    lineColorMap: cityLineColorMap.value,
     theme: store.theme,
     updatedAt: detail.line.updatedAt,
   };

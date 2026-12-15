@@ -93,6 +93,16 @@
                   :style="{ backgroundColor: l.lineColor }"
                 />
                 <span class="font-semibold text-xs truncate">{{ l.name }}</span>
+                <span
+                  v-if="distinctLineLogoUrl(l, activeCity?.logoUrl)"
+                  class="inline-flex items-center px-1.5 py-0.5 rounded bg-white/95 border border-black/10 shrink-0"
+                >
+                  <img
+                    :src="distinctLineLogoUrl(l, activeCity?.logoUrl)!"
+                    :alt="l.name"
+                    class="h-3 w-auto object-contain"
+                  />
+                </span>
               </span>
               <span class="text-[11px] tabular-nums text-[var(--m365-ink-secondary)] shrink-0">
                 {{ l.statusSummary.completionPercent }}%
@@ -187,6 +197,16 @@
                 :style="{ backgroundColor: l.lineColor }"
               />
               <span class="font-medium text-xs truncate">{{ l.name }}</span>
+              <span
+                v-if="distinctLineLogoUrl(l, activeCity?.logoUrl)"
+                class="inline-flex items-center px-1.5 py-0.5 rounded bg-white/95 border border-black/10 shrink-0"
+              >
+                <img
+                  :src="distinctLineLogoUrl(l, activeCity?.logoUrl)!"
+                  :alt="l.name"
+                  class="h-3 w-auto object-contain"
+                />
+              </span>
             </span>
             <span class="text-[11px] tabular-nums text-[var(--m365-ink-secondary)] shrink-0">
               {{ l.statusSummary.completionPercent }}%
@@ -202,7 +222,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-vue-next';
-import type { CityWithLines } from '@subway/shared';
+import type { CityWithLines, LineSummary } from '@subway/shared';
+import { sanitizeAssetUrl } from '../../utils/safeUrl';
 
 const props = withDefaults(
   defineProps<{
@@ -266,6 +287,13 @@ const activeCity = computed(() =>
 );
 
 const activeLines = computed(() => activeCity.value?.lines ?? []);
+
+function distinctLineLogoUrl(line: LineSummary, cityLogoUrl?: string | null): string | null {
+  const lineLogo = sanitizeAssetUrl(line.logoUrl);
+  if (!lineLogo) return null;
+  const cityLogo = sanitizeAssetUrl(cityLogoUrl);
+  return lineLogo !== cityLogo ? lineLogo : null;
+}
 
 const triggerText = computed(() => {
   if (props.variant === 'button' && currentCity.value && currentLine.value) {

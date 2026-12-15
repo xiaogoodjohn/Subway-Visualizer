@@ -39,7 +39,14 @@ const tianjinLine3Data: LineDataInput = {
       transferLines: ['6号线'],
       note: '换乘 6号线',
     },
-    { id: 'zhongshanlu', name: '中山路', status: '运营中', platformType: 'island' },
+    {
+      id: 'zhongshanlu',
+      name: '中山路',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['7号线'],
+      note: '换乘 7号线',
+    },
     { id: 'jinshiqiao', name: '金狮桥', status: '运营中', platformType: 'island' },
     {
       id: 'tianjinzhan',
@@ -71,7 +78,8 @@ const tianjinLine3Data: LineDataInput = {
       name: '西康路',
       status: '运营中',
       platformType: 'side',
-      note: '侧式站台；小淀方向站前设单股停车线（由上行正线引出伸入站台间）',
+      transferLines: ['8号线'],
+      note: '侧式站台，换乘 8号线；营口道侧由双股正线引出中央停车线伸入站台正中',
     },
     {
       id: 'wujiayao',
@@ -81,7 +89,14 @@ const tianjinLine3Data: LineDataInput = {
       transferLines: ['11号线'],
       note: '换乘 11号线',
     },
-    { id: 'tianta', name: '天塔', status: '运营中', platformType: 'island' },
+    {
+      id: 'tianta',
+      name: '天塔',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['7号线'],
+      note: '换乘 7号线',
+    },
     { id: 'zhoudengjinianguan', name: '周邓纪念馆', status: '运营中', platformType: 'island' },
     {
       id: 'hongqinanlu',
@@ -151,8 +166,8 @@ const tianjinLine3Data: LineDataInput = {
     // 天津站（小淀方向，对应west侧）：下行外侧通往2号线联络线
     { id: 'sid_tianjinzhan_l2', kind: 'siding', stationId: 'tianjinzhan', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 50, label: '2号线联络线', targetLineName: '2号线', status: '运营中', note: '天津站小淀方向下行侧通往2号线联络线' },
 
-    // 西康路站（小淀方向，对应west侧）：单股存车线
-    { id: 'ct_xikanglu', kind: 'center-track', stationId: 'xikanglu', side: 'west', order: 0, trackLayout: 'single-stub', length: 58, status: '运营中', note: '西康路单股存车线（由上行正线引出伸入站台间）' },
+    // 西康路站（小淀方向，对应west侧）：站内中央存车线
+    { id: 'ct_xikanglu', kind: 'center-track', stationId: 'xikanglu', side: 'west', order: 0, trackLayout: 'single-stub', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '西康路站内中央停车线（由营口道侧双股正线引出伸入站台间）' },
 
     // 红旗南路站（南站方向，对应east侧）：双股停车折返线
     { id: 'ct_hongqinanlu', kind: 'center-track', stationId: 'hongqinanlu', side: 'east', order: 0, trackLayout: 'double-stub-return', length: 76, hasScissors: true, status: '运营中', note: '红旗南路往南站方向的中央双股停车线，两端接正线' },

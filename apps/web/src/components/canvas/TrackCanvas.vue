@@ -237,74 +237,230 @@
             @click.stop="selectItem('station', st.id, st.name, st.status, st.note)"
             @keydown.enter.space.prevent.stop="selectItem('station', st.id, st.name, st.status, st.note)"
           >
+            <!-- Terminal rail caps so rails flush cleanly to platform ends -->
+            <template v-if="st.railCapWest">
+              <line
+                v-if="st.isSingleTrack"
+                :x1="-st.halfWidth"
+                y1="0"
+                x2="0"
+                y2="0"
+                :stroke="getStatusColor(st.status, theme)"
+                stroke-width="6"
+                stroke-linecap="square"
+                pointer-events="none"
+              />
+              <template v-else>
+                <line
+                  :x1="-st.halfWidth"
+                  y1="-10"
+                  x2="0"
+                  y2="-10"
+                  :stroke="getStatusColor(st.status, theme)"
+                  stroke-width="4"
+                  stroke-linecap="square"
+                  pointer-events="none"
+                />
+                <line
+                  :x1="-st.halfWidth"
+                  y1="10"
+                  x2="0"
+                  y2="10"
+                  :stroke="getStatusColor(st.status, theme)"
+                  stroke-width="4"
+                  stroke-linecap="square"
+                  pointer-events="none"
+                />
+              </template>
+            </template>
+            <template v-if="st.railCapEast">
+              <line
+                v-if="st.isSingleTrack"
+                x1="0"
+                y1="0"
+                :x2="st.halfWidth"
+                y2="0"
+                :stroke="getStatusColor(st.status, theme)"
+                stroke-width="6"
+                stroke-linecap="square"
+                pointer-events="none"
+              />
+              <template v-else>
+                <line
+                  x1="0"
+                  y1="-10"
+                  :x2="st.halfWidth"
+                  y2="-10"
+                  :stroke="getStatusColor(st.status, theme)"
+                  stroke-width="4"
+                  stroke-linecap="square"
+                  pointer-events="none"
+                />
+                <line
+                  x1="0"
+                  y1="10"
+                  :x2="st.halfWidth"
+                  y2="10"
+                  :stroke="getStatusColor(st.status, theme)"
+                  stroke-width="4"
+                  stroke-linecap="square"
+                  pointer-events="none"
+                />
+              </template>
+            </template>
+
+            <!-- Outer bypass track cues for 4-track double-island stations without separate passing-loop -->
+            <template v-if="st.platformType === 'double-island-4' && !st.hasPassingLoop">
+              <path
+                :d="`M ${-st.halfWidth - 12},-10 L ${-st.halfWidth},-26 L ${st.halfWidth},-26 L ${st.halfWidth + 12},-10`"
+                fill="none"
+                :stroke="getStatusColor(st.status, theme)"
+                stroke-width="2.2"
+                stroke-opacity="0.85"
+                stroke-linejoin="round"
+                pointer-events="none"
+              />
+              <path
+                :d="`M ${-st.halfWidth - 12},10 L ${-st.halfWidth},26 L ${st.halfWidth},26 L ${st.halfWidth + 12},10`"
+                fill="none"
+                :stroke="getStatusColor(st.status, theme)"
+                stroke-width="2.2"
+                stroke-opacity="0.85"
+                stroke-linejoin="round"
+                pointer-events="none"
+              />
+            </template>
+
             <!-- Selection ring -->
-            <circle
+            <rect
               v-if="isSelected('station', st.id)"
-              :r="st.radius + 7"
+              :x="-st.halfWidth - 4"
+              :y="st.topY - 4"
+              :width="st.halfWidth * 2 + 8"
+              :height="st.bottomY - st.topY + 8"
+              rx="5"
               fill="none"
               stroke="var(--fluent-accent)"
-              stroke-width="3"
+              stroke-width="2.5"
               class="selection-pulse"
             />
 
-            <!-- Ventilation shaft (square) -->
-            <rect
-              v-if="st.type === 'ventilation_shaft'"
-              :x="-st.radius"
-              :y="-st.radius"
-              :width="st.radius * 2"
-              :height="st.radius * 2"
-              rx="3"
-              :fill="getStatusColor(st.status, theme)"
-              stroke="var(--fluent-station-stroke)"
-              :stroke-width="isHovered('station', st.id) ? 3 : 2"
-            />
-            <!-- Standard / special platform station -->
-            <g v-else>
-              <circle
-                :r="isHovered('station', st.id) ? st.radius + 2.5 : st.radius"
+            <!-- Ventilation shaft (square with cross mark) -->
+            <g v-if="st.type === 'ventilation_shaft'">
+              <rect
+                x="-10"
+                y="-10"
+                width="20"
+                height="20"
+                rx="3"
                 :fill="getStatusColor(st.status, theme)"
                 stroke="var(--fluent-station-stroke)"
-                :stroke-width="theme === 'high-contrast' ? 3 : 2.2"
+                :stroke-width="isHovered('station', st.id) ? 2.6 : 1.8"
               />
-              <!-- Special platform indicator inside station (4-track passing / stacked / transfer) -->
-              <circle
-                v-if="st.transferLines.length > 0"
-                :r="4.5"
-                fill="var(--fluent-station-stroke)"
+              <path
+                d="M -5,-5 L 5,5 M 5,-5 L -5,5"
+                stroke="var(--fluent-station-stroke)"
+                stroke-width="1.4"
+                stroke-opacity="0.72"
+                pointer-events="none"
+              />
+            </g>
+            <!-- Platform block representations (island / side / stacked / double-island / single) -->
+            <g v-else>
+              <rect
+                v-if="!st.hasInStationTrack"
+                :x="-st.halfWidth"
+                :y="st.topY"
+                :width="st.halfWidth * 2"
+                :height="st.bottomY - st.topY"
+                fill="transparent"
               />
               <rect
-                v-else-if="st.platformType === 'double-island-4'"
-                x="-6"
-                y="-3"
-                width="12"
-                height="6"
-                rx="1.5"
-                fill="var(--fluent-station-stroke)"
+                v-for="(pf, pIdx) in st.platforms"
+                :key="pIdx"
+                :x="pf.x"
+                :y="pf.y"
+                :width="pf.width"
+                :height="pf.height"
+                :rx="pf.rx ?? 2"
+                :fill="getStatusColor(st.status, theme)"
+                :fill-opacity="pf.layer === 'stacked-lower' ? 0.24 : 1"
+                :stroke="pf.layer === 'stacked-lower' ? getStatusColor(st.status, theme) : 'var(--fluent-station-stroke)'"
+                :stroke-width="pf.layer === 'stacked-lower' ? (isHovered('station', st.id) ? 2.1 : 1.5) : ((theme === 'high-contrast' ? 2.4 : 1.6) + (isHovered('station', st.id) ? 0.8 : 0))"
+                :stroke-dasharray="pf.layer === 'stacked-lower' ? '3.5 2' : undefined"
               />
+              <template v-if="st.platformType === 'stacked'">
+                <text
+                  v-if="st.stackedTopFloor"
+                  x="0"
+                  y="-15"
+                  text-anchor="middle"
+                  font-size="8.5"
+                  :font-weight="st.stackedUpperRail !== 'bottom' ? 700 : 600"
+                  :fill="st.stackedUpperRail !== 'bottom' ? 'var(--fluent-text-primary)' : 'var(--fluent-text-secondary)'"
+                  paint-order="stroke"
+                  stroke="var(--fluent-bg-canvas)"
+                  stroke-width="2.5"
+                  stroke-linejoin="round"
+                  pointer-events="none"
+                >
+                  {{ st.stackedTopFloor }}
+                </text>
+                <text
+                  v-if="st.stackedBottomFloor"
+                  x="0"
+                  y="21.5"
+                  text-anchor="middle"
+                  font-size="8.5"
+                  :font-weight="st.stackedUpperRail === 'bottom' ? 700 : 600"
+                  :fill="st.stackedUpperRail === 'bottom' ? 'var(--fluent-text-primary)' : 'var(--fluent-text-secondary)'"
+                  paint-order="stroke"
+                  stroke="var(--fluent-bg-canvas)"
+                  stroke-width="2.5"
+                  stroke-linejoin="round"
+                  pointer-events="none"
+                >
+                  {{ st.stackedBottomFloor }}
+                </text>
+              </template>
             </g>
           </g>
         </g>
 
-        <!-- 8. Labels (Primary station names always visible; secondary siding labels follow LOD) -->
+        <!-- 8. Labels (Primary station names + transfer line subtitle; secondary siding labels follow LOD) -->
         <g class="layer-labels" pointer-events="none">
           <template v-for="lbl in ir.labels" :key="lbl.id">
-            <text
-              v-if="lbl.priority === 'primary' || showSecondaryLabels"
-              :x="lbl.x"
-              :y="lbl.y"
-              :text-anchor="lbl.anchor"
-              :font-size="lbl.priority === 'primary' ? 12 : 10"
-              :font-weight="lbl.priority === 'primary' ? 600 : 500"
-              :font-style="lbl.italic ? 'italic' : 'normal'"
-              :fill="lbl.colorHint === 'muted' ? 'var(--fluent-text-secondary)' : 'var(--fluent-text-primary)'"
-              paint-order="stroke"
-              stroke="var(--fluent-bg-canvas)"
-              stroke-width="3.5"
-              stroke-linejoin="round"
-            >
-              {{ lbl.text }}
-            </text>
+            <template v-if="lbl.priority === 'primary' || showSecondaryLabels">
+              <text
+                :x="lbl.x"
+                :y="lbl.y"
+                :text-anchor="lbl.anchor"
+                :font-size="lbl.priority === 'primary' ? 12.5 : 10"
+                :font-weight="lbl.priority === 'primary' ? 600 : 500"
+                :font-style="lbl.italic ? 'italic' : 'normal'"
+                :fill="lbl.colorHint === 'muted' ? 'var(--fluent-text-secondary)' : 'var(--fluent-text-primary)'"
+                paint-order="stroke"
+                stroke="var(--fluent-bg-canvas)"
+                stroke-width="3.5"
+                stroke-linejoin="round"
+              >
+                {{ lbl.text }}
+              </text>
+              <text
+                v-if="lbl.priority === 'primary' && lbl.transferLines && lbl.transferLines.length > 0"
+                :x="lbl.x"
+                :y="lbl.y + 13.5"
+                :text-anchor="lbl.anchor"
+                font-size="10"
+                font-weight="500"
+                paint-order="stroke"
+                stroke="var(--fluent-bg-canvas)"
+                stroke-width="3.5"
+                stroke-linejoin="round"
+              >
+                <tspan fill="var(--fluent-text-secondary)">换乘</tspan><template v-for="(lineToken, tIdx) in lbl.transferLines" :key="`${lbl.id}_tr_${tIdx}`"><tspan v-if="tIdx > 0" fill="var(--fluent-text-secondary)">、</tspan><tspan :fill="resolveTransferLineColor(lineToken, theme, cityCode, lineColorMap)" font-weight="600">{{ parseTransferLineToken(lineToken).lineName }}</tspan><tspan v-if="parseTransferLineToken(lineToken).suffix" fill="var(--fluent-text-secondary)">{{ parseTransferLineToken(lineToken).suffix }}</tspan></template>
+              </text>
+            </template>
           </template>
         </g>
       </g>
@@ -342,6 +498,8 @@ import {
   compileLineLayout,
   getStatusColor,
   getTrackDashArray,
+  parseTransferLineToken,
+  resolveTransferLineColor,
   type CompiledLineIR,
   type IRDepotBox,
   type IRPortalArrow,
@@ -367,6 +525,8 @@ const props = defineProps<{
   selectedEntity: SelectedEntity | null;
   statusFilter: string | null;
   bottomInset?: number;
+  cityCode?: string;
+  lineColorMap?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -474,11 +634,18 @@ function onPointerMove(e: MouseEvent) {
 
 function onStationEnter(e: MouseEvent, st: IRStationNode) {
   hoveredKey.value = `station:${st.id}`;
+  const parts: string[] = [];
+  if (st.platformType === 'stacked' && st.stackedTopFloor && st.stackedBottomFloor) {
+    parts.push(`叠落站台（图上股 ${st.stackedTopFloor} / 图下股 ${st.stackedBottomFloor}）`);
+  }
+  if (st.transferLines.length) {
+    parts.push(`换乘：${st.transferLines.join('、')}`);
+  }
   tooltipState.value = {
     visible: true,
     title: st.type === 'ventilation_shaft' ? `${st.name}（风井）` : st.name,
     status: st.status,
-    subtitle: st.transferLines.length ? `换乘：${st.transferLines.join('、')}` : '',
+    subtitle: parts.join(' · '),
     note: st.note ?? '',
   };
   positionTooltipEl(e.clientX, e.clientY);

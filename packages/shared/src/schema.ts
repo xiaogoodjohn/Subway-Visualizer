@@ -73,6 +73,7 @@ export const PlatformTypeSchema = z.enum([
   'side',
   'double-island-4',
   'double-island-3',
+  'double-island-reserved',
   'island-2side-3',
   'stacked',
   'single',
@@ -84,6 +85,8 @@ export const StationSchema = z.object({
   status: z.string().min(1),
   type: StationTypeSchema.default('station'),
   platformType: PlatformTypeSchema.default('island'),
+  stackedUpperRail: z.enum(['top', 'bottom']).optional(),
+  stackedFloorLabels: z.tuple([z.string().min(1), z.string().min(1)]).optional(),
   hide: z.boolean().default(false),
   branchId: z.string().optional(),
   yLevel: z.number().default(0),
@@ -100,6 +103,12 @@ export const SegmentDirectionSchema = z.enum([
   'express-down',
 ]);
 
+export const CustomTrackPointSchema = z.object({
+  stationId: z.string().min(1),
+  dx: z.number(),
+  trackSlot: z.number(),
+});
+
 export const SegmentSchema = z.object({
   id: z.string().min(1),
   source: z.string().min(1),
@@ -109,6 +118,8 @@ export const SegmentSchema = z.object({
   status: z.string().min(1),
   progress: z.number().min(0).max(100).optional(),
   style: z.enum(['solid', 'dashed', 'abandoned']).optional(),
+  waypoints: z.array(CustomTrackPointSchema).optional(),
+  label: z.string().optional(),
   note: z.string().optional(),
 });
 
@@ -144,6 +155,8 @@ export const CenterTrackFacilitySchema = FacilityBaseSchema.extend({
     'triple-stub',
   ]),
   length: z.number().min(24).default(70),
+  placement: z.enum(['outside', 'in-station']).default('outside'),
+  connectFrom: z.enum(['both', 'up', 'down']).default('both'),
   hasScissors: z.boolean().optional(),
   hasReturnScissors: z.boolean().optional(),
   outerTracks: z.boolean().optional(),
@@ -230,19 +243,15 @@ export const DepotSchema = z.object({
   anchor: DepotAnchorSchema,
 });
 
-export const CustomTrackPointSchema = z.object({
-  stationId: z.string().min(1),
-  dx: z.number(),
-  trackSlot: z.number(),
-});
-
 export const CustomTrackSchema = z.object({
   id: z.string().min(1),
   points: z.array(CustomTrackPointSchema).min(2),
   status: z.string().min(1),
   style: z.enum(['solid', 'dashed', 'abandoned']).optional(),
   hasBridgeGap: z.boolean().default(false),
+  bufferStopAt: z.enum(['start', 'end', 'both']).optional(),
   label: z.string().optional(),
+  labelPlacement: z.enum(['auto', 'above-mid', 'below-mid']).optional(),
   note: z.string().optional(),
 });
 
@@ -311,6 +320,7 @@ export const LineSummarySchema = z.object({
   name: z.string(),
   lineColor: z.string(),
   topology: LineTopologySchema,
+  logoUrl: z.string().nullable().optional(),
   backgroundUrl: z.string().nullable().optional(),
   published: z.boolean(),
   updatedAt: z.string(),

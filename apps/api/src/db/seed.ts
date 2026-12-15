@@ -13,6 +13,7 @@ const INITIAL_REVISION_NOTE = '初始迁移导入（基于原有线路数据）'
 const REFERENCE_REVISION_NOTE = '核对天津配线参考图及百科进度';
 const BEIJING_REFERENCE_REVISION_NOTE = '核对北京2号线配线图及百科资料';
 const BEIJING_NEW_REFERENCE_REVISION_NOTE = '核对北京在建线路环评及百科资料';
+const BEIJING_BJMTR_REFERENCE_REVISION_NOTE = '核对京港地铁线路配线图及百科资料';
 const DEFAULT_SEED_REVISION_NOTE = '同步内置配线更新';
 const MERGED_REVISION_PREFIX = '合并同步内置配线更新';
 
@@ -21,6 +22,7 @@ const SEED_REVISION_NOTES = new Set([
   REFERENCE_REVISION_NOTE,
   BEIJING_REFERENCE_REVISION_NOTE,
   BEIJING_NEW_REFERENCE_REVISION_NOTE,
+  BEIJING_BJMTR_REFERENCE_REVISION_NOTE,
   DEFAULT_SEED_REVISION_NOTE,
 ]);
 
@@ -58,6 +60,12 @@ function getSeedReferenceNote(cityCode: string, code: string): string {
   if (cityCode === 'beijing' && code === 'line2') return BEIJING_REFERENCE_REVISION_NOTE;
   if (cityCode === 'beijing' && (code === 'line22' || code === 'line28' || code === 'lineM101')) {
     return BEIJING_NEW_REFERENCE_REVISION_NOTE;
+  }
+  if (
+    cityCode === 'beijing' &&
+    (code === 'line4' || code === 'line14' || code === 'line16' || code === 'line17')
+  ) {
+    return BEIJING_BJMTR_REFERENCE_REVISION_NOTE;
   }
   return DEFAULT_SEED_REVISION_NOTE;
 }
@@ -188,6 +196,13 @@ export function updateSeedReferences(): void {
       const line = tx.select().from(lines)
         .where(and(eq(lines.cityCode, seed.cityCode), eq(lines.code, seed.code))).get();
       if (!line) continue;
+
+      if (seed.logoUrl && line.logoUrl === null) {
+        tx.update(lines)
+          .set({ logoUrl: seed.logoUrl })
+          .where(eq(lines.id, line.id))
+          .run();
+      }
 
       syncSeedMilestones(tx, line.id, seed.milestones, now);
 
@@ -331,6 +346,7 @@ export function insertMissingSeedLines(): void {
           name: line.name,
           lineColor: line.lineColor,
           topology: validated.topology,
+          logoUrl: line.logoUrl ?? null,
           backgroundUrl: line.backgroundUrl,
           currentDataJson: dataJson,
           statusSummaryJson: JSON.stringify(computeLineStats(validated)),
@@ -400,6 +416,7 @@ export function runSeed(): void {
             name: line.name,
             lineColor: line.lineColor,
             topology: validated.topology,
+            logoUrl: line.logoUrl ?? null,
             backgroundUrl: line.backgroundUrl,
             currentDataJson: dataJson,
             statusSummaryJson: summaryJson,
@@ -436,6 +453,7 @@ export function runSeed(): void {
             name: line.name,
             lineColor: line.lineColor,
             topology: validated.topology,
+            logoUrl: line.logoUrl ?? null,
             backgroundUrl: line.backgroundUrl,
             currentDataJson: dataJson,
             statusSummaryJson: summaryJson,

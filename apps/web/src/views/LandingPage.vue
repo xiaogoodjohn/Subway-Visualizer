@@ -291,11 +291,23 @@
                       :style="{ backgroundColor: item.lineColor }"
                     />
                   </div>
-                  <span
-                    class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--m365-pill-inactive)] text-[var(--m365-ink-secondary)]"
-                  >
-                    {{ lineStatusLabel(item.statusSummary) }}
-                  </span>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      v-if="distinctLineLogoUrl(item)"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full bg-white/95 border border-black/10 shadow-2xs shrink-0"
+                    >
+                      <img
+                        :src="distinctLineLogoUrl(item)!"
+                        :alt="`${item.name} 运营方图标`"
+                        class="h-4 w-auto object-contain"
+                      />
+                    </span>
+                    <span
+                      class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--m365-pill-inactive)] text-[var(--m365-ink-secondary)] shrink-0"
+                    >
+                      {{ lineStatusLabel(item.statusSummary) }}
+                    </span>
+                  </div>
                 </div>
 
                 <div>
@@ -522,6 +534,7 @@ import SiteHeader from '../components/layout/SiteHeader.vue';
 import SiteFooter from '../components/layout/SiteFooter.vue';
 import CityLineCascadingMenu from '../components/layout/CityLineCascadingMenu.vue';
 import { milestoneSourceLabel } from '../utils/milestoneSource';
+import { sanitizeAssetUrl } from '../utils/safeUrl';
 
 interface OverviewLine {
   id: number;
@@ -530,6 +543,7 @@ interface OverviewLine {
   name: string;
   lineColor: string;
   topology?: LineSummary['topology'];
+  logoUrl?: string | null;
   updatedAt: string;
   statusSummary: StatusSummary;
 }
@@ -567,6 +581,7 @@ interface OverviewResponse {
     name: string;
     lineColor: string;
     topology?: LineSummary['topology'];
+    logoUrl?: string | null;
     updatedAt: string;
     statusSummary: StatusSummary;
   }>;
@@ -645,6 +660,7 @@ const lastVisitedLine = computed(() => {
 
 interface FlatOverviewLine extends OverviewLine {
   cityName: string;
+  cityLogoUrl?: string | null;
 }
 
 const allFilteredLines = computed<FlatOverviewLine[]>(() => {
@@ -669,6 +685,7 @@ const allFilteredLines = computed<FlatOverviewLine[]>(() => {
         .map((line) => ({
           ...line,
           cityName: city.name,
+          cityLogoUrl: city.logoUrl,
         }));
     });
 
@@ -713,6 +730,13 @@ const displayedMilestones = computed<MilestoneItem[]>(() => {
   }
   return overview.value.milestonesByCity?.[milestoneCity.value] ?? [];
 });
+
+function distinctLineLogoUrl(item: FlatOverviewLine): string | null {
+  const lineLogo = sanitizeAssetUrl(item.logoUrl);
+  if (!lineLogo) return null;
+  const cityLogo = sanitizeAssetUrl(item.cityLogoUrl);
+  return lineLogo !== cityLogo ? lineLogo : null;
+}
 
 function lineBadgeBg(color: string): string {
   if (store.theme === 'high-contrast') return 'transparent';

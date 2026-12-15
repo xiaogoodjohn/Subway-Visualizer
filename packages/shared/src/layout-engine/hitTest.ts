@@ -46,16 +46,32 @@ export function hitTestIR(
   // 1. Check Stations first (highest priority, return nearest center)
   let bestStationDistSq = Infinity;
   let bestStation: HitResult | null = null;
+  const stationPad = Math.max(4, tol * 0.4);
   for (let i = ir.stations.length - 1; i >= 0; i--) {
     const st = ir.stations[i];
-    const hitR = st.radius + Math.max(4, tol * 0.4);
     const dx = x - st.x;
     const dy = y - st.y;
     const distSq = dx * dx + dy * dy;
-    const matched =
-      st.type === 'ventilation_shaft'
-        ? Math.abs(dx) <= hitR && Math.abs(dy) <= hitR
-        : distSq <= hitR * hitR;
+    let matched = false;
+    if (st.hasInStationTrack && st.platforms.length > 0) {
+      for (const pf of st.platforms) {
+        if (
+          dx >= pf.x - 4 &&
+          dx <= pf.x + pf.width + 4 &&
+          dy >= pf.y - 2.5 &&
+          dy <= pf.y + pf.height + 2.5
+        ) {
+          matched = true;
+          break;
+        }
+      }
+    } else {
+      matched =
+        dx >= -st.halfWidth - stationPad &&
+        dx <= st.halfWidth + stationPad &&
+        dy >= st.topY - stationPad &&
+        dy <= st.bottomY + stationPad;
+    }
     if (matched && distSq < bestStationDistSq) {
       bestStationDistSq = distSq;
       bestStation = {

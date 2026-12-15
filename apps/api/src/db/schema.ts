@@ -19,6 +19,7 @@ export const lines = sqliteTable(
     name: text('name').notNull(),
     lineColor: text('line_color').notNull().default('#0078D4'),
     topology: text('topology').notNull().default('linear'),
+    logoUrl: text('logo_url'),
     backgroundUrl: text('background_url'),
     currentDataJson: text('current_data_json').notNull(),
     statusSummaryJson: text('status_summary_json').notNull(),

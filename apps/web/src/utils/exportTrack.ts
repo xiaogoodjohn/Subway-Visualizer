@@ -1,6 +1,8 @@
 import {
   getStatusColor,
   getTrackDashArray,
+  parseTransferLineToken,
+  resolveTransferLineColor,
   type CompiledLineIR,
   type Point2D,
   type ThemeMode,
@@ -9,8 +11,10 @@ import { trackSvgPath } from './trackSvg';
 
 export interface ExportTrackOptions {
   cityName: string;
+  cityCode?: string;
   lineName: string;
   lineColor: string;
+  lineColorMap?: Record<string, string>;
   theme: ThemeMode;
   updatedAt?: string;
 }
@@ -168,24 +172,65 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
   }
 
   // Stations
-  const stationStrokeW = opts.theme === 'high-contrast' ? 3 : 2.2;
+  const stationStrokeW = opts.theme === 'high-contrast' ? 2.4 : 1.6;
   for (const st of ir.stations) {
     const color = getStatusColor(st.status, opts.theme);
     parts.push(`<g transform="translate(${st.x}, ${st.y})">`);
+    if (st.railCapWest) {
+      if (st.isSingleTrack) {
+        parts.push(`<line x1="${-st.halfWidth}" y1="0" x2="0" y2="0" stroke="${color}" stroke-width="6" stroke-linecap="square" />`);
+      } else {
+        parts.push(
+          `<line x1="${-st.halfWidth}" y1="-10" x2="0" y2="-10" stroke="${color}" stroke-width="4" stroke-linecap="square" />`,
+          `<line x1="${-st.halfWidth}" y1="10" x2="0" y2="10" stroke="${color}" stroke-width="4" stroke-linecap="square" />`,
+        );
+      }
+    }
+    if (st.railCapEast) {
+      if (st.isSingleTrack) {
+        parts.push(`<line x1="0" y1="0" x2="${st.halfWidth}" y2="0" stroke="${color}" stroke-width="6" stroke-linecap="square" />`);
+      } else {
+        parts.push(
+          `<line x1="0" y1="-10" x2="${st.halfWidth}" y2="-10" stroke="${color}" stroke-width="4" stroke-linecap="square" />`,
+          `<line x1="0" y1="10" x2="${st.halfWidth}" y2="10" stroke="${color}" stroke-width="4" stroke-linecap="square" />`,
+        );
+      }
+    }
+    if (st.platformType === 'double-island-4' && !st.hasPassingLoop) {
+      parts.push(
+        `<path d="M ${-st.halfWidth - 12},-10 L ${-st.halfWidth},-26 L ${st.halfWidth},-26 L ${st.halfWidth + 12},-10" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
+        `<path d="M ${-st.halfWidth - 12},10 L ${-st.halfWidth},26 L ${st.halfWidth},26 L ${st.halfWidth + 12},10" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
+      );
+    }
     if (st.type === 'ventilation_shaft') {
       parts.push(
-        `<rect x="${-st.radius}" y="${-st.radius}" width="${st.radius * 2}" height="${st.radius * 2}" rx="3" fill="${color}" stroke="${palette.stationStroke}" stroke-width="2" />`,
+        `<rect x="-10" y="-10" width="20" height="20" rx="3" fill="${color}" stroke="${palette.stationStroke}" stroke-width="1.8" />`,
+        `<path d="M -5,-5 L 5,5 M 5,-5 L -5,5" stroke="${palette.stationStroke}" stroke-width="1.4" stroke-opacity="0.72" />`,
       );
     } else {
-      parts.push(
-        `<circle r="${st.radius}" fill="${color}" stroke="${palette.stationStroke}" stroke-width="${stationStrokeW}" />`,
-      );
-      if (st.transferLines.length > 0) {
-        parts.push(`<circle r="4.5" fill="${palette.stationStroke}" />`);
-      } else if (st.platformType === 'double-island-4') {
+      for (const pf of st.platforms) {
+        const isLower = pf.layer === 'stacked-lower';
+        const opacityAttr = isLower ? ' fill-opacity="0.24"' : '';
+        const strokeAttr = isLower ? color : palette.stationStroke;
+        const swAttr = isLower ? 1.5 : stationStrokeW;
+        const dashAttr = isLower ? ' stroke-dasharray="3.5 2"' : '';
         parts.push(
-          `<rect x="-6" y="-3" width="12" height="6" rx="1.5" fill="${palette.stationStroke}" />`,
+          `<rect x="${pf.x}" y="${pf.y}" width="${pf.width}" height="${pf.height}" rx="${pf.rx ?? 2}" fill="${color}"${opacityAttr} stroke="${strokeAttr}" stroke-width="${swAttr}"${dashAttr} />`,
         );
+      }
+      if (st.platformType === 'stacked') {
+        if (st.stackedTopFloor) {
+          const topIsUpper = st.stackedUpperRail !== 'bottom';
+          parts.push(
+            `<text x="0" y="-15" text-anchor="middle" font-size="8.5" font-weight="${topIsUpper ? 700 : 600}" fill="${topIsUpper ? palette.textPrimary : palette.textSecondary}" paint-order="stroke" stroke="${palette.bg}" stroke-width="2.5" stroke-linejoin="round">${escapeXml(st.stackedTopFloor)}</text>`,
+          );
+        }
+        if (st.stackedBottomFloor) {
+          const botIsUpper = st.stackedUpperRail === 'bottom';
+          parts.push(
+            `<text x="0" y="21.5" text-anchor="middle" font-size="8.5" font-weight="${botIsUpper ? 700 : 600}" fill="${botIsUpper ? palette.textPrimary : palette.textSecondary}" paint-order="stroke" stroke="${palette.bg}" stroke-width="2.5" stroke-linejoin="round">${escapeXml(st.stackedBottomFloor)}</text>`,
+          );
+        }
       }
     }
     parts.push(`</g>`);
@@ -195,8 +240,25 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
   for (const lbl of ir.labels) {
     const fill = lbl.colorHint === 'muted' ? palette.textSecondary : palette.textPrimary;
     parts.push(
-      `<text x="${lbl.x}" y="${lbl.y}" text-anchor="${lbl.anchor}" font-size="${lbl.priority === 'primary' ? 12 : 10}" font-weight="${lbl.priority === 'primary' ? 600 : 500}"${lbl.italic ? ' font-style="italic"' : ''} fill="${fill}" paint-order="stroke" stroke="${palette.bg}" stroke-width="3.5" stroke-linejoin="round">${escapeXml(lbl.text)}</text>`,
+      `<text x="${lbl.x}" y="${lbl.y}" text-anchor="${lbl.anchor}" font-size="${lbl.priority === 'primary' ? 12.5 : 10}" font-weight="${lbl.priority === 'primary' ? 600 : 500}"${lbl.italic ? ' font-style="italic"' : ''} fill="${fill}" paint-order="stroke" stroke="${palette.bg}" stroke-width="3.5" stroke-linejoin="round">${escapeXml(lbl.text)}</text>`,
     );
+    if (lbl.priority === 'primary' && lbl.transferLines && lbl.transferLines.length > 0) {
+      const tspans: string[] = [`<tspan fill="${palette.textSecondary}">换乘</tspan>`];
+      lbl.transferLines.forEach((lineToken, idx) => {
+        if (idx > 0) {
+          tspans.push(`<tspan fill="${palette.textSecondary}">、</tspan>`);
+        }
+        const parsed = parseTransferLineToken(lineToken);
+        const lineColor = resolveTransferLineColor(lineToken, opts.theme, opts.cityCode, opts.lineColorMap);
+        tspans.push(`<tspan fill="${escapeXml(lineColor)}" font-weight="600">${escapeXml(parsed.lineName)}</tspan>`);
+        if (parsed.suffix) {
+          tspans.push(`<tspan fill="${palette.textSecondary}">${escapeXml(parsed.suffix)}</tspan>`);
+        }
+      });
+      parts.push(
+        `<text x="${lbl.x}" y="${lbl.y + 13.5}" text-anchor="${lbl.anchor}" font-size="10" font-weight="500" paint-order="stroke" stroke="${palette.bg}" stroke-width="3.5" stroke-linejoin="round">${tspans.join('')}</text>`,
+      );
+    }
   }
 
   parts.push(`</g>`);

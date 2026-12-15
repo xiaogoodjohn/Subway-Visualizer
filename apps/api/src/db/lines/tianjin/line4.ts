@@ -131,7 +131,7 @@ const tianjinLine4Data: LineDataInput = {
     { id: 'ct_yanjidao', kind: 'center-track', stationId: 'yanjidao', side: 'west', order: 0, trackLayout: 'double-stub-return', length: 78, hasScissors: false, status: '运营中', note: '延吉道北侧双股折返存车线' },
 
     // 柳滩站：站内中央通过式存车线
-    { id: 'ct_liutan', kind: 'center-track', stationId: 'liutan', side: 'east', order: 0, trackLayout: 'through', length: 58, status: '运营中', note: '柳滩站内中央存车/通过线' },
+    { id: 'ct_liutan', kind: 'center-track', stationId: 'liutan', side: 'east', order: 0, trackLayout: 'through', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '柳滩站内中央存车/通过线' },
 
     // 西沽公园站东侧：小交路折返及单线过渡单渡线
     { id: 'c_xigugongyuan_e', kind: 'crossover', stationId: 'xigugongyuan', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中', note: '小交路折返及西沽公园—西站单线过渡渡线' },
@@ -143,7 +143,7 @@ const tianjinLine4Data: LineDataInput = {
     { id: 'c_hepinglu_e', kind: 'crossover', stationId: 'hepinglu', side: 'east', order: 0, crossoverType: 'scissors', status: '运营中', note: '和平路东侧交叉渡线' },
 
     // 泰昌路站：站内中央通过式存车线
-    { id: 'ct_taichanglu', kind: 'center-track', stationId: 'taichanglu', side: 'east', order: 0, trackLayout: 'through', length: 58, status: '运营中', note: '泰昌路站内中央存车/通过线' },
+    { id: 'ct_taichanglu', kind: 'center-track', stationId: 'taichanglu', side: 'east', order: 0, trackLayout: 'through', placement: 'in-station', connectFrom: 'both', length: 58, status: '运营中', note: '泰昌路站内中央存车/通过线' },
 
     // 沙柳南路站东侧：双股折返存车线 + 通往10号线联络线
     { id: 'ct_shaliunanlu', kind: 'center-track', stationId: 'shaliunanlu', side: 'east', order: 0, trackLayout: 'double-stub-return', length: 84, hasScissors: true, status: '运营中', note: '沙柳南路东侧双股折返存车线' },

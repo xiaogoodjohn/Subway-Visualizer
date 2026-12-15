@@ -194,6 +194,7 @@ const LineCreateSchema = z.object({
   name: z.string().min(1).max(50),
   lineColor: z.string().min(1).max(32).default('#0078D4'),
   topology: LineTopologySchema.default('linear'),
+  logoUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   backgroundUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   published: z.boolean().default(true),
   data: LineDataSchema.optional(),
@@ -203,6 +204,7 @@ const LineMetaUpdateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   lineColor: z.string().min(1).max(32).optional(),
   topology: LineTopologySchema.optional(),
+  logoUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   backgroundUrl: SafeLocalOrHttpUrlSchema.nullable().optional().or(z.literal('')),
   published: z.boolean().optional(),
 });
@@ -708,6 +710,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             name: lines.name,
             lineColor: lines.lineColor,
             topology: lines.topology,
+            logoUrl: lines.logoUrl,
             backgroundUrl: lines.backgroundUrl,
             published: lines.published,
             updatedAt: lines.updatedAt,
@@ -728,6 +731,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
               name: l.name,
               lineColor: l.lineColor,
               topology: l.topology,
+              logoUrl: l.logoUrl,
               backgroundUrl: l.backgroundUrl,
               published: Boolean(l.published),
               updatedAt: l.updatedAt,
@@ -839,6 +843,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             name: lines.name,
             lineColor: lines.lineColor,
             topology: lines.topology,
+            logoUrl: lines.logoUrl,
             backgroundUrl: lines.backgroundUrl,
             published: lines.published,
             updatedAt: lines.updatedAt,
@@ -856,6 +861,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             name: l.name,
             lineColor: l.lineColor,
             topology: l.topology,
+            logoUrl: l.logoUrl,
             backgroundUrl: l.backgroundUrl,
             published: Boolean(l.published),
             updatedAt: l.updatedAt,
@@ -900,6 +906,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
             name: lineRow.name,
             lineColor: lineRow.lineColor,
             topology: lineRow.topology,
+            logoUrl: lineRow.logoUrl,
             backgroundUrl: lineRow.backgroundUrl,
             published: Boolean(lineRow.published),
             updatedAt: lineRow.updatedAt,
@@ -919,7 +926,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!parsed.success) {
           return reply.code(400).send({ error: '线路参数无效', details: parsed.error.flatten() });
         }
-        const { cityCode, code, name, lineColor, topology, backgroundUrl, published, data } =
+        const { cityCode, code, name, lineColor, topology, logoUrl, backgroundUrl, published, data } =
           parsed.data;
 
         const caller = request.adminUser!;
@@ -966,6 +973,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
                 name,
                 lineColor,
                 topology: initialData.topology,
+                logoUrl: logoUrl || null,
                 backgroundUrl: backgroundUrl || null,
                 currentDataJson: dataJson,
                 statusSummaryJson: JSON.stringify(summary),
@@ -1003,6 +1011,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           name: created.name,
           lineColor: created.lineColor,
           topology: created.topology,
+          logoUrl: created.logoUrl,
           backgroundUrl: created.backgroundUrl,
           published: Boolean(created.published),
           updatedAt: created.updatedAt,
@@ -1063,6 +1072,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
               topology: nextTopology,
               currentDataJson: nextDataJson,
               statusSummaryJson: nextSummaryJson,
+              logoUrl:
+                parsed.data.logoUrl !== undefined
+                  ? (parsed.data.logoUrl || null)
+                  : existing.logoUrl,
               backgroundUrl:
                 parsed.data.backgroundUrl !== undefined
                   ? (parsed.data.backgroundUrl || null)
@@ -1092,6 +1105,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
           name: updated.name,
           lineColor: updated.lineColor,
           topology: updated.topology,
+          logoUrl: updated.logoUrl,
           backgroundUrl: updated.backgroundUrl,
           published: Boolean(updated.published),
           updatedAt: updated.updatedAt,

@@ -38,6 +38,7 @@ export function ensureSchema(): void {
       name TEXT NOT NULL,
       line_color TEXT NOT NULL DEFAULT '#0078D4',
       topology TEXT NOT NULL DEFAULT 'linear',
+      logo_url TEXT,
       background_url TEXT,
       current_data_json TEXT NOT NULL,
       status_summary_json TEXT NOT NULL,
@@ -171,6 +172,11 @@ export function ensureSchema(): void {
     );
   } catch (err) {
     console.warn('[db] Unable to enforce unique index on line_revisions(line_id, version):', err);
+  }
+
+  const lineColumns = sqlite.prepare('PRAGMA table_info(lines)').all() as Array<{ name: string }>;
+  if (!lineColumns.some((column) => column.name === 'logo_url')) {
+    sqlite.exec('ALTER TABLE lines ADD COLUMN logo_url TEXT');
   }
 
   const milestoneColumns = sqlite.prepare('PRAGMA table_info(milestones)').all() as Array<{ name: string }>;

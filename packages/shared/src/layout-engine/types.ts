@@ -47,15 +47,36 @@ export interface IRBufferStop {
   status: string;
 }
 
+export interface IRPlatformRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rx?: number;
+  layer?: 'normal' | 'stacked-upper' | 'stacked-lower';
+}
+
 export interface IRStationNode {
   id: string;
   name: string;
   x: number;
   y: number;
   radius: number;
+  halfWidth: number;
+  topY: number;
+  bottomY: number;
+  platforms: IRPlatformRect[];
+  hasInStationTrack?: boolean;
+  hasPassingLoop?: boolean;
+  railCapWest?: boolean;
+  railCapEast?: boolean;
+  isSingleTrack?: boolean;
   status: string;
   type: Station['type'];
   platformType: Station['platformType'];
+  stackedUpperRail?: 'top' | 'bottom';
+  stackedTopFloor?: string;
+  stackedBottomFloor?: string;
   transferLines: string[];
   note?: string;
   progress?: number;
@@ -96,6 +117,8 @@ export interface IRLabel {
   priority: 'primary' | 'secondary';
   italic?: boolean;
   colorHint?: 'muted' | 'normal';
+  transferLines?: string[];
+  placement?: 'below' | 'above';
 }
 
 export interface LayoutBounds {

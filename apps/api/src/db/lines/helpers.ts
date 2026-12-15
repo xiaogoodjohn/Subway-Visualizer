@@ -21,6 +21,7 @@ export interface SeedLine {
   code: string;
   name: string;
   lineColor: string;
+  logoUrl?: string | null;
   backgroundUrl: string | null;
   published: boolean;
   data: LineDataInput;

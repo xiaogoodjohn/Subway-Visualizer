@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_CANONICAL_STATUSES,
+  CITY_LINE_COLORS,
   LineDataSchema,
   SubmissionCreateSchema,
   canAccessCity,
@@ -15,7 +16,9 @@ import {
   hitTestIR,
   normalizeAdminRole,
   normalizeStatus,
+  parseTransferLineToken,
   resolveBuiltinRole,
+  resolveTransferLineColor,
   validatePasswordStrength,
 } from '../index.js';
 import { SEED_LINES } from '../../../../apps/api/src/db/seed-data.js';
@@ -29,8 +32,8 @@ function getLine(cityCode: string, lineCode: string) {
 }
 
 describe('Shared Layout Engine & Track Geometry Compiler', () => {
-  it('validates all 21 migrated seed lines via Zod schema', () => {
-    expect(SEED_LINES).toHaveLength(21);
+  it('validates all 25 migrated seed lines via Zod schema', () => {
+    expect(SEED_LINES).toHaveLength(25);
     for (const line of SEED_LINES) {
       const parsed = LineDataSchema.parse(line.data);
       const ir = compileLineLayout(parsed);
@@ -727,6 +730,43 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(parking.filter((track) => track.id.includes('_return_sc_'))).toHaveLength(2);
   });
 
+  it('compiles Jin-Jing double-island reserved stations, flared corridor, and crossovers accurately', () => {
+    const ir = compileLineLayout(getLine('tianjin', 'jinjing'));
+    const jingwu = ir.stations.find((s) => s.id === 'jingwu')!;
+    const tuanbo = ir.stations.find((s) => s.id === 'tuanbojiankangcheng')!;
+    expect(jingwu.platformType).toBe('double-island-reserved');
+    expect(jingwu.platforms).toHaveLength(2);
+    expect(tuanbo.platformType).toBe('double-island-reserved');
+    expect(tuanbo.platforms).toHaveLength(2);
+
+    const segDown = ir.tracks.find((t) => t.entityId === 'seg_jingwu_tuanbojiankangcheng_down')!;
+    const segUp = ir.tracks.find((t) => t.entityId === 'seg_jingwu_tuanbojiankangcheng_up')!;
+    expect(segDown.points).toHaveLength(6);
+    expect(segUp.points).toHaveLength(6);
+    expect(Math.min(...segDown.points.map((p) => p.y))).toBe(jingwu.y - 27);
+    expect(Math.max(...segUp.points.map((p) => p.y))).toBe(jingwu.y + 27);
+
+    for (const bsId of [
+      'bs_ct_ct_jingwu_inner_stub_down_end',
+      'bs_ct_ct_jingwu_inner_stub_up_end',
+      'bs_ct_ct_jingwu_outer_stub_down_end',
+      'bs_ct_ct_jingwu_outer_stub_up_end',
+    ]) {
+      expect(ir.bufferStops.some((b) => b.id === bsId), bsId).toBe(true);
+    }
+
+    const tbCross = ir.tracks.find((t) => t.entityId === 'c_tuanbojiankangcheng_w')!;
+    expect(tbCross.meta?.crossoverType).toBe('up-down');
+    for (const bsId of ['bs_ct_ct_tuanbo_reserved_down_end', 'bs_ct_ct_tuanbo_reserved_up_end']) {
+      const stop = ir.bufferStops.find((b) => b.id === bsId);
+      expect(stop, bsId).toBeDefined();
+      expect(stop!.dir).toBe(1);
+    }
+
+    const yxyFront = ir.tracks.find((t) => t.entityId === 'c_tuanboyixueyuan_w')!;
+    expect(yxyFront.meta?.crossoverType).toBe('down-up');
+  });
+
   it('joins each Xiaodian depot lead to a different crossover toe on the bottom rail', () => {
     const ir = compileLineLayout(getLine('tianjin', 'line3'));
     const y = ir.stationPositions.xiaodian.y + 10;
@@ -1138,5 +1178,352 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         description: '测试非法URL校验',
       }).success,
     ).toBe(false);
+  });
+
+  it('compiles platform blocks, in-station center tracks (Xikanglu), and transfer line colors', () => {
+    const l3 = getLine('tianjin', 'line3');
+    const ir3 = compileLineLayout(l3);
+    const xk = ir3.stations.find((s) => s.id === 'xikanglu')!;
+    expect(xk.platformType).toBe('side');
+    expect(xk.transferLines).toContain('8号线');
+    expect(xk.hasInStationTrack).toBe(true);
+    expect(xk.platforms).toHaveLength(2);
+
+    const xkTracks = ir3.tracks.filter((t) => t.entityId === 'ct_xikanglu');
+    const inUp = xkTracks.find((t) => t.id === 'fac_ct_xikanglu_in_up')!;
+    const inDown = xkTracks.find((t) => t.id === 'fac_ct_xikanglu_in_down')!;
+    const body = xkTracks.find((t) => t.id === 'fac_ct_xikanglu_body')!;
+    expect(inUp.points[0].x).toBeLessThan(xk.x - xk.halfWidth);
+    expect(inDown.points[0].x).toBeLessThan(xk.x - xk.halfWidth);
+    expect(body.points[0].x).toBeLessThan(xk.x);
+    expect(body.points[1].x).toBeGreaterThan(xk.x);
+    expect(body.points[1].x).toBeLessThan(xk.x + xk.halfWidth);
+
+    const xkStop = ir3.bufferStops.find((b) => b.id === 'bs_ct_xikanglu')!;
+    expect(xkStop.x).toBe(body.points[1].x);
+    expect(xkStop.y).toBe(xk.y);
+
+    // Clicking inside the middle gap at Xikanglu hits ct_xikanglu; clicking a side platform hits xikanglu
+    const hitCenter = hitTestIR(xk.x, xk.y, ir3);
+    expect(hitCenter?.entityKind).toBe('facility');
+    expect(hitCenter?.entityId).toBe('ct_xikanglu');
+
+    const topPlat = xk.platforms[0];
+    const hitPlat = hitTestIR(xk.x, xk.y + topPlat.y + topPlat.height / 2, ir3);
+    expect(hitPlat?.entityKind).toBe('station');
+    expect(hitPlat?.entityId).toBe('xikanglu');
+
+    // Station platform layouts across Tianjin lines
+    const ir1 = compileLineLayout(getLine('tianjin', 'line1'));
+    for (const sid of ['yingkoudao', 'caijingdaxue', 'shuanglin']) {
+      const st = ir1.stations.find((s) => s.id === sid)!;
+      expect(st.platformType, sid).toBe('side');
+      expect(st.platforms, sid).toHaveLength(2);
+    }
+    for (const sid of ['xiaobailou', 'shuangqiaohe']) {
+      const st = ir1.stations.find((s) => s.id === sid)!;
+      expect(st.platformType, sid).toBe('island');
+      expect(st.platforms, sid).toHaveLength(1);
+    }
+
+    const ir9 = compileLineLayout(getLine('tianjin', 'line9'));
+    const tjz9 = ir9.stations.find((s) => s.id === 'tianjinzhan')!;
+    expect(tjz9.platformType).toBe('island-2side-3');
+    expect(tjz9.platforms).toHaveLength(3);
+    expect(tjz9.railCapWest).toBe(true);
+    expect(tjz9.railCapEast).toBe(false);
+
+    const ir5 = compileLineLayout(getLine('tianjin', 'line5'));
+    const cld5 = ir5.stations.find((s) => s.id === 'chenglindao')!;
+    expect(cld5.platformType).toBe('stacked');
+    expect(cld5.platforms).toHaveLength(2);
+    expect(cld5.stackedUpperRail).toBe('top');
+    expect(cld5.stackedTopFloor).toBe('-1F');
+    expect(cld5.stackedBottomFloor).toBe('-3F');
+    expect(cld5.platforms[0].layer).toBe('stacked-upper');
+    expect(cld5.platforms[1].layer).toBe('stacked-lower');
+
+    const jtl5 = ir5.stations.find((s) => s.id === 'jintanglu')!;
+    expect(jtl5.stackedUpperRail).toBe('top');
+    expect(jtl5.stackedTopFloor).toBe('-1F');
+    expect(jtl5.stackedBottomFloor).toBe('-2F');
+
+    const tjbg5 = ir5.stations.find((s) => s.id === 'tianjinbinguan')!;
+    expect(tjbg5.stackedUpperRail).toBe('bottom');
+    expect(tjbg5.stackedTopFloor).toBe('-3F');
+    expect(tjbg5.stackedBottomFloor).toBe('-2F');
+    expect(tjbg5.platforms[0].layer).toBe('stacked-lower');
+    expect(tjbg5.platforms[1].layer).toBe('stacked-upper');
+
+    const zlyy5 = ir5.stations.find((s) => s.id === 'zhongliuyiyuan')!;
+    expect(zlyy5.stackedUpperRail).toBe('top');
+    expect(zlyy5.stackedTopFloor).toBe('-2F');
+    expect(zlyy5.stackedBottomFloor).toBe('-3F');
+
+    // Line 6 in-station through center tracks (Waiyuanfuzhong, Renminyiyuan, Shuishanggongyuandonglu) & stacked floors
+    const ir6 = compileLineLayout(getLine('tianjin', 'line6'));
+    for (const [stId, facId] of [
+      ['waiyuanfuzhong', 'ct_waiyuanfuzhong'],
+      ['renminyiyuan', 'ct_renminyiyuan'],
+      ['shuishanggongyuandonglu', 'ct_shuishanggongyuandonglu'],
+    ] as const) {
+      const st = ir6.stations.find((s) => s.id === stId)!;
+      expect(st.platformType, stId).toBe('side');
+      expect(st.hasInStationTrack, stId).toBe(true);
+      const body = ir6.tracks.find((t) => t.id === `fac_${facId}_body`)!;
+      const inUp = ir6.tracks.find((t) => t.id === `fac_${facId}_in_up`)!;
+      const outUp = ir6.tracks.find((t) => t.id === `fac_${facId}_out_up`)!;
+      expect(inUp.points[0].x).toBeGreaterThan(st.x + st.halfWidth);
+      expect(outUp.points[1].x).toBeLessThan(st.x - st.halfWidth);
+      expect(Math.min(body.points[0].x, body.points[1].x)).toBeLessThan(st.x);
+      expect(Math.max(body.points[0].x, body.points[1].x)).toBeGreaterThan(st.x);
+      expect(ir6.bufferStops.some((b) => b.id.startsWith(`bs_${facId}`))).toBe(false);
+    }
+    for (const stId of ['zhongliuyiyuan', 'tianjinbinguan'] as const) {
+      const st = ir6.stations.find((s) => s.id === stId)!;
+      expect(st.stackedUpperRail).toBe('bottom');
+      expect(st.stackedTopFloor).toBe('-3F');
+      expect(st.stackedBottomFloor).toBe('-2F');
+      expect(st.platforms[0].layer).toBe('stacked-lower');
+      expect(st.platforms[1].layer).toBe('stacked-upper');
+    }
+
+    const ir10 = compileLineLayout(getLine('tianjin', 'line10'));
+    const cj10 = ir10.stations.find((s) => s.id === 'caijingdaxue')!;
+    expect(cj10.stackedUpperRail).toBe('bottom');
+    expect(cj10.stackedTopFloor).toBe('-2F');
+    expect(cj10.stackedBottomFloor).toBe('-1F');
+
+    const ir22 = compileLineLayout(getLine('beijing', 'line22'));
+    const gz22 = ir22.stations.find((s) => s.id === 'guanzhuang')!;
+    expect(gz22.stackedUpperRail).toBe('bottom');
+    expect(gz22.stackedTopFloor).toBe('-3F');
+    expect(gz22.stackedBottomFloor).toBe('-2F');
+    const gng22 = ir22.stations.find((s) => s.id === 'guononggang')!;
+    expect(gng22.stackedUpperRail).toBe('bottom');
+    expect(gng22.stackedTopFloor).toBe('下层');
+    expect(gng22.stackedBottomFloor).toBe('上层');
+
+    // Transfer line token parsing & theme-aware color resolution
+    expect(parseTransferLineToken('8号线')).toEqual({ lineName: '8号线', suffix: '' });
+    expect(parseTransferLineToken('7号线(在建)')).toEqual({ lineName: '7号线', suffix: '(在建)' });
+    expect(parseTransferLineToken('11号线二期(规划)')).toEqual({ lineName: '11号线', suffix: '二期(规划)' });
+
+    for (const theme of ['light', 'dark', 'high-contrast'] as const) {
+      for (const token of ['8号线', '2号线', '7号线(在建)', 'Z4线', 'B1线', '未知线']) {
+        const col = resolveTransferLineColor(token, theme, 'tianjin');
+        expect(col, `${theme}/${token}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      }
+    }
+    expect(resolveTransferLineColor('8号线', 'light', 'tianjin')).toBe('#663399');
+  });
+
+  it('compiles all 4 Beijing BJMTR lines with official branding, geometry invariants, and Beijing transfer colors', () => {
+    const bjmtrSpecs = [
+      {
+        code: 'line4',
+        lineColor: '#008C95',
+        directions: { up: 'anheqiaobei', down: 'tiangongyuan', upRail: 'top' as const },
+      },
+      {
+        code: 'line14',
+        lineColor: '#CA9A8E',
+        directions: { up: 'shangezhuang', down: 'zhangguozhuang', upRail: 'bottom' as const },
+      },
+      {
+        code: 'line16',
+        lineColor: '#6BA539',
+        directions: { up: 'beianhe', down: 'wanpingcheng', upRail: 'top' as const },
+      },
+      {
+        code: 'line17',
+        lineColor: '#00A9A9',
+        directions: { up: 'weilaikexuechengbei', down: 'jiahuihu', upRail: 'top' as const },
+      },
+    ];
+
+    for (const spec of bjmtrSpecs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing seed line beijing/${spec.code}`).toBeDefined();
+      expect(seed!.logoUrl).toBe('/bjmtr-logo.png');
+      expect(seed!.lineColor).toBe(spec.lineColor);
+
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.directions).toEqual(spec.directions);
+
+      const ir = compileLineLayout(data);
+      const stationIds = new Set(data.stations.map((s) => s.id));
+      const segmentIds = new Set(data.segments.map((s) => s.id));
+      const facilityIds = new Set(data.facilities.map((f) => f.id));
+      const depotIds = new Set(data.depots.map((d) => d.id));
+      const customTrackIds = new Set(data.customTracks.map((c) => c.id));
+
+      // Unique IDs across collections
+      expect(stationIds.size).toBe(data.stations.length);
+      expect(segmentIds.size).toBe(data.segments.length);
+      expect(facilityIds.size).toBe(data.facilities.length);
+      expect(depotIds.size).toBe(data.depots.length);
+      expect(customTrackIds.size).toBe(data.customTracks.length);
+
+      // All segment, facility, depot, and customTrack references resolve
+      for (const seg of data.segments) {
+        expect(stationIds.has(seg.source), `${spec.code} seg ${seg.id} source`).toBe(true);
+        expect(stationIds.has(seg.target), `${spec.code} seg ${seg.id} target`).toBe(true);
+      }
+      for (const fac of data.facilities) {
+        expect(stationIds.has(fac.stationId), `${spec.code} fac ${fac.id} stationId`).toBe(true);
+        if (fac.kind === 'crossover') {
+          expect(ir.tracks.some((t) => t.entityId === fac.id), `${spec.code} fac ${fac.id} track`).toBe(true);
+        }
+      }
+      for (const dep of data.depots) {
+        if (dep.anchor.type === 'station') {
+          expect(stationIds.has(dep.anchor.stationId), `${spec.code} depot ${dep.id} stationId`).toBe(true);
+        } else {
+          expect(facilityIds.has(dep.anchor.facilityId), `${spec.code} depot ${dep.id} facilityId`).toBe(true);
+        }
+      }
+      expect(ir.depots).toHaveLength(data.depots.length);
+      for (const ct of data.customTracks) {
+        for (const pt of ct.points) {
+          expect(stationIds.has(pt.stationId), `${spec.code} customTrack ${ct.id} stationId`).toBe(true);
+        }
+      }
+
+      // All milestone targetIds resolve to valid entities
+      for (const ms of seed!.milestones) {
+        if (ms.targetType !== 'line' && ms.targetId) {
+          const idPool =
+            ms.targetType === 'station'
+              ? stationIds
+              : ms.targetType === 'segment'
+                ? segmentIds
+                : ms.targetType === 'facility'
+                  ? facilityIds
+                  : depotIds;
+          expect(idPool.has(ms.targetId), `${spec.code} milestone target ${ms.targetType}:${ms.targetId}`).toBe(true);
+        }
+      }
+
+      // Zero station overlaps in compiled IR
+      const mainStations = ir.stations.filter((s) => s.yLevel === 0);
+      for (let i = 1; i < mainStations.length; i++) {
+        expect(mainStations[i].x - mainStations[i - 1].x, `${spec.code} station spacing`).toBeGreaterThanOrEqual(112);
+      }
+
+      // Terminal tail-track coverage on both outer ends whenever facilities/depots sit there
+      const mainOrdered = data.stations.filter((s) => !s.hide && s.type !== 'virtual_end' && s.yLevel === 0);
+      for (const { stId, side } of [
+        { stId: mainOrdered[0].id, side: 'west' as const },
+        { stId: mainOrdered[mainOrdered.length - 1].id, side: 'east' as const },
+      ]) {
+        const sideFacs = data.facilities.filter((f) => f.stationId === stId && f.side === side);
+        const sideDepots = data.depots.filter(
+          (d) => d.anchor.type === 'station' && d.anchor.stationId === stId && d.anchor.side === side,
+        );
+        const nonTailFacs = sideFacs.filter((f) => f.kind !== 'tail-track' && f.kind !== 'balloon-loop');
+        const hasLoop = sideFacs.some((f) => f.kind === 'balloon-loop');
+        if ((nonTailFacs.length > 0 || sideDepots.length > 0) && !hasLoop) {
+          const tails = sideFacs.filter((f) => f.kind === 'tail-track');
+          expect(tails.length, `${spec.code} ${stId} ${side} must have tail-track`).toBeGreaterThan(0);
+          const tailTracks = ir.tracks.filter((t) => tails.some((tf) => tf.id === t.entityId));
+          const tailMinX = Math.min(...tailTracks.flatMap((t) => t.points.map((p) => p.x)));
+          const tailMaxX = Math.max(...tailTracks.flatMap((t) => t.points.map((p) => p.x)));
+
+          for (const f of nonTailFacs) {
+            const fTracks = ir.tracks.filter((t) => t.entityId === f.id);
+            const anchorXs = f.kind === 'crossover' ? fTracks.flatMap((t) => t.points.map((p) => p.x)) : fTracks.map((t) => t.points[0].x);
+            for (const ax of anchorXs) {
+              expect(ax, `${spec.code} ${f.id} X=${ax} outside tail [${tailMinX}, ${tailMaxX}]`).toBeGreaterThanOrEqual(tailMinX - 1);
+              expect(ax, `${spec.code} ${f.id} X=${ax} outside tail [${tailMinX}, ${tailMaxX}]`).toBeLessThanOrEqual(tailMaxX + 1);
+            }
+          }
+          for (const d of sideDepots) {
+            const dTracks = ir.tracks.filter((t) => t.entityKind === 'depot' && t.entityId === d.id);
+            for (const dt of dTracks) {
+              const tapX = dt.points[0].x;
+              const stationX = ir.stationPositions[stId].x;
+              if (d.anchor.type === 'station' && d.anchor.straddleStation &&
+                  (side === 'west' ? tapX > stationX : tapX < stationX)) continue;
+              expect(tapX, `${spec.code} ${d.id} tapX=${tapX} outside tail [${tailMinX}, ${tailMaxX}]`).toBeGreaterThanOrEqual(tailMinX - 1);
+              expect(tapX, `${spec.code} ${d.id} tapX=${tapX} outside tail [${tailMinX}, ${tailMaxX}]`).toBeLessThanOrEqual(tailMaxX + 1);
+            }
+          }
+        }
+      }
+
+      // Every transferLines entry resolves to a real Beijing color in CITY_LINE_COLORS.beijing
+      const bjColors = CITY_LINE_COLORS.beijing;
+      for (const st of data.stations) {
+        for (const token of st.transferLines ?? []) {
+          const { lineName } = parseTransferLineToken(token);
+          const stripped = token.trim().replace(/[（(][^）)]*[）)]/g, '');
+          const normName = parseTransferLineToken(stripped).lineName;
+          const rawHex = bjColors[token] ?? bjColors[lineName] ?? bjColors[normName];
+          expect(rawHex, `${spec.code} ${st.id} transfer "${token}" missing from CITY_LINE_COLORS.beijing`).toBeDefined();
+          for (const theme of ['light', 'dark', 'high-contrast'] as const) {
+            expect(resolveTransferLineColor(token, theme, 'beijing')).toMatch(/^#[0-9A-Fa-f]{6}$/);
+          }
+        }
+      }
+    }
+  });
+
+  it('prevents text, portal, depot, and station bounding-box overlaps across all 25 seed lines', () => {
+    const estWidth = (str: string, fs: number) => {
+      let w = 0;
+      for (const ch of str) {
+        w += /[\u4e00-\u9fa5（）【】、，。]/.test(ch) ? fs : fs * 0.58;
+      }
+      return w;
+    };
+    type Box = { id: string; kind: string; text: string; x1: number; y1: number; x2: number; y2: number };
+    const boxesOverlap = (a: Box, b: Box, pad = 2) =>
+      a.x1 - pad < b.x2 && a.x2 + pad > b.x1 && a.y1 - pad < b.y2 && a.y2 + pad > b.y1;
+
+    for (const line of SEED_LINES) {
+      const ir = compileLineLayout(LineDataSchema.parse(line.data));
+      const boxes: Box[] = [];
+      for (const lbl of ir.labels) {
+        const fs = lbl.priority === 'primary' ? 12.5 : 10;
+        const w = estWidth(lbl.text, fs);
+        const x1 = lbl.anchor === 'middle' ? lbl.x - w / 2 : lbl.anchor === 'start' ? lbl.x : lbl.x - w;
+        boxes.push({ id: lbl.id, kind: `label:${lbl.priority}`, text: lbl.text, x1, y1: lbl.y - fs + 1, x2: x1 + w, y2: lbl.y + 2 });
+        if (lbl.priority === 'primary' && lbl.transferLines?.length) {
+          const tText = `换乘${lbl.transferLines.join('、')}`;
+          const tw = estWidth(tText, 10);
+          const tx1 = lbl.anchor === 'middle' ? lbl.x - tw / 2 : lbl.anchor === 'start' ? lbl.x : lbl.x - tw;
+          boxes.push({ id: `${lbl.id}_tr`, kind: 'label:transfer', text: tText, x1: tx1, y1: lbl.y + 13.5 - 9, x2: tx1 + tw, y2: lbl.y + 15.5 });
+        }
+      }
+      for (const pt of ir.portals) {
+        boxes.push({ id: `${pt.id}_arrow`, kind: 'portal', text: pt.label, x1: pt.x - 6, y1: pt.y - 6, x2: pt.x + 6, y2: pt.y + 6 });
+        if (!pt.hideLabel && pt.label) {
+          const pw = estWidth(pt.label, 11);
+          const px1 = pt.dir === 1 ? pt.x + 10 : pt.x - 10 - pw;
+          boxes.push({ id: `${pt.id}_lbl`, kind: 'portal-label', text: pt.label, x1: px1, y1: pt.y - 7, x2: px1 + pw, y2: pt.y + 6 });
+        }
+      }
+      for (const d of ir.depots) {
+        boxes.push({ id: d.id, kind: 'depot', text: d.name, x1: d.x, y1: d.y, x2: d.x + d.width, y2: d.y + d.height });
+      }
+      for (const s of ir.stations) {
+        boxes.push({ id: `st_${s.id}`, kind: 'station', text: s.name, x1: s.x - s.halfWidth, y1: s.y + s.topY, x2: s.x + s.halfWidth, y2: s.y + s.bottomY });
+      }
+
+      const overlaps: string[] = [];
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          if (`${a.id}_tr` === b.id || `${b.id}_tr` === a.id) continue;
+          if (a.id.replace('_arrow', '') === b.id.replace('_lbl', '')) continue;
+          if (boxesOverlap(a, b, 2)) {
+            overlaps.push(`${a.kind}[${a.text}] <-> ${b.kind}[${b.text}]`);
+          }
+        }
+      }
+      expect(overlaps, `${line.cityCode}/${line.code}`).toEqual([]);
+    }
   });
 });

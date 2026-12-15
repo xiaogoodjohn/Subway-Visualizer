@@ -94,6 +94,8 @@
           :theme="store.theme"
           :selected-entity="selectedEntity"
           :status-filter="null"
+          :city-code="selectedCity"
+          :line-color-map="cityLineColorMap"
           @select="handleCanvasSelect"
         />
         <div class="absolute bottom-3 right-3 flex items-center gap-1 fluent-card rounded-lg p-1">
@@ -183,6 +185,7 @@
                     <option value="single">单线站台</option>
                     <option value="double-island-4">双岛四线</option>
                     <option value="double-island-3">双岛三线</option>
+                    <option value="double-island-reserved">双岛预留（现双线）</option>
                     <option value="island-2side-3">一岛两侧</option>
                     <option value="stacked">叠落站</option>
                   </select>
@@ -193,6 +196,13 @@
                     class="fluent-btn rounded px-2 py-1 text-[11px]"
                     @input="st.yLevel = parseFiniteNum(($event.target as HTMLInputElement).value, 0)"
                   />
+                </div>
+                <div v-if="st.platformType === 'stacked'" class="grid grid-cols-1 gap-1.5">
+                  <select v-model="st.stackedUpperRail" aria-label="叠落上层股道" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+                    <option :value="undefined">叠落上层位置：默认（图上股为上层）</option>
+                    <option value="top">叠落上层在图上股（下股为下层）</option>
+                    <option value="bottom">叠落上层在图下股（上股为下层）</option>
+                  </select>
                 </div>
                 <input v-model="st.note" placeholder="备注 / 换乘说明" class="w-full fluent-btn rounded px-2 py-1 text-[11px]" />
               </div>
@@ -332,6 +342,7 @@ import {
   ALL_CANONICAL_STATUSES,
   LineDataSchema,
   getStatusColor,
+  parseTransferLineToken,
   type AdminPermission,
   type CityWithLines,
   type LineData,
@@ -352,6 +363,20 @@ const props = defineProps<{
 const canRollback = computed(
   () => !props.permissions || props.permissions.includes('tracks:rollback'),
 );
+
+const cityLineColorMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  const city = adminCities.value.find((c) => c.code === selectedCity.value);
+  if (!city) return map;
+  for (const line of city.lines) {
+    map[line.name] = line.lineColor;
+    const { lineName } = parseTransferLineToken(line.name);
+    if (lineName && !map[lineName]) {
+      map[lineName] = line.lineColor;
+    }
+  }
+  return map;
+});
 
 const emit = defineEmits<{
   (e: 'refresh-public'): void;

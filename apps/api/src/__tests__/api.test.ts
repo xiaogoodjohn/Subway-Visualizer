@@ -58,7 +58,7 @@ describe('Subway API Integration Tests', () => {
     const overview = await app.inject({ method: 'GET', url: '/api/overview' });
     expect(overview.statusCode).toBe(200);
     expect(overview.json().cityCount).toBe(3);
-    expect(overview.json().lineCount).toBe(21);
+    expect(overview.json().lineCount).toBe(25);
     expect(overview.json().totalStations).toBeGreaterThan(200);
     expect(overview.json().cities).toHaveLength(3);
     expect(typeof overview.json().milestoneCount).toBe('number');
@@ -288,6 +288,61 @@ describe('Subway API Integration Tests', () => {
     const delCity = await app.inject({
       method: 'DELETE',
       url: '/api/admin/cities/shanghai',
+      headers: { cookie: adminCookie },
+    });
+    expect(delCity.statusCode).toBe(200);
+  });
+
+  it('supports per-line logoUrl across admin CRUD and public routes', async () => {
+    const createCity = await app.inject({
+      method: 'POST',
+      url: '/api/admin/cities',
+      headers: { cookie: adminCookie },
+      payload: { code: 'logo-city', name: '徽标城', logoUrl: '/beijing-logo.png', sortOrder: 8 },
+    });
+    expect(createCity.statusCode).toBe(201);
+
+    const createLine = await app.inject({
+      method: 'POST',
+      url: '/api/admin/lines',
+      headers: { cookie: adminCookie },
+      payload: {
+        cityCode: 'logo-city',
+        code: 'line4',
+        name: '4号线',
+        lineColor: '#008C95',
+        logoUrl: '/bjmtr-logo.png',
+      },
+    });
+    expect(createLine.statusCode).toBe(201);
+    expect(createLine.json().logoUrl).toBe('/bjmtr-logo.png');
+
+    const overviewRes = await app.inject({ method: 'GET', url: '/api/overview' });
+    expect(overviewRes.statusCode).toBe(200);
+    const overviewCity = overviewRes.json().cities.find((c: { code: string }) => c.code === 'logo-city');
+    expect(overviewCity.lines[0].logoUrl).toBe('/bjmtr-logo.png');
+
+    const citiesRes = await app.inject({ method: 'GET', url: '/api/cities' });
+    expect(citiesRes.statusCode).toBe(200);
+    const pubCity = citiesRes.json().find((c: { code: string }) => c.code === 'logo-city');
+    expect(pubCity.lines[0].logoUrl).toBe('/bjmtr-logo.png');
+
+    const detailRes = await app.inject({ method: 'GET', url: '/api/lines/logo-city/line4' });
+    expect(detailRes.statusCode).toBe(200);
+    expect(detailRes.json().line.logoUrl).toBe('/bjmtr-logo.png');
+
+    const clearLogoRes = await app.inject({
+      method: 'PUT',
+      url: '/api/admin/lines/logo-city/line4',
+      headers: { cookie: adminCookie },
+      payload: { logoUrl: null },
+    });
+    expect(clearLogoRes.statusCode).toBe(200);
+    expect(clearLogoRes.json().logoUrl).toBeNull();
+
+    const delCity = await app.inject({
+      method: 'DELETE',
+      url: '/api/admin/cities/logo-city',
       headers: { cookie: adminCookie },
     });
     expect(delCity.statusCode).toBe(200);

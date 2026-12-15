@@ -81,6 +81,17 @@
             <span class="text-[11px] font-mono">{{ newLine.lineColor }}</span>
           </div>
         </div>
+        <div class="grid grid-cols-3 gap-2.5 items-center">
+          <input
+            v-model="newLine.logoUrl"
+            placeholder="独立 Logo URL (可选，如 /bjmtr-logo.png)"
+            class="col-span-2 fluent-btn rounded-lg px-3 py-1.5 text-xs"
+          />
+          <label class="text-xs text-[var(--fluent-text-secondary)] cursor-pointer truncate">
+            上传 Logo：
+            <input type="file" accept="image/*" class="text-xs w-28" @change="uploadNewLineLogo" />
+          </label>
+        </div>
         <div class="flex items-center justify-between gap-2">
           <label class="flex items-center gap-1.5 text-xs cursor-pointer">
             <input v-model="newLine.published" type="checkbox" />
@@ -174,37 +185,65 @@
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
                 <span class="w-3.5 h-3.5 rounded-full shrink-0" :style="{ backgroundColor: line.lineColor }" />
-                <div v-if="editingLineKey === `${city.code}/${line.code}`" class="flex flex-wrap items-center gap-1.5">
-                  <input
-                    v-model="editLineForm.name"
-                    type="text"
-                    placeholder="线路名"
-                    class="fluent-input rounded-md px-2 py-0.5 text-xs w-28"
-                  />
-                  <input
-                    v-model="editLineForm.lineColor"
-                    type="color"
-                    class="h-6 w-8 rounded cursor-pointer border-0"
-                  />
-                  <button
-                    type="button"
-                    class="fluent-btn-primary rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
-                    @click="saveLineEdit(city.code, line.code)"
-                  >
-                    保存
-                  </button>
-                  <button
-                    type="button"
-                    class="fluent-btn rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
-                    @click="editingLineKey = null"
-                  >
-                    取消
-                  </button>
+                <div v-if="editingLineKey === `${city.code}/${line.code}`" class="space-y-1.5 min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <input
+                      v-model="editLineForm.name"
+                      type="text"
+                      placeholder="线路名"
+                      class="fluent-input rounded-md px-2 py-0.5 text-xs w-28"
+                    />
+                    <input
+                      v-model="editLineForm.lineColor"
+                      type="color"
+                      class="h-6 w-8 rounded cursor-pointer border-0"
+                    />
+                    <button
+                      type="button"
+                      class="fluent-btn-primary rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
+                      @click="saveLineEdit(city.code, line.code)"
+                    >
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      class="fluent-btn rounded-md px-2 py-0.5 text-[11px] cursor-pointer"
+                      @click="editingLineKey = null"
+                    >
+                      取消
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <input
+                      v-model="editLineForm.logoUrl"
+                      type="text"
+                      placeholder="线路独立 Logo URL（留空则沿用城市 Logo）"
+                      class="fluent-input rounded-md px-2 py-0.5 text-[11px] flex-1 min-w-[160px]"
+                    />
+                    <label class="fluent-btn rounded-md px-2 py-0.5 text-[11px] cursor-pointer">
+                      上传
+                      <input type="file" accept="image/*" class="hidden" @change="uploadEditLineLogo" />
+                    </label>
+                    <button
+                      v-if="editLineForm.logoUrl"
+                      type="button"
+                      class="fluent-btn rounded-md px-2 py-0.5 text-[11px] text-red-500 cursor-pointer"
+                      @click="editLineForm.logoUrl = ''"
+                    >
+                      清除
+                    </button>
+                  </div>
                 </div>
                 <div v-else class="min-w-0">
-                  <div class="font-semibold text-sm truncate">
-                    {{ line.name }}
-                    <span class="font-mono text-xs text-[var(--fluent-text-secondary)]">{{ line.code }}</span>
+                  <div class="font-semibold text-sm flex items-center gap-1.5 min-w-0">
+                    <span class="truncate">{{ line.name }}</span>
+                    <span class="font-mono text-xs text-[var(--fluent-text-secondary)] shrink-0">{{ line.code }}</span>
+                    <img
+                      v-if="sanitizeAssetUrl(line.logoUrl)"
+                      :src="sanitizeAssetUrl(line.logoUrl)!"
+                      :alt="`${line.name} Logo`"
+                      class="h-4 w-auto bg-white rounded px-1 py-0.5 object-contain border border-black/10 shrink-0"
+                    />
                   </div>
                   <div class="text-[11px] text-[var(--fluent-text-secondary)]">
                     {{ line.topology }} · 进度 {{ line.statusSummary.completionPercent }}% · {{ line.published ? '已发布' : '草稿' }}
@@ -304,7 +343,7 @@ const errorMsg = ref<string | null>(null);
 const editingCityCode = ref<string | null>(null);
 const editCityForm = reactive({ name: '', sortOrder: 10 });
 const editingLineKey = ref<string | null>(null);
-const editLineForm = reactive({ name: '', lineColor: '#0078D4' });
+const editLineForm = reactive({ name: '', lineColor: '#0078D4', logoUrl: '' });
 
 const newCity = reactive({
   code: '',
@@ -319,6 +358,7 @@ const newLine = reactive({
   name: '',
   lineColor: '#0078D4',
   topology: 'linear' as 'linear' | 'branch' | 'loop',
+  logoUrl: '',
   published: true,
 });
 
@@ -369,6 +409,32 @@ async function uploadCityLogo(e: Event) {
     newCity.logoUrl = await uploadImageFile(file);
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Logo 上传失败';
+  } finally {
+    input.value = '';
+  }
+}
+
+async function uploadNewLineLogo(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    newLine.logoUrl = await uploadImageFile(file);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '线路 Logo 上传失败';
+  } finally {
+    input.value = '';
+  }
+}
+
+async function uploadEditLineLogo(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    editLineForm.logoUrl = await uploadImageFile(file);
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '线路 Logo 上传失败';
   } finally {
     input.value = '';
   }
@@ -434,6 +500,7 @@ function startEditLine(cityCode: string, line: LineSummary) {
   editingLineKey.value = `${cityCode}/${line.code}`;
   editLineForm.name = line.name;
   editLineForm.lineColor = line.lineColor;
+  editLineForm.logoUrl = line.logoUrl ?? '';
 }
 
 async function saveLineEdit(cityCode: string, lineCode: string) {
@@ -445,6 +512,7 @@ async function saveLineEdit(cityCode: string, lineCode: string) {
       body: JSON.stringify({
         name: editLineForm.name.trim(),
         lineColor: editLineForm.lineColor,
+        logoUrl: editLineForm.logoUrl.trim() || null,
       }),
     });
     const body = await safeReadJson<{ error?: string }>(res);
@@ -517,6 +585,7 @@ async function createLine() {
         name: newLine.name.trim(),
         lineColor: newLine.lineColor,
         topology: newLine.topology,
+        logoUrl: newLine.logoUrl.trim() || null,
         published: newLine.published,
       }),
     });
@@ -529,6 +598,7 @@ async function createLine() {
     const targetCode = newLine.code.trim();
     newLine.code = '';
     newLine.name = '';
+    newLine.logoUrl = '';
     await loadCities();
     emit('refresh-public');
     emit('open-editor', targetCity, targetCode);

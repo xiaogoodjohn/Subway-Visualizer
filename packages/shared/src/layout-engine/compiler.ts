@@ -11,6 +11,7 @@ import type {
   IRBufferStop,
   IRDepotBox,
   IRLabel,
+  IRPlatformRect,
   IRPortalArrow,
   IRStationNode,
   IRTrack,
@@ -77,15 +78,88 @@ function computeStationDepotReach(
   return { tapReach, footprintReach };
 }
 
+function estimateTextWidth(str: string, fontSize: number): number {
+  let w = 0;
+  for (const ch of str) {
+    w += /[\u4e00-\u9fa5（）【】、，。]/.test(ch) ? fontSize : fontSize * 0.58;
+  }
+  return Math.ceil(w);
+}
+
+function computeSidingMetrics(
+  f: Extract<Facility, { kind: 'siding' }>,
+  stationLabelHalfW: number,
+  baseClear: number,
+): {
+  hasPortal: boolean;
+  towardStation: boolean;
+  inwardClear: number;
+  startOffset: number;
+  endOffset: number;
+  advance: number;
+} {
+  const hasPortal = f.sidingType === 'connecting' && Boolean(f.targetLineName);
+  const portalExtra = hasPortal ? 18 + estimateTextWidth(f.targetLineName!, 11) : 0;
+  const endLabelExtra = !hasPortal && f.label ? 10 + estimateTextWidth(f.label, 10) : 0;
+  const secLabelW = f.label ? estimateTextWidth(f.label, 10) : 0;
+  const towardStation = f.facing === 'toward-station';
+
+  if (towardStation) {
+    const labelClear =
+      f.direction === 'out-down'
+        ? Math.max(0, stationLabelHalfW - baseClear + 10)
+        : 0;
+    const secExtra = hasPortal && f.label ? Math.max(0, secLabelW - f.length) : 0;
+    const inwardClear =
+      labelClear + Math.max(portalExtra, endLabelExtra, secExtra) + 8;
+    const startOffset = inwardClear + 24 + f.length;
+    const endOffset = inwardClear;
+    const advance = startOffset + 14;
+    return {
+      hasPortal,
+      towardStation,
+      inwardClear,
+      startOffset,
+      endOffset,
+      advance,
+    };
+  }
+
+  const outwardReach = Math.max(
+    24 + f.length + Math.max(14, portalExtra + 8, endLabelExtra + 8),
+    hasPortal && f.label ? 24 + secLabelW + 8 : 0,
+  );
+  return {
+    hasPortal,
+    towardStation,
+    inwardClear: 0,
+    startOffset: 0,
+    endOffset: 24 + f.length,
+    advance: outwardReach,
+  };
+}
+
 function estimateFacilityFootprint(
   facilities: Facility[],
   depotsForStation: Depot[],
   passingLoopsOnStation: Extract<Facility, { kind: 'passing-loop' }>[],
   facilityEndDepotsMap: Map<string, Depot[]>,
+  stationHalfWidth = 19,
+  hasInStationThrough = false,
+  stationLabelHalfW = 26,
 ): number {
-  let cursor = 34; // clearance from station node
+  const baseClear = Math.max(34, stationHalfWidth + 14);
+  let cursor = baseClear; // clearance from station node
   for (const pl of passingLoopsOnStation) {
     cursor = Math.max(cursor, pl.length / 2 + 24);
+  }
+  const hasInStation =
+    hasInStationThrough ||
+    facilities.some(
+      (f) => f.kind === 'center-track' && f.placement === 'in-station',
+    );
+  if (hasInStation) {
+    cursor = Math.max(cursor, stationHalfWidth + 22 + 10);
   }
   let nonCrossoverCursor = cursor;
   let crossoverCount = 0;
@@ -97,6 +171,9 @@ function estimateFacilityFootprint(
         crossoverCount++;
         break;
       case 'center-track': {
+        if (f.placement === 'in-station') {
+          break;
+        }
         const turnout = 22;
         const ret = f.trackLayout === 'through' || f.trackLayout === 'double-stub-return' || f.outerTracks ? 24 : 8;
         const centerEndCursor = cursor + turnout + f.length;
@@ -110,12 +187,14 @@ function estimateFacilityFootprint(
         }
         break;
       }
-      case 'siding':
-        cursor += 24 + f.length + 14;
+      case 'siding': {
+        const metrics = computeSidingMetrics(f, stationLabelHalfW, baseClear);
+        cursor += metrics.advance;
         nonCrossoverCursor = Math.max(nonCrossoverCursor, cursor);
         break;
+      }
       case 'tail-track':
-        cursor = Math.max(cursor, 34 + f.length);
+        cursor = Math.max(cursor, baseClear + f.length);
         break;
       case 'balloon-loop':
         cursor += f.radius * 2 + 28 + (f.throughTrack ? f.throughTrack.length + 48 : 0);
@@ -129,6 +208,7 @@ function estimateFacilityFootprint(
   }
   const nonCrossoverPreceding = Math.max(
     ...passingLoopsOnStation.map((pl) => pl.length / 2 + 24),
+    hasInStation ? stationHalfWidth + 22 + 10 : 0,
     0,
   );
   for (const d of depotsForStation) {
@@ -142,6 +222,129 @@ function estimateFacilityFootprint(
     }
   }
   return cursor;
+}
+
+function estimatePrimaryLabelHalfWidth(st: Station): number {
+  const nameHalf = Math.ceil(estimateTextWidth(st.name, 12.5) / 2);
+  const transferHalf =
+    st.transferLines.length > 0
+      ? Math.ceil(estimateTextWidth(`换乘${st.transferLines.join('、')}`, 10) / 2)
+      : 0;
+  return Math.max(nameHalf, transferHalf);
+}
+
+function buildStationPlatforms(
+  st: Station,
+  halfW: number,
+  hasPassUp: boolean,
+  hasPassDown: boolean,
+): {
+  platforms: IRPlatformRect[];
+  topY: number;
+  bottomY: number;
+  stackedUpperRail?: 'top' | 'bottom';
+  stackedTopFloor?: string;
+  stackedBottomFloor?: string;
+} {
+  if (st.type === 'ventilation_shaft') {
+    return {
+      platforms: [{ x: -10, y: -10, width: 20, height: 20, rx: 3 }],
+      topY: -10,
+      bottomY: 10,
+    };
+  }
+  const w = halfW * 2;
+  switch (st.platformType) {
+    case 'side':
+      return {
+        platforms: [
+          { x: -halfW, y: -21, width: w, height: 6, rx: 2 },
+          { x: -halfW, y: 15, width: w, height: 6, rx: 2 },
+        ],
+        topY: hasPassUp ? -28 : -21,
+        bottomY: hasPassDown ? 28 : 21,
+      };
+    case 'stacked': {
+      const upperRail = st.stackedUpperRail ?? 'top';
+      const [upperFloor, lowerFloor] = st.stackedFloorLabels ?? ['上层', '下层'];
+      const topIsUpper = upperRail === 'top';
+      return {
+        platforms: [
+          {
+            x: topIsUpper ? -halfW - 2 : -halfW + 4,
+            y: -6.5,
+            width: w - 2,
+            height: 5.5,
+            rx: 1.5,
+            layer: topIsUpper ? 'stacked-upper' : 'stacked-lower',
+          },
+          {
+            x: topIsUpper ? -halfW + 4 : -halfW - 2,
+            y: 1,
+            width: w - 2,
+            height: 5.5,
+            rx: 1.5,
+            layer: topIsUpper ? 'stacked-lower' : 'stacked-upper',
+          },
+        ],
+        topY: hasPassUp ? -28 : -23,
+        bottomY: hasPassDown ? 28 : 23,
+        stackedUpperRail: upperRail,
+        stackedTopFloor: topIsUpper ? upperFloor : lowerFloor,
+        stackedBottomFloor: topIsUpper ? lowerFloor : upperFloor,
+      };
+    }
+    case 'island-2side-3':
+      return {
+        platforms: [
+          { x: -halfW, y: -20, width: w, height: 5, rx: 1.5 },
+          { x: -halfW, y: -4.5, width: w, height: 9, rx: 2 },
+          { x: -halfW, y: 15, width: w, height: 5, rx: 1.5 },
+        ],
+        topY: hasPassUp ? -28 : -20,
+        bottomY: hasPassDown ? 28 : 20,
+      };
+    case 'double-island-4':
+      return {
+        platforms: [
+          { x: -halfW, y: -22, width: w, height: 8, rx: 2 },
+          { x: -halfW, y: 14, width: w, height: 8, rx: 2 },
+        ],
+        topY: hasPassUp ? -28 : -26,
+        bottomY: hasPassDown ? 28 : 26,
+      };
+    case 'double-island-3':
+      return {
+        platforms: [
+          { x: -halfW, y: -21, width: w, height: 7, rx: 2 },
+          { x: -halfW, y: 14, width: w, height: 7, rx: 2 },
+        ],
+        topY: hasPassUp ? -28 : -21,
+        bottomY: hasPassDown ? 28 : 21,
+      };
+    case 'double-island-reserved':
+      return {
+        platforms: [
+          { x: -halfW, y: -23, width: w, height: 9, rx: 2 },
+          { x: -halfW, y: 14, width: w, height: 9, rx: 2 },
+        ],
+        topY: hasPassUp ? -28 : -23,
+        bottomY: hasPassDown ? 28 : 23,
+      };
+    case 'single':
+      return {
+        platforms: [{ x: -halfW, y: 6, width: w, height: 7, rx: 2 }],
+        topY: -6,
+        bottomY: 13,
+      };
+    case 'island':
+    default:
+      return {
+        platforms: [{ x: -halfW, y: -5, width: w, height: 10, rx: 2.5 }],
+        topY: hasPassUp ? -28 : -12,
+        bottomY: hasPassDown ? 28 : 12,
+      };
+  }
 }
 
 function getFacilityGroupKey(stationId: string, side: 'west' | 'east'): string {
@@ -218,6 +421,7 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   // Group facilities by station & side, sorted by order
   const facGroupMap = new Map<string, { stationId: string; side: 'west' | 'east'; list: Facility[] }>();
   const passingLoopsByStation = new Map<string, Extract<Facility, { kind: 'passing-loop' }>[]>();
+  const inStationCenterByStation = new Map<string, Extract<Facility, { kind: 'center-track' }>[]>();
   const crossoverCountByGroup = new Map<string, number>();
 
   for (const f of data.facilities) {
@@ -236,10 +440,25 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       plList.push(f);
       passingLoopsByStation.set(f.stationId, plList);
     }
+    if (f.kind === 'center-track' && f.placement === 'in-station') {
+      const inList = inStationCenterByStation.get(f.stationId) ?? [];
+      inList.push(f);
+      inStationCenterByStation.set(f.stationId, inList);
+    }
   }
   for (const entry of facGroupMap.values()) {
     entry.list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
+
+  const getStationHalfWidth = (st: Station): number => {
+    if (st.type === 'ventilation_shaft') return 10;
+    const inStationList = inStationCenterByStation.get(st.id) ?? [];
+    if (inStationList.length > 0) {
+      const maxLen = Math.max(...inStationList.map((f) => f.length));
+      return Math.max(29, Math.min(42, Math.round(maxLen / 2)));
+    }
+    return 19;
+  };
 
   // Index depots by station/side and by facility-end target
   const depotStationMap = new Map<string, Depot[]>();
@@ -267,8 +486,102 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     const facs = facGroupMap.get(key)?.list ?? [];
     const deps = depotStationMap.get(key) ?? [];
     const pls = passingLoopsByStation.get(stationId) ?? [];
-    return estimateFacilityFootprint(facs, deps, pls, facilityEndDepotsMap);
+    const st = stationsById[stationId];
+    const halfW = st ? getStationHalfWidth(st) : 19;
+    const labelHalfW = st ? estimatePrimaryLabelHalfWidth(st) : 26;
+    const hasInStationThrough = (inStationCenterByStation.get(stationId) ?? []).some(
+      (f) => f.trackLayout === 'through',
+    );
+    const customReach =
+      side === 'west'
+        ? (singleCustomWestReach.get(stationId) ?? 0)
+        : (singleCustomEastReach.get(stationId) ?? 0);
+    return Math.max(
+      customReach,
+      estimateFacilityFootprint(facs, deps, pls, facilityEndDepotsMap, halfW, hasInStationThrough, labelHalfW),
+    );
   };
+
+  // Precompute cross-station labeled customTracks and single-station customTrack extents
+  const crossCustomTrackSpanMap = new Map<string, number>();
+  const singleCustomWestReach = new Map<string, number>();
+  const singleCustomEastReach = new Map<string, number>();
+  for (const ct of data.customTracks) {
+    if (ct.points.length < 2) continue;
+    const spanIds = [...new Set(ct.points.map((p) => p.stationId))];
+    if (spanIds.length === 1) {
+      const stId = spanIds[0];
+      const firstP = ct.points[0];
+      const lastP = ct.points[ct.points.length - 1];
+      let minDx = Math.min(...ct.points.map((p) => p.dx));
+      let maxDx = Math.max(...ct.points.map((p) => p.dx));
+      if (ct.label) {
+        const lblW = estimateTextWidth(ct.label, 10);
+        if (ct.labelPlacement === 'above-mid' || ct.labelPlacement === 'below-mid') {
+          const midDx = (minDx + maxDx) / 2;
+          minDx = Math.min(minDx, midDx - Math.ceil(lblW / 2));
+          maxDx = Math.max(maxDx, midDx + Math.ceil(lblW / 2));
+        } else if (Math.abs(lastP.trackSlot - firstP.trackSlot) * TRACK_SPACING > 4) {
+          minDx = Math.min(minDx, lastP.dx - Math.ceil(lblW / 2));
+          maxDx = Math.max(maxDx, lastP.dx + Math.ceil(lblW / 2));
+        } else if (lastP.dx < firstP.dx) {
+          minDx = Math.min(minDx, lastP.dx - lblW - 6);
+        } else {
+          maxDx = Math.max(maxDx, lastP.dx + lblW + 6);
+        }
+      }
+      if (minDx < 0) {
+        singleCustomWestReach.set(stId, Math.max(singleCustomWestReach.get(stId) ?? 0, -minDx));
+      }
+      if (maxDx > 0) {
+        singleCustomEastReach.set(stId, Math.max(singleCustomEastReach.get(stId) ?? 0, maxDx));
+      }
+    } else if (spanIds.length === 2 && ct.label) {
+      const [idA, idB] = spanIds;
+      const stA = stationsById[idA];
+      const stB = stationsById[idB];
+      const clearA = stA ? Math.max(getStationHalfWidth(stA), estimatePrimaryLabelHalfWidth(stA)) : 26;
+      const clearB = stB ? Math.max(getStationHalfWidth(stB), estimatePrimaryLabelHalfWidth(stB)) : 26;
+      const dxFirst = ct.points[0].dx;
+      const dxLast = ct.points[ct.points.length - 1].dx;
+      const ctHalfW = Math.ceil(estimateTextWidth(ct.label, 10) / 2);
+      const minSpan = 2 * (ctHalfW + Math.max(clearA, clearB) + 8) + Math.abs(dxFirst + dxLast);
+      const pairKey = `${idA}\0${idB}`;
+      const revKey = `${idB}\0${idA}`;
+      crossCustomTrackSpanMap.set(pairKey, Math.max(crossCustomTrackSpanMap.get(pairKey) ?? 0, minSpan));
+      crossCustomTrackSpanMap.set(revKey, Math.max(crossCustomTrackSpanMap.get(revKey) ?? 0, minSpan));
+    }
+  }
+  for (const seg of data.segments) {
+    if (seg.waypoints?.length) {
+      for (const wp of seg.waypoints) {
+        if (!stationsById[wp.stationId]) continue;
+        if (wp.dx < 0) {
+          singleCustomWestReach.set(
+            wp.stationId,
+            Math.max(singleCustomWestReach.get(wp.stationId) ?? 0, -wp.dx + 16),
+          );
+        }
+        if (wp.dx > 0) {
+          singleCustomEastReach.set(
+            wp.stationId,
+            Math.max(singleCustomEastReach.get(wp.stationId) ?? 0, wp.dx + 16),
+          );
+        }
+      }
+    }
+    if (!seg.label) continue;
+    const stA = stationsById[seg.source];
+    const stB = stationsById[seg.target];
+    const clearA = stA ? Math.max(getStationHalfWidth(stA), estimatePrimaryLabelHalfWidth(stA)) : 26;
+    const clearB = stB ? Math.max(getStationHalfWidth(stB), estimatePrimaryLabelHalfWidth(stB)) : 26;
+    const segHalfW = Math.ceil(estimateTextWidth(seg.label, 10) / 2);
+    const minSpan = 2 * (segHalfW + Math.max(clearA, clearB) + 8);
+    const pairKey = `${seg.source}\0${seg.target}`;
+    const revKey = `${seg.target}\0${seg.source}`;
+    crossCustomTrackSpanMap.set(pairKey, Math.max(crossCustomTrackSpanMap.get(pairKey) ?? 0, minSpan));
+    crossCustomTrackSpanMap.set(revKey, Math.max(crossCustomTrackSpanMap.get(revKey) ?? 0, minSpan));
+  }
 
   // Separate main-line stations (yLevel === 0) and branch-level stations (yLevel !== 0)
   const visibleStations = data.stations.filter((s) => !s.hide && s.type !== 'virtual_end');
@@ -303,7 +616,12 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
       const prev = mainStations[i - 1];
       const prevEast = getFootprint(prev.id, 'east');
       const currWest = getFootprint(st.id, 'west');
-      const span = Math.max(BASE_SPACING, prevEast + currWest + SAFE_GAP);
+      const labelSpan =
+        estimatePrimaryLabelHalfWidth(prev) +
+        estimatePrimaryLabelHalfWidth(st) +
+        16;
+      const customSpan = crossCustomTrackSpanMap.get(`${prev.id}\0${st.id}`) ?? 0;
+      const span = Math.max(BASE_SPACING, prevEast + currWest + SAFE_GAP, labelSpan, customSpan);
       cursorX += span;
     }
     stationPositions[st.id] = { x: cursorX, y: BASE_Y };
@@ -416,7 +734,19 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     const y2 = getTrackY(seg.target, seg.direction, seg.trackType);
 
     let points: Point2D[];
-    if (Math.abs(y1 - y2) < 0.5) {
+    if (seg.waypoints?.length) {
+      const resolvedWaypoints: Point2D[] = [];
+      for (const wp of seg.waypoints) {
+        if (!visibleStationIds.has(wp.stationId)) continue;
+        const wpPos = stationPositions[wp.stationId];
+        if (!wpPos) continue;
+        resolvedWaypoints.push({
+          x: wpPos.x + wp.dx,
+          y: wpPos.y + wp.trackSlot * TRACK_SPACING,
+        });
+      }
+      points = [{ x: sPos.x, y: y1 }, ...resolvedWaypoints, { x: tPos.x, y: y2 }];
+    } else if (Math.abs(y1 - y2) < 0.5) {
       points = [
         { x: sPos.x, y: y1 },
         { x: tPos.x, y: y2 },
@@ -452,6 +782,20 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         trackType: seg.trackType,
       },
     });
+
+    if (seg.label) {
+      const minPtY = Math.min(...points.map((p) => p.y));
+      labels.push({
+        id: `lbl_seg_${seg.id}`,
+        x: (sPos.x + tPos.x) / 2,
+        y: minPtY - 18,
+        text: seg.label,
+        anchor: 'middle',
+        priority: 'secondary',
+        italic: seg.style === 'abandoned',
+        colorHint: seg.style === 'abandoned' ? 'muted' : 'normal',
+      });
+    }
   }
 
   // Emit loop portals when topology is loop
@@ -565,10 +909,17 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     const yCenterUp = sPos.y - Y_CENTER_HALF;
     const yCenterDown = sPos.y + Y_CENTER_HALF;
 
-    let cursorDist = 36; // start outside the station circle
+    const stHalfW = getStationHalfWidth(st);
+    let cursorDist = Math.max(36, stHalfW + 16); // start outside the station platform
     const stationPassingLoops = passingLoopsByStation.get(stationId) ?? [];
     for (const pl of stationPassingLoops) {
       cursorDist = Math.max(cursorDist, pl.length / 2 + 24);
+    }
+    if (
+      facList.some((f) => f.kind === 'center-track' && f.placement === 'in-station') ||
+      (inStationCenterByStation.get(stationId) ?? []).some((f) => f.trackLayout === 'through')
+    ) {
+      cursorDist = Math.max(cursorDist, stHalfW + 22 + 10);
     }
     let maxFacilityReach = 0;
 
@@ -640,6 +991,105 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         cursorDist += 28;
         maxFacilityReach = Math.max(maxFacilityReach, cursorDist);
       } else if (f.kind === 'center-track') {
+        if (f.placement === 'in-station') {
+          const tapX = sPos.x + dir * (stHalfW + 22);
+          const mergeX = sPos.x + dir * (stHalfW + 6);
+          const endX =
+            f.trackLayout === 'through'
+              ? sPos.x - dir * (stHalfW + 6)
+              : sPos.x - dir * (stHalfW - 6);
+          const connectFrom = f.connectFrom ?? 'both';
+
+          if (connectFrom === 'both' || connectFrom === 'up') {
+            tracks.push({
+              id: `fac_${f.id}_in_up`,
+              entityKind: 'facility',
+              entityId: f.id,
+              label: f.note || `${st.name}站内停车线`,
+              points: [
+                { x: tapX, y: yUp },
+                { x: mergeX, y: yCenter },
+              ],
+              status: fStatus,
+              width: 2.5,
+              note: f.note,
+              meta: { kind: 'center-track', trackLayout: f.trackLayout, side, placement: 'in-station' },
+            });
+          }
+          if (connectFrom === 'both' || connectFrom === 'down') {
+            tracks.push({
+              id: `fac_${f.id}_in_down`,
+              entityKind: 'facility',
+              entityId: f.id,
+              label: f.note || `${st.name}站内停车线`,
+              points: [
+                { x: tapX, y: yDown },
+                { x: mergeX, y: yCenter },
+              ],
+              status: fStatus,
+              width: 2.5,
+              note: f.note,
+              meta: { kind: 'center-track', trackLayout: f.trackLayout, side, placement: 'in-station' },
+            });
+          }
+          tracks.push({
+            id: `fac_${f.id}_body`,
+            entityKind: 'facility',
+            entityId: f.id,
+            label: f.note || `${st.name}站内停车线`,
+            points: [
+              { x: mergeX, y: yCenter },
+              { x: endX, y: yCenter },
+            ],
+            status: fStatus,
+            width: 2.5,
+            note: f.note,
+            meta: { kind: 'center-track', trackLayout: f.trackLayout, side, placement: 'in-station' },
+          });
+
+          if (f.trackLayout === 'through') {
+            const farTapX = sPos.x - dir * (stHalfW + 22);
+            tracks.push(
+              {
+                id: `fac_${f.id}_out_up`,
+                entityKind: 'facility',
+                entityId: f.id,
+                label: f.note || `${st.name}站内通过式停车线`,
+                points: [
+                  { x: endX, y: yCenter },
+                  { x: farTapX, y: yUp },
+                ],
+                status: fStatus,
+                width: 2.5,
+                note: f.note,
+              },
+              {
+                id: `fac_${f.id}_out_down`,
+                entityKind: 'facility',
+                entityId: f.id,
+                label: f.note || `${st.name}站内通过式停车线`,
+                points: [
+                  { x: endX, y: yCenter },
+                  { x: farTapX, y: yDown },
+                ],
+                status: fStatus,
+                width: 2.5,
+                note: f.note,
+              },
+            );
+          } else {
+            pendingCenterBufferStops.push({
+              facilityId: f.id,
+              stops: [
+                { id: `bs_${f.id}`, x: endX, y: yCenter, dir: (-dir) as 1 | -1, status: fStatus },
+              ],
+            });
+          }
+
+          maxFacilityReach = Math.max(maxFacilityReach, stHalfW + 28);
+          continue;
+        }
+
         const startX = sPos.x + dir * cursorDist;
         const turnoutLen = 18;
         const connX = startX + dir * turnoutLen;
@@ -1015,10 +1465,11 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         const ySrc = f.fromTrack === 'up' ? yUp : yDown;
         const dyOut = f.direction === 'out-up' ? -24 : 24;
         const yTarget = ySrc + dyOut;
-        const span = Math.abs(dyOut) + f.length;
-        const towardStation = f.facing === 'toward-station';
+        const baseClear = Math.max(34, stHalfW + 14);
+        const metrics = computeSidingMetrics(f, estimatePrimaryLabelHalfWidth(st), baseClear);
+        const { hasPortal, towardStation } = metrics;
         const leadDir: 1 | -1 = (f.side === 'east') !== towardStation ? 1 : -1;
-        const startX = sPos.x + dir * (cursorDist + (towardStation ? span : 0));
+        const startX = sPos.x + dir * (cursorDist + metrics.startOffset);
         const turnoutX = startX + leadDir * Math.abs(dyOut);
         const endX = turnoutX + leadDir * f.length;
         const style = f.sidingType === 'abandoned' ? 'abandoned' : undefined;
@@ -1066,20 +1517,21 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         }
 
         if (f.label) {
-          const hasPortal = f.sidingType === 'connecting' && Boolean(f.targetLineName);
           labels.push({
             id: `lbl_fac_${f.id}`,
-            x: hasPortal ? (turnoutX + endX) / 2 : endX + leadDir * 6,
-            y: f.direction === 'out-up' ? yTarget - (hasPortal ? 10 : 8) : yTarget + (hasPortal ? 16 : 13),
+            x: hasPortal ? turnoutX : endX + leadDir * 6,
+            y: hasPortal
+              ? (f.direction === 'out-up' ? yTarget - 14 : yTarget + 21)
+              : (f.direction === 'out-up' ? yTarget - 8 : yTarget + 13),
             text: f.label,
-            anchor: hasPortal ? 'middle' : leadDir === -1 ? 'end' : 'start',
+            anchor: hasPortal ? (leadDir === 1 ? 'start' : 'end') : (leadDir === -1 ? 'end' : 'start'),
             priority: 'secondary',
             italic: f.sidingType === 'abandoned',
             colorHint: f.sidingType === 'abandoned' ? 'muted' : 'normal',
           });
         }
 
-        cursorDist += Math.abs(dyOut) + f.length + 14;
+        cursorDist += metrics.advance;
         maxFacilityReach = Math.max(maxFacilityReach, cursorDist);
       } else if (f.kind === 'balloon-loop') {
         const neckX = sPos.x + dir * Math.max(24, cursorDist - 2);
@@ -1688,21 +2140,76 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
         });
       }
 
+      if (ct.bufferStopAt === 'start' || ct.bufferStopAt === 'both') {
+        const p0 = pts[0];
+        const p1 = pts[1];
+        const dir: 1 | -1 = p0.x < p1.x ? -1 : 1;
+        bufferStops.push({
+          id: `bs_ct_${ct.id}_start`,
+          x: p0.x,
+          y: p0.y,
+          dir,
+          status: ct.status,
+        });
+      }
+      if (ct.bufferStopAt === 'end' || ct.bufferStopAt === 'both') {
+        const pLast = pts[pts.length - 1];
+        const pPrev = pts[pts.length - 2];
+        const dir: 1 | -1 = pLast.x >= pPrev.x ? 1 : -1;
+        bufferStops.push({
+          id: `bs_ct_${ct.id}_end`,
+          x: pLast.x,
+          y: pLast.y,
+          dir,
+          status: ct.status,
+        });
+      }
+
       if (ct.label) {
         const firstPt = pts[0];
         const lastPt = pts[pts.length - 1];
-        const endsUpward = lastPt.y < firstPt.y - 4;
-        const endsLeftward = lastPt.x < firstPt.x;
-        labels.push({
-          id: `lbl_ct_${ct.id}`,
-          x: endsUpward ? lastPt.x : endsLeftward ? lastPt.x - 6 : lastPt.x + 6,
-          y: endsUpward ? lastPt.y - 8 : lastPt.y + 4,
-          text: ct.label,
-          anchor: endsUpward ? 'middle' : endsLeftward ? 'end' : 'start',
-          priority: 'secondary',
-          italic: ct.style === 'abandoned',
-          colorHint: ct.style === 'abandoned' ? 'muted' : 'normal',
-        });
+        const distinctStations = new Set(ct.points.map((p) => p.stationId));
+        if (distinctStations.size >= 2) {
+          const minPtY = Math.min(...pts.map((p) => p.y));
+          labels.push({
+            id: `lbl_ct_${ct.id}`,
+            x: (firstPt.x + lastPt.x) / 2,
+            y: minPtY - 18,
+            text: ct.label,
+            anchor: 'middle',
+            priority: 'secondary',
+            italic: ct.style === 'abandoned',
+            colorHint: ct.style === 'abandoned' ? 'muted' : 'normal',
+          });
+        } else if (ct.labelPlacement === 'above-mid' || ct.labelPlacement === 'below-mid') {
+          const xs = pts.map((p) => p.x);
+          const ys = pts.map((p) => p.y);
+          const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+          labels.push({
+            id: `lbl_ct_${ct.id}`,
+            x: midX,
+            y: ct.labelPlacement === 'above-mid' ? Math.min(...ys) - 10 : Math.max(...ys) + 14,
+            text: ct.label,
+            anchor: 'middle',
+            priority: 'secondary',
+            italic: ct.style === 'abandoned',
+            colorHint: ct.style === 'abandoned' ? 'muted' : 'normal',
+          });
+        } else {
+          const endsUpward = lastPt.y < firstPt.y - 4;
+          const endsDownward = lastPt.y > firstPt.y + 4;
+          const endsLeftward = lastPt.x < firstPt.x;
+          labels.push({
+            id: `lbl_ct_${ct.id}`,
+            x: (endsUpward || endsDownward) ? lastPt.x : endsLeftward ? lastPt.x - 6 : lastPt.x + 6,
+            y: endsUpward ? lastPt.y - 8 : endsDownward ? lastPt.y + 13 : lastPt.y + 4,
+            text: ct.label,
+            anchor: (endsUpward || endsDownward) ? 'middle' : endsLeftward ? 'end' : 'start',
+            priority: 'secondary',
+            italic: ct.style === 'abandoned',
+            colorHint: ct.style === 'abandoned' ? 'muted' : 'normal',
+          });
+        }
       }
     }
   }
@@ -1721,17 +2228,89 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     if (sPos.y - tPos.y < -10) hasUpBranch.add(seg.target);
   }
 
+  const mainAndLoopTracks = tracks.filter(
+    (t) => t.isMainLine || t.meta?.kind === 'balloon-loop',
+  );
+
   for (const st of visibleStations) {
     const pos = stationPositions[st.id];
+    const halfW = getStationHalfWidth(st);
+    const pls = passingLoopsByStation.get(st.id) ?? [];
+    const hasPassUp = pls.some((pl) => pl.sides === 'both' || pl.sides === 'up-only');
+    const hasPassDown = pls.some((pl) => pl.sides === 'both' || pl.sides === 'down-only');
+    const hasPassingLoop = pls.length > 0;
+    const hasInStationTrack = (inStationCenterByStation.get(st.id)?.length ?? 0) > 0;
+    const {
+      platforms,
+      topY,
+      bottomY,
+      stackedUpperRail,
+      stackedTopFloor,
+      stackedBottomFloor,
+    } = buildStationPlatforms(
+      st,
+      halfW,
+      hasPassUp,
+      hasPassDown,
+    );
+
+    const connectedSegs = data.segments.filter(
+      (seg) => seg.source === st.id || seg.target === st.id,
+    );
+    const isSingleTrack =
+      st.platformType === 'single' ||
+      (connectedSegs.length > 0 &&
+        connectedSegs.every(
+          (seg) => seg.trackType === 'single' || seg.direction === 'up&down',
+        ));
+
+    let railCapWest = false;
+    let railCapEast = false;
+    if (st.type !== 'ventilation_shaft') {
+      let hasWestRail = false;
+      let hasEastRail = false;
+      for (const tr of mainAndLoopTracks) {
+        for (let i = 0; i < tr.points.length - 1; i++) {
+          const a = tr.points[i];
+          const b = tr.points[i + 1];
+          if (Math.min(a.y, b.y) > pos.y + 22 || Math.max(a.y, b.y) < pos.y - 22) {
+            continue;
+          }
+          const minSegX = Math.min(a.x, b.x);
+          const maxSegX = Math.max(a.x, b.x);
+          if (minSegX < pos.x - 1 && maxSegX >= pos.x - halfW + 1) {
+            hasWestRail = true;
+          }
+          if (maxSegX > pos.x + 1 && minSegX <= pos.x + halfW - 1) {
+            hasEastRail = true;
+          }
+        }
+      }
+      railCapWest = !hasWestRail;
+      railCapEast = !hasEastRail;
+    }
+
     stationsIR.push({
       id: st.id,
       name: st.name,
       x: pos.x,
       y: pos.y,
       radius: STATION_RADIUS,
+      halfWidth: halfW,
+      topY,
+      bottomY,
+      platforms,
+      hasInStationTrack,
+      hasPassingLoop,
+      railCapWest,
+      railCapEast,
+      isSingleTrack,
       status: st.status,
       type: st.type,
       platformType: st.platformType,
+      stackedUpperRail,
+      stackedTopFloor,
+      stackedBottomFloor,
       transferLines: st.transferLines,
       note: st.note,
       progress: st.progress,
@@ -1739,13 +2318,19 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     });
 
     const placeAbove = hasDownBranch.has(st.id) && !hasUpBranch.has(st.id);
+    const hasTransfer = st.transferLines.length > 0;
+    const labelY = placeAbove
+      ? pos.y + topY - (hasTransfer ? 23 : 10)
+      : pos.y + bottomY + 16;
     labels.push({
       id: `lbl_st_${st.id}`,
       x: pos.x,
-      y: placeAbove ? pos.y - 24 : pos.y + 30,
+      y: labelY,
       text: st.name,
       anchor: 'middle',
       priority: 'primary',
+      transferLines: hasTransfer ? st.transferLines : undefined,
+      placement: placeAbove ? 'above' : 'below',
     });
   }
 
@@ -1761,7 +2346,10 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     maxY = Math.max(maxY, y + pad);
   };
 
-  for (const s of stationsIR) expand(s.x, s.y, 44);
+  for (const s of stationsIR) {
+    expand(s.x - s.halfWidth, s.y + s.topY, 18);
+    expand(s.x + s.halfWidth, s.y + s.bottomY, 18);
+  }
   for (const t of tracks) for (const p of t.points) expand(p.x, p.y, 24);
   for (const d of depotsIR) {
     expand(d.x, d.y, 20);
@@ -1772,7 +2360,13 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
   for (const br of bridges) expand(br.x, br.y, br.width / 2 + 8);
   for (const to of turnouts) expand(to.x, to.y, 12);
   for (const lbl of labels) {
-    const estW = lbl.text.length * (lbl.priority === 'primary' ? 12 : 10);
+    const baseEstW = lbl.text.length * (lbl.priority === 'primary' ? 12.5 : 10);
+    const transferText = lbl.transferLines?.length
+      ? `换乘${lbl.transferLines.join('、')}`
+      : '';
+    const estW = transferText
+      ? Math.max(baseEstW, transferText.length * 10)
+      : baseEstW;
     if (lbl.anchor === 'middle') {
       expand(lbl.x - estW / 2, lbl.y, 14);
       expand(lbl.x + estW / 2, lbl.y, 14);
@@ -1782,6 +2376,9 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
     } else {
       expand(lbl.x - estW, lbl.y, 14);
       expand(lbl.x, lbl.y, 14);
+    }
+    if (transferText) {
+      expand(lbl.x, lbl.y + 16, 12);
     }
   }
 
