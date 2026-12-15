@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
-
-const sourceUrl = baiduArticle('天津轨道交通3号线', 24130067);
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine3Data: LineDataInput = {
   topology: 'linear',
@@ -214,14 +212,14 @@ export const tianjinLine3: SeedLine = {
       title: '高新区至南站段开通',
       targetType: 'station',
       targetId: 'nanzhan',
-      sourceUrl,
+      sourceUrl: 'https://www.sohu.com/a/913916194_121443915',
     },
     {
       eventDate: '2012-10-01',
       title: '小淀至高新区段开通',
       targetType: 'station',
       targetId: 'xiaodian',
-      sourceUrl,
+      sourceUrl: 'http://www.sasac.gov.cn/n2588025/n2588124/c16755786/content.html',
     },
   ],
 };

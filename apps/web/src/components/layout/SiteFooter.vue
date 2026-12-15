@@ -9,7 +9,7 @@
           alt="Logo"
           class="w-5 h-5 rounded object-contain bg-white p-0.5 border border-black/10"
         />
-        <span>中国地铁配线与施工进度 · 工程级 45° 可视化系统</span>
+        <span>中国地铁配线图集</span>
       </div>
 
       <div class="flex flex-wrap items-center justify-center gap-4 sm:gap-5">
@@ -17,7 +17,7 @@
           首页
         </router-link>
         <router-link to="/map/tianjin/line1" class="hover:text-[var(--m365-heading)] no-underline text-inherit">
-          配线画布
+          配线图
         </router-link>
         <router-link to="/about" class="hover:text-[var(--m365-heading)] no-underline text-inherit">
           项目介绍

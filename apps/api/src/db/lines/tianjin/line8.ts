@@ -1,8 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
-
-const sourceUrl = baiduArticle('天津轨道交通8号线', 53448721);
-const phaseOneSource = baiduArticle('天津地铁8号线一期工程', 69346745);
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine8Data: LineDataInput = {
   topology: 'linear',
@@ -15,8 +12,8 @@ const tianjinLine8Data: LineDataInput = {
     { id: 'lvshuigongyuan', name: '绿水公园', status: '运营中', note: '原8号线一期工程西端起点，西侧设双股折返存车线' },
     { id: 'lanpinglu', name: '兰坪路', status: '运营中' },
     { id: 'anshanxidao', name: '鞍山西道', status: '运营中', transferLines: ['6号线'], note: '换乘 6号线' },
-    { id: 'nanfenglu', name: '南丰路', status: '运营中' },
-    { id: 'tiandaliulitai', name: '天津大学六里台', status: '运营中', transferLines: ['7号线'], note: '换乘 7号线（开通初期暂行站外换乘，待换乘通道建成）；西侧设预留7号线联络线' },
+    { id: 'nanfenglu', name: '南丰路', status: '运营中', note: 'G出入口于2026年12月12日开通，地下直连天津中医一附院南开院区门诊楼' },
+    { id: 'tiandaliulitai', name: '天津大学六里台', status: '运营中', transferLines: ['7号线'], note: '换乘 7号线（初期暂行站外换乘，换乘通道列入2027年建成目标）；西侧设预留7号线联络线' },
     { id: 'xikanglu', name: '西康路', status: '运营中', transferLines: ['3号线'], note: '换乘 3号线' },
     { id: 'chengdoudao', name: '成都道', status: '运营中' },
     { id: 'machangdao', name: '马场道', status: '运营中' },
@@ -138,10 +135,32 @@ export const tianjinLine8: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine8Data),
   milestones: [
-    { eventDate: '2026-11-28', title: '中北至渌水道开通，贯通咸水沽西', targetType: 'station', targetId: 'zhongbei', sourceUrl },
-    { eventDate: '2025-06-11', title: '一期及延伸线盾构区间全部贯通', targetType: 'line', sourceUrl: phaseOneSource },
-    { eventDate: '2021-12-28', title: '渌水道至咸水沽西以6号线二期名义开通', targetType: 'station', targetId: 'lushuidao', sourceUrl },
-    { eventDate: '2021-04-22', title: '长泰河东至渌水道区间左线贯通', targetType: 'station', targetId: 'changtaihedong', sourceUrl },
-    { eventDate: '2021-02-28', title: '南段隧道全线贯通', targetType: 'line', sourceUrl },
+    {
+      eventDate: '2026-12-12',
+      title: '南丰路站G出入口开通，地下直连天津中医一附院南开院区',
+      targetType: 'station',
+      targetId: 'nanfenglu',
+      sourceUrl: 'https://jinwanbaoepaper.enorth.com.cn/jwb/html/2026-12/13/content_87655_4103459.htm',
+    },
+    {
+      eventDate: '2026-11-28',
+      title: '一期及延伸线中北至渌水道开通，与原6号线二期贯通至咸水沽西',
+      targetType: 'station',
+      targetId: 'zhongbei',
+      sourceUrl: 'http://tj.people.com.cn/n2/2026/1128/c375366-41763890.html',
+    },
+    {
+      eventDate: '2025-06-11',
+      title: '一期及延伸线全线盾构隧道双线贯通',
+      targetType: 'line',
+      sourceUrl: 'https://www.news.cn/local/20250611/6f3bec08a5004e92abf77f564c813da0/c.html',
+    },
+    {
+      eventDate: '2021-12-28',
+      title: '渌水道至咸水沽西以6号线二期名义开通初期运营',
+      targetType: 'station',
+      targetId: 'lushuidao',
+      sourceUrl: 'http://tj.people.com.cn/n2/2021/1227/c375366-35069529.html',
+    },
   ],
 };

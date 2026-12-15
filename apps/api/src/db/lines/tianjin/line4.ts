@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('天津地铁4号线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine4Data: LineDataInput = {
   topology: 'linear',
@@ -19,15 +17,15 @@ const tianjinLine4Data: LineDataInput = {
     { id: 'nancang', name: '南仓', status: '运营中', platformType: 'island' },
     { id: 'tianmu', name: '天穆', status: '运营中', platformType: 'island' },
     { id: 'liutan', name: '柳滩', status: '运营中', platformType: 'side', note: '双侧式站台，站内中央设存车/通过线' },
-    { id: 'baimiao', name: '白庙', status: '运营中', platformType: 'island' },
-    { id: 'beiyangqiao', name: '北洋桥', status: '运营中', platformType: 'island' },
+    { id: 'baimiao', name: '白庙', status: '运营中', platformType: 'island', note: 'B出入口主体及顶管完工，推进设备安装与装修（列入2027年建成目标）' },
+    { id: 'beiyangqiao', name: '北洋桥', status: '运营中', platformType: 'island', note: 'B出入口建设中（列入2027年建成目标）' },
     { id: 'xigugongyuan', name: '西沽公园', status: '运营中', platformType: 'island', note: '北段小交路折返站，东侧起往西站受中段条件限制暂行单线双向过渡运营' },
     { id: 'xiyuzhuang', name: '西于庄', status: '运营中', platformType: 'island', note: '工程名同城商务区（西于庄）站；北段初期运营期间暂单线双向通行' },
     { id: 'xizhan', name: '西站', status: '运营中', platformType: 'island', transferLines: ['1号线', '6号线'], note: '北段当前终点站，换乘 1号线、6号线；南端预留衔接4号线中段' },
 
     // 中段 / 南段调整工程（西站—东南角，建设推进中）
-    { id: 'hebeidajie', name: '河北大街', status: '主体结构封顶', platformType: 'island', note: '4号线中段（南段调整工程），车站主体结构已基本完成，推进附属结构及盾构筹备' },
-    { id: 'dongbeijiao', name: '东北角', status: '围护施工', platformType: 'island', transferLines: ['7号线'], note: '4号线中段核心换乘枢纽（远期换乘 7号线、预留 12号线），推进地连墙围护结构施工' },
+    { id: 'hebeidajie', name: '河北大街', status: '主体结构封顶', platformType: 'island', note: '4号线中段（南段调整工程），车站主体结构施工已完成，推进附属结构及盾构筹备' },
+    { id: 'dongbeijiao', name: '东北角', status: '围护施工', platformType: 'island', transferLines: ['7号线'], note: '4号线中段换乘枢纽（换乘 7号线、预留 12号线），4号线部分地连墙已完工，转入基底加固施工' },
 
     // 南段（东南角—新兴村，2021-12-28 开通运营）
     { id: 'dongnanjiao', name: '东南角', status: '运营中', platformType: 'island', transferLines: ['2号线'], note: '南段当前终点站，换乘 2号线；北侧预留衔接4号线中段' },
@@ -217,21 +215,32 @@ export const tianjinLine4: SeedLine = {
   data: LineDataSchema.parse(tianjinLine4Data),
   milestones: [
     {
+      eventDate: '2026-11-22',
+      title: '河北大街站主体结构完工，东北角站地连墙完工转入基底加固',
+      targetType: 'station',
+      targetId: 'dongbeijiao',
+      sourceUrl: 'https://tieba.baidu.com/p/6575491119',
+    },
+    {
+      eventDate: '2026-09-20',
+      title: '南段调整工程东北角站首幅地下连续墙启动施工',
+      targetType: 'station',
+      targetId: 'dongbeijiao',
+      sourceUrl: 'https://www.chnrailway.com/index/shows?catid=10&id=33476',
+    },
+    {
       eventDate: '2025-07-08',
-      title: '北段小街至西站开通',
+      title: '北段小街至西站正式开通初期运营',
       targetType: 'station',
       targetId: 'xiaojie',
-      sourceUrl,
+      sourceUrl: 'http://www.sasac.gov.cn/n2588025/n2588124/c33941984/content.html',
     },
-    { eventDate: '2024-01-24', title: '中段环评征求意见稿公开', targetType: 'line', sourceUrl },
-    { eventDate: '2022-11-15', title: '延吉道站主体结构封顶', targetType: 'station', targetId: 'yanjidao', sourceUrl: baiduArticle('延吉道站', 24261992) },
     {
       eventDate: '2021-12-28',
-      title: '南段东南角至新兴村开通',
+      title: '南段东南角至新兴村开通初期运营',
       targetType: 'station',
       targetId: 'dongnanjiao',
-      sourceUrl,
+      sourceUrl: 'https://www.tjyun.com/system/2021/12/28/052191287.shtml',
     },
-    { eventDate: '2021-08-25', title: '南段启动空载试运行', targetType: 'line', sourceUrl: baiduArticle('天津地铁4号线', 0) },
   ],
 };

@@ -1,5 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinJinjingData: LineDataInput = {
   topology: 'linear',
@@ -206,8 +206,13 @@ export const tianjinJinjing: SeedLine = {
       title: '京华东道至团泊医学园开通',
       targetType: 'station',
       targetId: 'tuanboyixueyuan',
-      sourceUrl: wikipediaArticle('天津轨道交通津静线'),
+      sourceUrl: 'https://www.crecg.com/web/xwzx61/zfgsdt39/2025021110093571181/index.html',
     },
-    { eventDate: '2021-02-11', title: '津静线首开段开工', targetType: 'line', sourceUrl: wikipediaArticle('天津轨道交通津静线') },
+    {
+      eventDate: '2021-02-11',
+      title: '津静线首开段开工',
+      targetType: 'line',
+      sourceUrl: 'https://www.tjyun.com/system/2021/02/11/051008034.shtml',
+    },
   ],
 };

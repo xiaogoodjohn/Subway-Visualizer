@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
-
-const sourceUrl = baiduArticle('天津轨道交通2号线', 24068158);
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine2Data: LineDataInput = {
   topology: 'linear',
@@ -209,10 +207,11 @@ export const tianjinLine2: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine2Data),
   milestones: [
-    { eventDate: '2014-08-28', title: '空港经济区至滨海国际机场段开通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl },
-    { eventDate: '2014-02-28', title: '东延段轨道贯通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl },
-    { eventDate: '2013-08-28', title: '曹庄至空港经济区贯通运营', targetType: 'line', sourceUrl },
-    { eventDate: '2012-12-24', title: '建国道至天津站区间隧道贯通', targetType: 'station', targetId: 'jianguodaoyifengqu', sourceUrl },
-    { eventDate: '2012-07-01', title: '一期东西两段分段试运营', targetType: 'line', sourceUrl },
+    { eventDate: '2026-12-14', title: '新信号系统列入2027年底前投用目标，最小间隔缩至3分钟', targetType: 'line', sourceUrl: 'https://tieba.baidu.com/p/11293130205' },
+    { eventDate: '2014-08-28', title: '空港经济区至滨海国际机场段开通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl: 'https://news.ifeng.com/c/7fngAt0j8K6' },
+    { eventDate: '2014-02-28', title: '东延段轨道贯通', targetType: 'station', targetId: 'binhaiguojijichang', sourceUrl: 'https://news.ifeng.com/c/7fngAt0j8K6' },
+    { eventDate: '2013-08-28', title: '曹庄至空港经济区贯通运营', targetType: 'line', sourceUrl: 'http://politics.people.com.cn/n/2013/0828/c70731-22722291.html' },
+    { eventDate: '2012-12-24', title: '建国道至天津站区间隧道贯通', targetType: 'station', targetId: 'jianguodaoyifengqu', sourceUrl: 'http://politics.people.com.cn/n/2013/0828/c70731-22722291.html' },
+    { eventDate: '2012-07-01', title: '一期东西两段分段试运营', targetType: 'line', sourceUrl: 'https://big5.cctv.com/gate/big5/news.cntv.cn/20120701/104427.shtml' },
   ],
 };

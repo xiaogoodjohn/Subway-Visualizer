@@ -1,7 +1,5 @@
 import { type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('北京城市副中心M101线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 // M101 线一期：商务园—张家湾东，18.1 公里 14 站，均地下，富豪村停车场 1 座。
 // 站台形式与车站类型取自 2023 年一期环评表 2-1-2；渡线、交路与折返配线取自 2022 征求意见稿（2.1.1.8/2.1.3.1/表 2-1-8）与 2023 正式版（7.2.2.3）。
@@ -84,13 +82,13 @@ export const beijingLineM101: SeedLine = {
   published: true,
   data: beijingLineM101Data,
   milestones: [
-    { eventDate: '2022-01-11', title: '列入三期建设规划', description: 'M101 一期列为北京市轨道交通第三期建设规划（2022—2027）10 个建设项目之一。', targetType: 'line', sourceUrl },
-    { eventDate: '2022-03-16', title: '一期环评第一次公示', targetType: 'line', sourceUrl },
-    { eventDate: '2022-04-18', title: '一期环评第二次公示', description: '征求意见稿明确初期采用 2:1 大小交路方案及车站配线、暗挖渡线设置。', targetType: 'line', sourceUrl },
-    { eventDate: '2023-05-26', title: '正式版环评公示', description: '一期里程调整为 18.1 公里，设 14 站，富豪村停车场 1 座。', targetType: 'line', sourceUrl },
-    { eventDate: '2024-12-10', title: '一期工程全面开工建设', description: '01 合同段通顺路站率先开展地下连续墙围护结构施工。', targetType: 'station', targetId: 'tongshunlu', sourceUrl },
-    { eventDate: '2025-12-29', title: '张家湾站主体结构封顶', description: '全线 12 座新建车站中首座主体结构封顶车站。', targetType: 'station', targetId: 'zhangjiawan', sourceUrl },
-    { eventDate: '2026-09-15', title: '委托运营启动公开招标', description: '委托运营期 30 年；计划 2028 年底开通，初期 4A 编组。', targetType: 'line', sourceUrl },
-    { eventDate: '2026-11-05', title: '委托运营中标候选人公示', description: '京城地铁与北京市地铁运营有限公司联合体中标委托运营项目，委托期 30 年。', targetType: 'line', sourceUrl },
+    { eventDate: '2022-01-11', title: '列入三期建设规划', description: 'M101 一期列为北京市轨道交通第三期建设规划（2022—2027）10 个建设项目之一。', targetType: 'line', sourceUrl: 'https://xinwen.bjd.com.cn/content/s62c827abe4b0cd8d0ea656b7.html' },
+    { eventDate: '2022-03-16', title: '一期环评第一次公示', targetType: 'line', sourceUrl: 'https://xinwen.bjd.com.cn/content/s62c827abe4b0cd8d0ea656b7.html' },
+    { eventDate: '2022-04-18', title: '一期环评第二次公示', description: '征求意见稿明确初期采用 2:1 大小交路方案及车站配线、暗挖渡线设置。', targetType: 'line', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202204/t20220420_2681809.html' },
+    { eventDate: '2023-05-26', title: '正式版环评公示', description: '一期里程调整为 18.1 公里，设 14 站，富豪村停车场 1 座。', targetType: 'line', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202204/t20220420_2681809.html' },
+    { eventDate: '2024-12-10', title: '一期工程全面开工建设', description: '01 合同段通顺路站率先开展地下连续墙围护结构施工。', targetType: 'station', targetId: 'tongshunlu', sourceUrl: 'http://bj.people.com.cn/n2/2024/1210/c14540-41070959.html' },
+    { eventDate: '2025-12-29', title: '张家湾站主体结构封顶', description: '全线 12 座新建车站中首座主体结构封顶车站。', targetType: 'station', targetId: 'zhangjiawan', sourceUrl: 'https://www.ditiee.com/thread-1617-1-1.html' },
+    { eventDate: '2026-09-15', title: '委托运营启动公开招标', description: '委托运营期 30 年；计划 2028 年底开通，初期 4A 编组。', targetType: 'line', sourceUrl: 'https://www.bjnews.com.cn/detail/1795845968129760.html' },
+    { eventDate: '2026-11-05', title: '委托运营中标候选人公示', description: '京城地铁与北京市地铁运营有限公司联合体中标委托运营项目，委托期 30 年。', targetType: 'line', sourceUrl: 'https://www.bjnews.com.cn/detail/1795845968129760.html' },
   ],
 };

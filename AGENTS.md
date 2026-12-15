@@ -15,4 +15,4 @@
 
 - Build `@subway/shared` before testing changes to its schema or compiler: `npm run build -w @subway/shared`, then `npm test`. Use `npm run build` for full type and production build checks.
 - Use Chrome DevTools for browser debugging and visual verification. Prefer the Chrome DevTools MCP when available or the local `chrome-devtools` CLI. The development UI is at `http://localhost:3000`, with API on port `3001`.
-- Do not run `npm run seed` against a database with edits you need to preserve: explicit seeding overwrites matching line diagrams. See the startup sync and isolated database notes in [ARCHITECTURE.md](ARCHITECTURE.md#3-内置数据同步与数据库安全).
+- Do not run `npm run seed` against a database with edits you need to preserve: explicit seeding overwrites matching line diagrams. Startup sync performs 3-way merge via `seed_baselines` (preserving webpage edits), and `npm run db:diff` inspects local DB manual edits read-only before or after code changes. See [ARCHITECTURE.md](ARCHITECTURE.md#3-内置数据同步与数据库安全).

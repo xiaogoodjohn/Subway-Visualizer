@@ -63,6 +63,7 @@ describe('Subway API Integration Tests', () => {
     expect(overview.json().cities).toHaveLength(3);
     expect(typeof overview.json().milestoneCount).toBe('number');
     expect(typeof overview.json().approvedSubmissionCount).toBe('number');
+    expect('sourceUrl' in overview.json().recentMilestones[0]).toBe(true);
     expect(Array.isArray(overview.json().milestonesByCity?.tianjin)).toBe(true);
     expect(Array.isArray(overview.json().milestonesByCity?.beijing)).toBe(true);
     expect(typeof overview.json().milestoneCountByCity?.tianjin).toBe('number');
@@ -158,7 +159,7 @@ describe('Subway API Integration Tests', () => {
       expect(response.milestones.map((m: { title: string }) => m.title)).not.toContain('Obsolete seed');
       expect(response.milestones.find((m: { title: string }) => m.title === 'Manual note')?.id).toBe(Number(lastInsertRowid));
       expect(response.milestones.find((m: { targetId: string }) => m.targetId === 'xinhualu')?.sourceUrl)
-        .toMatch(/^https:\/\/zh\.wikipedia\.org\/wiki\//);
+        .toMatch(/^https:\/\/www\.tj\.gov\.cn\//);
       updateSeedReferences();
       const repeated = await app.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
       expect(repeated.json().milestones).toEqual(response.milestones);
@@ -587,5 +588,118 @@ describe('Subway API Integration Tests', () => {
     await app.inject({ method: 'DELETE', url: `/api/admin/users/${editorId}`, headers: { cookie: adminCookie } });
     await app.inject({ method: 'DELETE', url: `/api/admin/users/${customUserId}`, headers: { cookie: adminCookie } });
     await app.inject({ method: 'DELETE', url: '/api/admin/roles/sub_observer', headers: { cookie: adminCookie } });
+  });
+
+  it('three-way merges seed updates with manual /admin edits and reconstructs legacy baselines', async () => {
+    const b1Row = sqlite
+      .prepare("SELECT id, current_data_json, status_summary_json, updated_at FROM lines WHERE city_code = 'tianjin' AND code = 'lineB1'")
+      .get() as { id: number; current_data_json: string; status_summary_json: string; updated_at: string };
+    const origRevs = sqlite
+      .prepare('SELECT version, data_json, change_note, operator_id, created_at FROM line_revisions WHERE line_id = ? ORDER BY version ASC')
+      .all(b1Row.id) as Array<{ version: number; data_json: string; change_note: string; operator_id: number | null; created_at: string }>;
+    const origBaseline = sqlite
+      .prepare('SELECT seed_hash, seed_data_json, updated_at FROM seed_baselines WHERE line_id = ?')
+      .get(b1Row.id) as { seed_hash: string; seed_data_json: string; updated_at: string } | undefined;
+
+    try {
+      // 1. Simulate older baseline where xinchengsi did not exist and ct_waitangongyuan_e was 未施工
+      const currentSeed = JSON.parse(b1Row.current_data_json);
+      const olderSeed = structuredClone(currentSeed);
+      olderSeed.directions.down = 'xinchengyi';
+      olderSeed.stations = olderSeed.stations.filter(
+        (s: { id: string }) => !['xinchenger', 'xinchengsan', 'xinchengsi'].includes(s.id),
+      );
+      olderSeed.segments = olderSeed.segments.filter(
+        (s: { target: string }) => !['xinchenger', 'xinchengsan', 'xinchengsi'].includes(s.target),
+      );
+      olderSeed.facilities = olderSeed.facilities.filter((f: { id: string }) => f.id !== 'tail_xinchengsi_e');
+      olderSeed.depots = olderSeed.depots.filter((d: { id: string }) => d.id !== 'd_yantian');
+      const oldWtgFac = olderSeed.facilities.find((f: { id: string }) => f.id === 'ct_waitangongyuan_e');
+      oldWtgFac.status = '未施工';
+      const olderSeedJson = JSON.stringify(olderSeed);
+
+      // Admin edits ct_waitangongyuan_e on the older diagram via /admin
+      const localDraft = structuredClone(olderSeed);
+      localDraft.facilities.find((f: { id: string }) => f.id === 'ct_waitangongyuan_e').status = '装修';
+      const saveRes = await app.inject({
+        method: 'PUT',
+        url: '/api/admin/lines/tianjin/lineB1/data',
+        headers: { cookie: adminCookie },
+        payload: { data: localDraft, changeNote: '网页端修改外滩公园存车线状态' },
+      });
+      expect(saveRes.statusCode).toBe(200);
+
+      sqlite
+        .prepare('UPDATE seed_baselines SET seed_hash = ?, seed_data_json = ? WHERE line_id = ?')
+        .run('outdated-hash', olderSeedJson, b1Row.id);
+
+      updateSeedReferences();
+
+      const afterMerge = await app.inject({ method: 'GET', url: '/api/lines/tianjin/lineB1' });
+      expect(afterMerge.statusCode).toBe(200);
+      const mergedData = afterMerge.json().data;
+      expect(mergedData.directions.down).toBe('xinchengsi');
+      expect(mergedData.stations.some((s: { id: string }) => s.id === 'xinchengsi')).toBe(true);
+      expect(mergedData.depots.some((d: { id: string }) => d.id === 'd_yantian')).toBe(true);
+      expect(mergedData.facilities.find((f: { id: string }) => f.id === 'ct_waitangongyuan_e')?.status).toBe('装修');
+
+      const revsAfterMerge = await app.inject({
+        method: 'GET',
+        url: '/api/admin/lines/tianjin/lineB1/revisions',
+        headers: { cookie: adminCookie },
+      });
+      expect(revsAfterMerge.json()[0].changeNote).toContain('合并同步内置配线更新');
+
+      // Idempotent on repeat
+      const revCountBefore = revsAfterMerge.json().length;
+      updateSeedReferences();
+      const revsRepeat = await app.inject({
+        method: 'GET',
+        url: '/api/admin/lines/tianjin/lineB1/revisions',
+        headers: { cookie: adminCookie },
+      });
+      expect(revsRepeat.json()).toHaveLength(revCountBefore);
+
+      // 2. Legacy DB without seed_baselines row: reconstruct base from rev 1
+      sqlite.prepare('DELETE FROM seed_baselines WHERE line_id = ?').run(b1Row.id);
+      sqlite.prepare('DELETE FROM line_revisions WHERE line_id = ?').run(b1Row.id);
+      sqlite.prepare(
+        "INSERT INTO line_revisions (line_id, version, data_json, change_note, operator_id, created_at) VALUES (?, 1, ?, '初始迁移导入（基于原有线路数据）', NULL, '2026-12-14T00:00:00.000Z')",
+      ).run(b1Row.id, olderSeedJson);
+      const localJson = JSON.stringify(localDraft);
+      sqlite.prepare(
+        "INSERT INTO line_revisions (line_id, version, data_json, change_note, operator_id, created_at) VALUES (?, 2, ?, '更新配线与施工状态', 1, '2026-12-15T03:05:00.875Z')",
+      ).run(b1Row.id, localJson);
+      sqlite.prepare('UPDATE lines SET current_data_json = ? WHERE id = ?').run(localJson, b1Row.id);
+
+      updateSeedReferences();
+
+      const afterLegacy = await app.inject({ method: 'GET', url: '/api/lines/tianjin/lineB1' });
+      expect(afterLegacy.json().data.stations.some((s: { id: string }) => s.id === 'xinchengsi')).toBe(true);
+      expect(
+        afterLegacy.json().data.facilities.find((f: { id: string }) => f.id === 'ct_waitangongyuan_e')?.status,
+      ).toBe('装修');
+      const rebuiltBaseline = sqlite.prepare('SELECT seed_hash FROM seed_baselines WHERE line_id = ?').get(b1Row.id) as
+        | { seed_hash: string }
+        | undefined;
+      expect(rebuiltBaseline?.seed_hash).toBeTruthy();
+    } finally {
+      sqlite
+        .prepare('UPDATE lines SET current_data_json = ?, status_summary_json = ?, updated_at = ? WHERE id = ?')
+        .run(b1Row.current_data_json, b1Row.status_summary_json, b1Row.updated_at, b1Row.id);
+      sqlite.prepare('DELETE FROM line_revisions WHERE line_id = ?').run(b1Row.id);
+      const insRev = sqlite.prepare(
+        'INSERT INTO line_revisions (line_id, version, data_json, change_note, operator_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      );
+      for (const r of origRevs) {
+        insRev.run(b1Row.id, r.version, r.data_json, r.change_note, r.operator_id, r.created_at);
+      }
+      sqlite.prepare('DELETE FROM seed_baselines WHERE line_id = ?').run(b1Row.id);
+      if (origBaseline) {
+        sqlite
+          .prepare('INSERT INTO seed_baselines (line_id, seed_hash, seed_data_json, updated_at) VALUES (?, ?, ?, ?)')
+          .run(b1Row.id, origBaseline.seed_hash, origBaseline.seed_data_json, origBaseline.updated_at);
+      }
+    }
   });
 });

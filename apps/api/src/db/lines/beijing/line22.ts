@@ -1,7 +1,5 @@
 import { type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('北京地铁22号线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 // 22 号线（平谷线）为市域快线，采用左侧行车（维基车站表「开门方向：左侧」）。
 // 站序自西向东；东行为下行居图上股，西行为上行居图下股，故 upRail = 'bottom'（上行为图下股）。
@@ -106,15 +104,15 @@ export const beijingLine22: SeedLine = {
   published: true,
   data: beijingLine22Data,
   milestones: [
-    { eventDate: '2016-12-24', title: '徐辛庄至平谷段首次开工', description: '原方案西起东风北桥，全长 74 公里设 12 站。', targetType: 'line', sourceUrl },
-    { eventDate: '2019-12-05', title: '二期规划调整批复', description: '国家发改委批复调整方案，走向与设站改为经城市副中心的现方案。', targetType: 'line', sourceUrl },
-    { eventDate: '2020-04-28', title: '马坊至马昌营段复工', description: '平谷段方案稳定区段率先复工。', targetType: 'station', targetId: 'machangying', sourceUrl },
-    { eventDate: '2021-06-26', title: '河北三河段正式开工', description: '京冀首条跨省域地铁河北段推进现场会举行并开工。', targetType: 'station', targetId: 'yanjiao', sourceUrl },
-    { eventDate: '2023-12-12', title: '管庄站主体结构封顶', description: '22 号线朝阳段首座地下车站实现主体结构封顶。', targetType: 'station', targetId: 'guanzhuang', sourceUrl },
-    { eventDate: '2024-05-11', title: '线路一体化规划方案公示', description: '全长约 82 公里设 22 站；车辆基地由高楼镇调整至燕郊镇。', targetType: 'depot', targetId: 'd_yanjiao', sourceUrl },
-    { eventDate: '2025-08-13', title: '委托运营中标结果公示', description: '北京市轨道交通运营管理有限公司承担 22 号线委托运营。', targetType: 'line', sourceUrl },
-    { eventDate: '2026-07-20', title: '河北段站名公布', description: '燕郊南站复名燕郊站，其余站名不变。', targetType: 'station', targetId: 'yanjiao', sourceUrl },
-    { eventDate: '2026-08-25', title: '红庙至平谷空载试运行', description: '京冀首条跨省域地铁启动空载试运行，最高时速 160 公里。', targetType: 'line', sourceUrl },
-    { eventDate: '2026-09-21', title: '北京段站名公布', description: '慈云寺桥站定名慈云寺站，农业中关村站复名马昌营站。', targetType: 'station', targetId: 'ciyunsi', sourceUrl },
+    { eventDate: '2016-12-24', title: '徐辛庄至平谷段首次开工', description: '原方案西起东风北桥，全长 74 公里设 12 站。', targetType: 'line', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051311.html' },
+    { eventDate: '2019-12-05', title: '二期规划调整批复', description: '国家发改委批复调整方案，走向与设站改为经城市副中心的现方案。', targetType: 'line', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051311.html' },
+    { eventDate: '2020-04-28', title: '马坊至马昌营段复工', description: '平谷段方案稳定区段率先复工。', targetType: 'station', targetId: 'machangying', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051311.html' },
+    { eventDate: '2021-06-26', title: '河北三河段正式开工', description: '京冀首条跨省域地铁河北段推进现场会举行并开工。', targetType: 'station', targetId: 'yanjiao', sourceUrl: 'http://he.people.com.cn/n2/2021/0627/c192235-34796288.html' },
+    { eventDate: '2023-12-12', title: '管庄站主体结构封顶', description: '22 号线朝阳段首座地下车站实现主体结构封顶。', targetType: 'station', targetId: 'guanzhuang', sourceUrl: 'http://bj.people.com.cn/n2/2023/1212/c14540-40675501.html' },
+    { eventDate: '2024-05-11', title: '线路一体化规划方案公示', description: '全长约 82 公里设 22 站；车辆基地由高楼镇调整至燕郊镇。', targetType: 'depot', targetId: 'd_yanjiao', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051311.html' },
+    { eventDate: '2025-08-13', title: '委托运营中标结果公示', description: '北京市轨道交通运营管理有限公司承担 22 号线委托运营。', targetType: 'line', sourceUrl: 'http://bj.people.com.cn/n2/2026/0825/c14540-41677015.html' },
+    { eventDate: '2026-07-20', title: '河北段站名公布', description: '燕郊南站复名燕郊站，其余站名不变。', targetType: 'station', targetId: 'yanjiao', sourceUrl: 'https://eu.36kr.com/zh/p/3995279734116224' },
+    { eventDate: '2026-08-25', title: '红庙至平谷空载试运行', description: '京冀首条跨省域地铁启动空载试运行，最高时速 160 公里。', targetType: 'line', sourceUrl: 'http://bj.people.com.cn/n2/2026/0825/c14540-41677015.html' },
+    { eventDate: '2026-09-21', title: '北京段站名公布', description: '慈云寺桥站定名慈云寺站，农业中关村站复名马昌营站。', targetType: 'station', targetId: 'ciyunsi', sourceUrl: 'https://eu.36kr.com/zh/p/3995279734116224' },
   ],
 };

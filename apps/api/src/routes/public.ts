@@ -77,6 +77,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
         title: milestones.title,
         targetType: milestones.targetType,
         targetId: milestones.targetId,
+        sourceUrl: milestones.sourceUrl,
         lineCode: lines.code,
         lineName: lines.name,
         cityCode: lines.cityCode,

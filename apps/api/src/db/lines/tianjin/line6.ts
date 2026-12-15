@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, type SeedLine } from '../helpers.js';
-
-const sourceUrl = baiduArticle('天津轨道交通6号线', 24151403);
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine6Data: LineDataInput = {
   topology: 'linear',
@@ -156,12 +154,12 @@ export const tianjinLine6: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine6Data),
   milestones: [
-    { eventDate: '2026-11-28', title: '原6号线二期并入8号线', targetType: 'station', targetId: 'lushuidao', sourceUrl: baiduArticle('天津轨道交通8号线', 53448721) },
-    { eventDate: '2026-10-17', title: '肿瘤医院站开放7号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
-    { eventDate: '2026-08-03', title: '北运河站开通', targetType: 'station', targetId: 'beiyunhe', sourceUrl },
-    { eventDate: '2021-12-28', title: '梅林路至渌水道段开通', targetType: 'station', targetId: 'lushuidao', sourceUrl },
-    { eventDate: '2018-04-26', title: '南翠屏至梅林路段开通', targetType: 'line', sourceUrl },
-    { eventDate: '2016-12-31', title: '北段南孙庄至长虹公园开通', targetType: 'line', sourceUrl },
-    { eventDate: '2016-08-06', title: '首通段长虹公园至南翠屏开通', targetType: 'line', sourceUrl },
+    { eventDate: '2026-11-28', title: '原6号线二期并入8号线', targetType: 'station', targetId: 'lushuidao', sourceUrl: 'http://tj.people.com.cn/n2/2026/1128/c375366-41763890.html' },
+    { eventDate: '2026-10-17', title: '肿瘤医院站开放7号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: 'https://feng.ifeng.com/c/8xIfhHxyylm' },
+    { eventDate: '2026-08-03', title: '北运河站开通', targetType: 'station', targetId: 'beiyunhe', sourceUrl: 'https://www.tj.gov.cn/sy/tpxw/202608/t20260802_7345654.html' },
+    { eventDate: '2021-12-28', title: '梅林路至渌水道段开通', targetType: 'station', targetId: 'lushuidao', sourceUrl: 'http://tj.people.com.cn/n2/2021/1227/c375366-35069529.html' },
+    { eventDate: '2018-04-26', title: '南翠屏至梅林路段开通', targetType: 'line', sourceUrl: 'https://www.jiemian.com/article/2088151.html' },
+    { eventDate: '2016-12-31', title: '北段南孙庄至长虹公园开通', targetType: 'line', sourceUrl: 'https://www.sohu.com/a/142613901_355466' },
+    { eventDate: '2016-08-06', title: '首通段长虹公园至南翠屏开通', targetType: 'line', sourceUrl: 'https://finance.ifeng.com/c/7ZxpxuBmWgi' },
   ],
 };

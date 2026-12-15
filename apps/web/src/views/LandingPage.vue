@@ -6,13 +6,13 @@
     <section
       class="m365-hero-section min-h-[calc(100dvh-54px)] relative overflow-hidden flex flex-col justify-between"
     >
-      <!-- Full-bleed sculptural Fluent wave artwork along bottom edge -->
+      <!-- Full-bleed frosted-glass 3D metro track junction artwork along bottom edge -->
       <img
         v-if="store.theme !== 'high-contrast'"
-        :src="store.theme === 'dark' ? '/hero-fluent-dark.jpg' : '/hero-fluent-light.jpg'"
+        :src="store.theme === 'dark' ? '/hero-tracks-dark.jpg' : '/hero-tracks-light.jpg'"
         alt=""
         aria-hidden="true"
-        class="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none select-none"
+        class="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
       />
       <div
         v-if="store.theme !== 'high-contrast'"
@@ -22,47 +22,28 @@
 
       <!-- Centered Sculptural Hero Copy -->
       <div
-        class="m365-hero-copy relative z-10 max-w-4xl mx-auto px-6 pt-12 sm:pt-20 lg:pt-24 pb-8 text-center flex-1 flex flex-col items-center justify-center"
+        class="m365-hero-copy relative z-10 max-w-4xl mx-auto px-5 pt-8 pb-[35dvh] sm:pb-[max(35dvh,19rem)] text-center flex-1 flex flex-col items-center justify-center"
       >
-        <p
-          class="text-[11px] sm:text-xs font-semibold tracking-[0.16em] uppercase text-[var(--m365-ink-muted)] m-0 mb-3 sm:mb-4"
-        >
-          CHINA METRO TRACK &amp; PROGRESS
-        </p>
-
         <h1
-          class="m365-hero-title text-4xl sm:text-5xl lg:text-[62px] font-medium tracking-[-0.025em] leading-[1.13] text-[var(--m365-heading)] m-0"
+          class="m365-hero-title text-4xl sm:text-5xl lg:text-[clamp(3rem,7dvh,62px)] font-medium leading-[1.16] text-balance text-[var(--m365-heading)] m-0"
         >
-          轨道配线与施工进度
-          <br />
-          清晰呈现，一览无余
+          中国轨道交通建设进度示意
         </h1>
 
-        <p
-          class="text-[15px] sm:text-[17px] leading-[1.65] text-[var(--m365-ink-secondary)] max-w-2xl mx-auto mt-4 sm:mt-5 mb-0"
-        >
-          工程级 45° 配线图引擎，精确呈现正线、渡线、折返线与车辆段接驳关系；实时追踪
-          <span class="tabular-nums font-medium text-[var(--m365-heading)]">{{ overview ? overview.cityCount : 3 }}</span>
-          座城市、
-          <span class="tabular-nums font-medium text-[var(--m365-heading)]">{{ overview ? overview.lineCount : 21 }}</span>
-          条线路与
-          <span class="tabular-nums font-medium text-[var(--m365-heading)]">{{ overview?.totalStations ?? 489 }}</span>
-          座车站的建设动态。
-        </p>
-
-        <div class="mt-7 sm:mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div class="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-2">
           <router-link
             to="/map/tianjin/line1"
-            class="m365-btn-primary rounded-lg px-6 py-3 text-sm no-underline"
+            class="m365-btn-primary rounded-lg px-5 py-3 sm:py-3.5 text-sm sm:text-[15px] no-underline"
           >
-            进入线路视图
+            查看配线图
           </router-link>
-          <router-link
-            to="/account"
-            class="m365-btn-outline rounded-lg px-6 py-3 text-sm no-underline"
+          <a
+            href="#cities"
+            class="m365-btn-outline rounded-lg px-5 py-3 sm:py-3.5 text-sm sm:text-[15px] no-underline"
+            @click.prevent="scrollToSection('cities')"
           >
-            {{ store.adminUser ? `账号中心 (@${store.adminUser.username})` : '登录' }}
-          </router-link>
+            查看建设进度
+          </a>
         </div>
 
         <router-link
@@ -70,7 +51,7 @@
           :to="`/map/${lastVisitedLine.cityCode}/${lastVisitedLine.code}`"
           class="mt-4 text-xs sm:text-[13px] text-[var(--m365-ink-secondary)] hover:text-[var(--m365-heading)] no-underline inline-flex items-center gap-1 transition-colors"
         >
-          <span>继续上次浏览：{{ lastVisitedLine.cityName }} {{ lastVisitedLine.name }}</span>
+          <span>上次浏览：{{ lastVisitedLine.cityName }} {{ lastVisitedLine.name }}</span>
           <ChevronRight class="w-3.5 h-3.5" />
         </router-link>
       </div>
@@ -118,7 +99,7 @@
             "
             @click.prevent="scrollToSection('cities')"
           >
-            城市线路
+            线路目录
             <span
               v-if="activeSection === 'cities'"
               class="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[var(--m365-ink)]"
@@ -164,47 +145,32 @@
           to="/map/tianjin/line1"
           class="m365-btn-primary rounded-lg px-4 py-2 text-xs sm:text-[13px] no-underline shrink-0 whitespace-nowrap"
         >
-          进入配线画布
+          查看配线图
         </router-link>
       </div>
     </div>
 
     <!-- Section 1: CITY NETWORK (Full-Bleed Pastel Wash + Cascading Dropdown + Line Cards) -->
-    <section id="cities" class="m365-pastel-wash py-16 sm:py-24">
+    <section id="cities" class="m365-pastel-wash scroll-mt-16 py-16 sm:py-24">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p class="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--m365-ink-muted)] m-0">
-              CITY NETWORK
+            <p v-if="catalogSummary" class="text-xs font-medium tabular-nums text-[var(--m365-ink-muted)] m-0">
+              {{ catalogSummary }}
             </p>
             <h2
               class="text-3xl sm:text-[42px] font-medium tracking-[-0.02em] leading-[1.16] text-[var(--m365-heading)] mt-3 mb-0"
             >
-              探索各城市线路与建设进度
+              线路与建设进度
             </h2>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 shrink-0">
-            <!-- Two-Level City -> Secondary Line Cascading Dropdown -->
-            <CityLineCascadingMenu
-              variant="button"
-              :cities="store.cities"
-              label="选择城市与线路"
-              align="right"
-            />
-
-            <router-link
-              to="/map/tianjin/line1"
-              class="inline-flex items-center gap-2 text-sm font-medium text-[var(--m365-heading)] no-underline group"
-            >
-              <span
-                class="w-7 h-7 rounded-lg bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)] flex items-center justify-center transition-transform group-hover:translate-x-0.5"
-              >
-                <ChevronRight class="w-4 h-4" />
-              </span>
-              <span>进入交互配线图</span>
-            </router-link>
-          </div>
+          <CityLineCascadingMenu
+            variant="button"
+            :cities="store.cities"
+            label="选择城市和线路"
+            align="right"
+          />
         </div>
 
         <!-- Clean Pill Bar + Status Filter + SearchBox -->
@@ -287,8 +253,8 @@
                 name="lineSearch"
                 v-model.trim="searchQuery"
                 type="search"
-                placeholder="搜索线路或城市…"
-                aria-label="搜索线路或城市"
+                placeholder="搜索城市或线路"
+                aria-label="搜索城市或线路"
                 class="w-full bg-transparent border-0 outline-none text-xs text-[var(--m365-heading)] placeholder:text-[var(--m365-ink-muted)] focus-visible:shadow-none"
               />
               <button
@@ -311,7 +277,7 @@
           role="status"
         >
           <span class="text-[var(--m365-ink-secondary)]">
-            暂时无法连接到进度数据服务（{{ loadError }}），您仍可直接进入线路视图浏览配线。
+            暂时无法加载线路和建设进度。
           </span>
           <button
             type="button"
@@ -319,7 +285,7 @@
             @click="loadOverview"
           >
             <RefreshCw class="w-3.5 h-3.5" />
-            <span>重试加载</span>
+            <span>重试</span>
           </button>
         </div>
 
@@ -372,10 +338,10 @@
                 <div class="space-y-2">
                   <div class="flex items-baseline justify-between gap-2 text-xs tabular-nums">
                     <span class="text-[var(--m365-ink-secondary)]">
-                      运营 {{ item.statusSummary.operatingStations }} / {{ item.statusSummary.totalStations }} 站
+                      已开通 {{ item.statusSummary.operatingStations }} / {{ item.statusSummary.totalStations }} 站
                     </span>
                     <span class="font-semibold text-[var(--m365-heading)]">
-                      估算 {{ item.statusSummary.completionPercent }}%
+                      进度估算 {{ item.statusSummary.completionPercent }}%
                     </span>
                   </div>
                   <div class="w-full h-1 rounded-full bg-[var(--fluent-track-bg)] overflow-hidden">
@@ -410,8 +376,8 @@
               class="m365-btn-outline rounded-lg px-6 py-2.5 text-sm cursor-pointer inline-flex items-center gap-2"
               @click="showAllLines = !showAllLines"
             >
-              <span v-if="!showAllLines">展开全部 {{ totalLinesCountInScope }} 条线路</span>
-              <span v-else>收起部分线路</span>
+              <span v-if="!showAllLines">查看全部 {{ totalLinesCountInScope }} 条线路</span>
+              <span v-else>收起</span>
             </button>
           </div>
         </div>
@@ -419,33 +385,30 @@
         <!-- Empty Filter Result -->
         <div v-else-if="overview" class="m365-card rounded-3xl p-10 text-center space-y-3">
           <div class="text-base font-semibold text-[var(--m365-heading)]">
-            未找到符合条件的地铁线路
+            没有匹配的线路
           </div>
-          <p class="text-sm text-[var(--m365-ink-secondary)] m-0">
-            请尝试切换城市标签、状态筛选或清空搜索关键词。
-          </p>
           <button
             type="button"
             class="m365-btn-outline rounded-lg px-5 py-2 text-xs cursor-pointer mt-2"
             @click="resetFilters"
           >
-            重置筛选条件
+            清除筛选
           </button>
         </div>
       </div>
     </section>
 
     <!-- Section 2: LATEST MILESTONES (City-Filtered 3-Column Editorial Grid) -->
-    <section id="milestones" class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-16 sm:py-24 space-y-8">
+    <section id="milestones" class="max-w-6xl w-full mx-auto px-4 sm:px-6 scroll-mt-16 py-16 sm:py-24 space-y-8">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p class="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--m365-ink-muted)] m-0">
-            LATEST MILESTONES
+          <p v-if="overview?.milestoneCount" class="text-xs font-medium tabular-nums text-[var(--m365-ink-muted)] m-0">
+            共 {{ overview.milestoneCount }} 条记录
           </p>
           <h2
             class="text-3xl sm:text-[42px] font-medium tracking-[-0.02em] leading-[1.16] text-[var(--m365-heading)] mt-3 mb-0"
           >
-            近期工程动态
+            近期动态
           </h2>
         </div>
 
@@ -458,7 +421,7 @@
           >
             <ChevronRight class="w-4 h-4" />
           </span>
-          <span>提交工程进度</span>
+          <span>提交进度</span>
         </router-link>
       </div>
 
@@ -518,13 +481,15 @@
         v-if="displayedMilestones.length"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
       >
-        <router-link
+        <article
           v-for="m in displayedMilestones"
           :key="m.id"
-          :to="`/map/${m.cityCode}/${m.lineCode}`"
-          class="m365-card rounded-3xl p-6 flex flex-col justify-between gap-5 no-underline group"
+          class="m365-card rounded-3xl p-6 flex flex-col justify-between gap-5 group"
         >
-          <div class="space-y-3">
+          <router-link
+            :to="`/map/${m.cityCode}/${m.lineCode}`"
+            class="block space-y-3 no-underline"
+          >
             <div class="flex items-center justify-between gap-2 text-xs text-[var(--m365-ink-muted)]">
               <span class="inline-flex items-center gap-2 font-medium text-[var(--m365-ink-secondary)]">
                 <span
@@ -539,20 +504,36 @@
             <h3 class="text-[15px] sm:text-base font-medium leading-relaxed text-[var(--m365-heading)] m-0">
               {{ m.title }}
             </h3>
-          </div>
+          </router-link>
 
-          <div class="inline-flex items-center gap-1 text-xs font-medium text-[var(--m365-ink-secondary)] group-hover:text-[var(--m365-heading)] transition-colors">
-            <span>查看线路配线</span>
-            <ChevronRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <router-link
+              :to="`/map/${m.cityCode}/${m.lineCode}`"
+              class="inline-flex items-center gap-1 text-xs font-medium text-[var(--m365-ink-secondary)] hover:text-[var(--m365-heading)] no-underline transition-colors"
+            >
+              <span>查看配线图</span>
+              <ChevronRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+            </router-link>
+
+            <a
+              v-if="milestoneSourceLabel(m.sourceUrl)"
+              :href="m.sourceUrl ?? undefined"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 text-xs font-medium text-[var(--fluent-accent)] hover:underline underline-offset-2 no-underline shrink-0"
+            >
+              <span>{{ milestoneSourceLabel(m.sourceUrl) }}</span>
+              <ExternalLink class="w-3 h-3 shrink-0" />
+            </a>
           </div>
-        </router-link>
+        </article>
       </div>
 
       <div
         v-else-if="overview"
         class="m365-card rounded-3xl p-8 text-center text-sm text-[var(--m365-ink-secondary)]"
       >
-        该城市暂无公开工程动态记录。
+        暂无动态
       </div>
     </section>
 
@@ -563,11 +544,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { LineSummary, StatusSummary } from '@subway/shared';
-import { ChevronRight, RefreshCw, Search, X } from 'lucide-vue-next';
+import { ChevronRight, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next';
 import { useAppStore } from '../stores/app';
 import SiteHeader from '../components/layout/SiteHeader.vue';
 import SiteFooter from '../components/layout/SiteFooter.vue';
 import CityLineCascadingMenu from '../components/layout/CityLineCascadingMenu.vue';
+import { milestoneSourceLabel } from '../utils/milestoneSource';
 
 interface OverviewLine {
   id: number;
@@ -591,6 +573,7 @@ interface MilestoneItem {
   id: number;
   eventDate: string;
   title: string;
+  sourceUrl?: string | null;
   cityCode: string;
   cityName: string;
   lineCode: string;
@@ -626,7 +609,7 @@ type SectionId = 'cities' | 'milestones';
 const store = useAppStore();
 const overview = ref<OverviewResponse | null>(null);
 const loading = ref(true);
-const loadError = ref<string | null>(null);
+const loadError = ref(false);
 
 const selectedCity = ref<string>('all');
 const statusFilter = ref<StatusFilter>('all');
@@ -637,6 +620,16 @@ const milestoneCity = ref<string>('all');
 const activeSection = ref<SectionId>('cities');
 const SHOW_HERO_DOCK = false;
 const heroDockActive = ref('all');
+
+const catalogSummary = computed(() => {
+  const cities = overview.value?.cities?.filter((city) => city.lines.length) ?? [];
+  const published = cities.filter((city) => city.code !== 'demo');
+  const lineCount = published.reduce((sum, city) => sum + city.lines.length, 0);
+  const demoCount = cities.find((city) => city.code === 'demo')?.lines.length;
+  const summary = published.length ? [`${published.length} 座城市`, `${lineCount} 条线路`] : [];
+  if (demoCount) summary.push(`${demoCount} 条演示线`);
+  return summary.join(' · ');
+});
 
 const statusFilterOptions: Array<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -782,7 +775,7 @@ function lineStatusLabel(summary: StatusSummary): string {
   if (summary.operatingStations > 0) {
     return '部分开通';
   }
-  return '建设推进';
+  return '尚未开通';
 }
 
 function selectCityTab(cityCode: string) {
@@ -821,15 +814,15 @@ function resetFilters() {
 
 async function loadOverview() {
   loading.value = true;
-  loadError.value = null;
+  loadError.value = false;
   try {
     const res = await fetch('/api/overview');
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     overview.value = (await res.json()) as OverviewResponse;
-  } catch (err) {
-    loadError.value = err instanceof Error ? err.message : '网络请求失败';
+  } catch {
+    loadError.value = true;
   } finally {
     loading.value = false;
   }

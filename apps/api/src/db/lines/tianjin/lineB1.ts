@@ -1,11 +1,9 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('天津轨道交通B1线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLineB1Data: LineDataInput = {
   topology: 'linear',
-  directions: { up: 'xinjiayuandong', down: 'xinchengyi', upRail: 'top' },
+  directions: { up: 'xinjiayuandong', down: 'xinchengsi', upRail: 'top' },
   stations: [
     { id: 'xinjiayuandong', name: '欣嘉园东', status: '主体结构封顶' },
     { id: 'xinjiayuan', name: '欣嘉园', status: '主体结构封顶' },
@@ -24,7 +22,7 @@ const tianjinLineB1Data: LineDataInput = {
     { id: 'yunshandao', name: '云山道', status: '主体结构封顶' },
     { id: 'xinbeilu', name: '新北路', status: '主体结构封顶' },
     { id: 'chezhanbeilu', name: '车站北路', status: '主体结构封顶' },
-    { id: 'guangzhoudao', name: '广州道', status: '主体结构封顶' },
+    { id: 'guangzhoudao', name: '广州道', status: '主体结构封顶', note: '主体已封顶，2027年1月—10月开展B出入口及风亭附属围挡施工' },
     {
       id: 'tanggu',
       name: '塘沽',
@@ -42,7 +40,7 @@ const tianjinLineB1Data: LineDataInput = {
       id: 'wenhuajie',
       name: '文化街',
       status: '土方&主体施工',
-      note: '分仓施工：东侧主体完工，西侧已进场',
+      note: '一期主体结构于2026年10月完工，文化街—滨海站左线已于11月5日盾构始发',
     },
     {
       id: 'binhaizhan',
@@ -51,10 +49,51 @@ const tianjinLineB1Data: LineDataInput = {
       transferLines: ['Z4线'],
       note: '换乘 Z4线，接驳国铁滨海站（原于家堡站）',
     },
-    { id: 'youyidao', name: '友谊道', status: '主体结构封顶' },
-    { id: 'jinlindao', name: '金临道', status: '主体结构封顶' },
-    { id: 'tianjindadao', name: '天津大道', status: '主体结构封顶' },
-    { id: 'xinchengyi', name: '新城一', status: '围护施工', note: '图示为实质动工阶段' },
+    {
+      id: 'youyidao',
+      name: '友谊道',
+      status: '主体结构封顶',
+      note: '于家堡起步区建设时已预留；十二标于家堡—友谊道间含友谊道站盾构井及暗挖改明挖基坑',
+    },
+    {
+      id: 'jinlindao',
+      name: '金临道',
+      status: '主体结构封顶',
+      platformType: 'island',
+      note: '位于融忠南路×金临道，与Z4线金临道站不同站不换乘；中铁六院1:500总平图核实站北设单股尽端折返存车线',
+    },
+    {
+      id: 'tianjindadao',
+      name: '天津大道',
+      status: '主体结构封顶',
+      platformType: 'island',
+      note: '中铁六院1:500总平图核实：地下二层岛式标准站，无站内配线',
+    },
+    {
+      id: 'xinchengyi',
+      name: '新城一',
+      status: '土方&主体施工',
+      note: '14标（中铁建工）：2026年3月开工，5月底地连墙闭合，7月起转入土方开挖及主体施工；一期先期轨道监理标至本站（26.858km），折返配线待核',
+    },
+    {
+      id: 'xinchenger',
+      name: '新城二',
+      status: '未施工',
+      note: '一期海河以南段规划站点，目前暂缓尚未实质开工；配线待核',
+    },
+    {
+      id: 'xinchengsan',
+      name: '新城三',
+      status: '未施工',
+      transferLines: ['Z4线'],
+      note: '换乘 Z4线（Z4线侧已于2024年11月主体封顶，B1线侧暂缓尚未开工；配线待核）',
+    },
+    {
+      id: 'xinchengsi',
+      name: '新城四',
+      status: '未施工',
+      note: '一期规划南端终点站（南接盐田/中部新城停车场），目前暂缓尚未开工；折返及接轨配线待核',
+    },
   ],
   segments: [
     ...buildDoubleSegments([
@@ -81,6 +120,7 @@ const tianjinLineB1Data: LineDataInput = {
       direction: 'up',
       trackType: 'double',
       status: '盾构施工中',
+      note: '2026年11月5日盾构正式始发掘进',
     },
     {
       id: 'seg_wenhuajie_binhaizhan_down',
@@ -95,6 +135,9 @@ const tianjinLineB1Data: LineDataInput = {
       ['youyidao', 'jinlindao', '已贯通'],
       ['jinlindao', 'tianjindadao', '已贯通'],
       ['tianjindadao', 'xinchengyi', '未施工'],
+      ['xinchengyi', 'xinchenger', '未施工'],
+      ['xinchenger', 'xinchengsan', '未施工'],
+      ['xinchengsan', 'xinchengsi', '未施工'],
     ]),
   ],
   facilities: [
@@ -167,7 +210,7 @@ const tianjinLineB1Data: LineDataInput = {
       order: 0,
       trackLayout: 'single-stub',
       length: 56,
-      status: '未施工',
+      status: '土方&主体施工',
       note: '外滩公园东侧单股折返存车线',
     },
     {
@@ -188,21 +231,48 @@ const tianjinLineB1Data: LineDataInput = {
       trackLayout: 'single-stub',
       length: 56,
       status: '已贯通',
-      note: '金临道西侧单股折返存车线',
+      note: '中铁六院1:500总平图核实：金临道西侧（站北友谊道侧）单股尽端式折返存车线',
+    },
+    {
+      id: 'tail_xinchengsi_e',
+      kind: 'tail-track',
+      stationId: 'xinchengsi',
+      side: 'east',
+      order: 0,
+      length: 80,
+      trackCount: 2,
+      hasBufferStop: true,
+      status: '规划中',
+      note: '新城四站东侧规划尽头尾轨（具体折返及盐田停车场接轨咽喉待核）',
     },
   ],
   depots: [
     {
       id: 'd_huanggang',
       name: '黄港车辆段',
-      status: '主体结构封顶',
-      note: '双股出入段线接轨欣嘉园东西侧',
+      status: '设备安装',
+      note: '双股出入段线接轨欣嘉园东西侧；截至2026年12月累计10列电客车到段，欣嘉园—塘沽段开展冷热滑调试',
       anchor: {
         type: 'facility-end',
         facilityId: 'ct_huanggang_leads',
         ySide: 'up',
         bendLength: 32,
         yDistance: 76,
+      },
+    },
+    {
+      id: 'd_yantian',
+      name: '中部新城停车场',
+      status: '规划中',
+      note: '又称盐田停车场（与Z4线停车场、远期B5车辆段共址），B1线侧暂缓未施工；具体出入场线接轨咽喉待核',
+      anchor: {
+        type: 'station',
+        stationId: 'xinchengsi',
+        side: 'east',
+        leadType: 'double',
+        ySide: 'up',
+        leadLength: 48,
+        yDistance: 80,
       },
     },
   ],
@@ -240,17 +310,39 @@ export const tianjinLineB1: SeedLine = {
   data: LineDataSchema.parse(tianjinLineB1Data),
   milestones: [
     {
-      eventDate: '2021-12-09',
-      title: '一期工程项目启动仪式举行',
-      targetType: 'line',
-      sourceUrl,
+      eventDate: '2026-12-12',
+      title: '新一批6编组A型地铁列车运抵黄港车辆段并完成落轨入库',
+      targetType: 'station',
+      targetId: 'xinjiayuandong',
+      sourceUrl: 'https://feng.ifeng.com/c/8ynmfnmfzUc',
     },
     {
-      eventDate: '2016-02-23',
-      title: '一期工程在滨海欣嘉园开工',
+      eventDate: '2026-12-10',
+      title: '欣嘉园至塘沽段开展冷热滑调试，黄港车辆段累计10列列车到位',
       targetType: 'station',
-      targetId: 'xinjiayuan',
-      sourceUrl,
+      targetId: 'tanggu',
+      sourceUrl: 'https://tieba.baidu.com/p/11233097642',
+    },
+    {
+      eventDate: '2026-11-05',
+      title: '文化街站至滨海站（于家堡）区间左线盾构正式始发',
+      targetType: 'station',
+      targetId: 'wenhuajie',
+      sourceUrl: 'https://www.sohu.com/a/1097936788_121106842',
+    },
+    {
+      eventDate: '2026-05-04',
+      title: '新城一站推进开工及首幅地连墙施工',
+      targetType: 'station',
+      targetId: 'xinchengyi',
+      sourceUrl: 'https://news.qq.com/rain/a/20260504A03L4H00',
+    },
+    {
+      eventDate: '2024-10-27',
+      title: '首列6编组A型电客车交付运抵黄港车辆段',
+      targetType: 'station',
+      targetId: 'xinjiayuandong',
+      sourceUrl: 'https://www.xiongan.gov.cn/2024-10/27/c_1212406053.htm',
     },
   ],
 };

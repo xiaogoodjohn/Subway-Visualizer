@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = baiduArticle('天津轨道交通11号线', 53448726);
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine11Data: LineDataInput = {
   topology: 'linear',
@@ -12,14 +10,14 @@ const tianjinLine11Data: LineDataInput = {
       name: '文洁路',
       status: '主体结构封顶',
       platformType: 'island',
-      note: '西延工程起点，东侧设交叉渡线',
+      note: '西延工程起点，主体结构已完工，推进附属结构及机电安装；东侧设交叉渡线',
     },
     {
       id: 'chengjianglu',
       name: '澄江路',
-      status: '建设中',
+      status: '土方&主体施工',
       platformType: 'island',
-      note: '西延工程在建站',
+      note: '西延工程关键卡点，2026年12月初基坑土方开挖收尾并启动底板浇筑',
     },
     {
       id: 'yizhongxinyiyuan',
@@ -27,7 +25,7 @@ const tianjinLine11Data: LineDataInput = {
       status: '主体结构封顶',
       platformType: 'island',
       transferLines: ['6号线'],
-      note: '西延工程在建站，预留换乘6号线',
+      note: '西延工程在建站，主体结构已完工，推进附属结构施工及机电安装（预留换乘6号线）',
     },
     {
       id: 'shuishanggongyuanxilu',
@@ -340,35 +338,32 @@ export const tianjinLine11: SeedLine = {
   data: LineDataSchema.parse(tianjinLine11Data),
   milestones: [
     {
-      eventDate: '2026-05-30',
-      title: '澄江路站围护结构完工',
+      eventDate: '2026-12-06',
+      title: '澄江路站基坑土方开挖收尾，启动底板浇筑',
       targetType: 'station',
       targetId: 'chengjianglu',
-      sourceUrl,
+      sourceUrl: 'https://tieba.baidu.com/p/6302803263',
     },
-    { eventDate: '2024-09-02', title: '一中心医院站主体结构封顶', targetType: 'station', targetId: 'yizhongxinyiyuan', sourceUrl },
-    { eventDate: '2024-07-10', title: '文洁路站主体结构封顶', targetType: 'station', targetId: 'wenjielu', sourceUrl },
     {
-      eventDate: '2025-11-14',
-      title: '一中心医院至水上公园西路区间左线贯通',
+      eventDate: '2026-07-01',
+      title: '西延工程文洁路、一中心医院两站主体完工，澄江路站转入开挖阶段',
       targetType: 'station',
       targetId: 'yizhongxinyiyuan',
-      sourceUrl,
+      sourceUrl: 'https://www.tj.gov.cn/zmhd/wmfkxd/202607/t20260701_7328231.html',
     },
     {
       eventDate: '2024-12-28',
-      title: '一期西段水上公园西路至陈塘开通',
+      title: '一期西段水上公园西路至陈塘开通，一期全线贯通运营',
       targetType: 'station',
       targetId: 'shuishanggongyuanxilu',
-      sourceUrl,
+      sourceUrl: 'https://www.tj.gov.cn/sy/tjxw/202412/t20241228_6817817.html',
     },
     {
       eventDate: '2023-12-28',
-      title: '一期东段东江道至东丽六经路开通',
+      title: '一期东段东江道至东丽六经路开通初期运营',
       targetType: 'station',
       targetId: 'dongjiangdao',
-      sourceUrl: wikipediaArticle('天津地铁11号线'),
+      sourceUrl: 'http://tj.people.com.cn/n2/2023/1228/c375366-40695858.html',
     },
-    { eventDate: '2021-02-11', title: '一期西延工程开工', targetType: 'line', sourceUrl },
   ],
 };

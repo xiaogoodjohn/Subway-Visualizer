@@ -597,25 +597,34 @@
               <article
                 v-for="m in store.currentLineDetail.milestones"
                 :key="m.id"
-                class="p-2.5 rounded-lg border border-[var(--fluent-border)] space-y-1"
+                class="p-2.5 rounded-lg border border-[var(--fluent-border)] space-y-1.5"
               >
-                <div class="flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-[var(--fluent-text-secondary)]">
-                  <time :datetime="m.eventDate">{{ m.eventDate }}</time>
-                  <a
-                    v-if="milestoneSource(m.sourceUrl)"
-                    :href="m.sourceUrl ?? undefined"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="underline underline-offset-2"
-                  >{{ milestoneSource(m.sourceUrl) }}</a>
-                </div>
+                <time
+                  :datetime="m.eventDate"
+                  class="block text-[11px] tabular-nums text-[var(--fluent-text-secondary)]"
+                >{{ m.eventDate }}</time>
                 <button
                   v-if="m.targetId"
                   type="button"
-                  class="text-xs font-medium text-left leading-relaxed hover:underline cursor-pointer"
+                  class="block w-full text-xs font-medium text-left leading-relaxed hover:underline cursor-pointer bg-transparent border-0 p-0 text-[var(--fluent-text-primary)]"
                   @click="focusMilestone(m)"
                 >{{ m.title }}</button>
                 <p v-else class="m-0 text-xs font-medium leading-relaxed">{{ m.title }}</p>
+                <p
+                  v-if="m.description"
+                  class="m-0 text-[11px] text-[var(--fluent-text-secondary)] leading-relaxed"
+                >{{ m.description }}</p>
+                <div v-if="milestoneSourceLabel(m.sourceUrl)" class="flex justify-end pt-1">
+                  <a
+                    :href="m.sourceUrl ?? undefined"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-[11px] text-[var(--fluent-accent)] hover:underline underline-offset-2 no-underline"
+                  >
+                    <span>{{ milestoneSourceLabel(m.sourceUrl) }}</span>
+                    <ExternalLink class="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
               </article>
             </div>
           </div>
@@ -643,6 +652,7 @@ import {
   Check,
   Contrast,
   Download,
+  ExternalLink,
   Image as ImageIcon,
   Layers,
   Maximize2,
@@ -663,19 +673,7 @@ import TrackMinimap from '../components/canvas/TrackMinimap.vue';
 import LegendPanel from '../components/panels/LegendPanel.vue';
 import CityLineSelector from '../components/panels/CityLineSelector.vue';
 import { downloadTrackPng, downloadTrackSvg } from '../utils/exportTrack';
-
-function milestoneSource(value: Milestone['sourceUrl']): string | undefined {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
-    if (url.hostname === 'baike.baidu.com') return '百度百科';
-    if (url.hostname === 'zh.wikipedia.org') return '维基百科';
-    return '来源';
-  } catch {
-    return;
-  }
-}
+import { milestoneSourceLabel } from '../utils/milestoneSource';
 
 const route = useRoute();
 const router = useRouter();

@@ -13,6 +13,7 @@
     "dev:web": "npm run dev -w @subway/web",
     "start": "node apps/api/dist/index.js",
     "seed": "npm run build -w @subway/shared && npm run seed -w @subway/api",
+    "db:diff": "npm run build -w @subway/shared && npm run build -w @subway/api && node apps/api/dist/db/diff-cli.js",
     "test": "vitest run",
     "build": "npm run build -w @subway/shared && npm run build -w @subway/api && npm run build -w @subway/web"
   },

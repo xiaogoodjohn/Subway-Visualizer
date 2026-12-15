@@ -23,7 +23,7 @@
         <span class="hidden lg:block h-4 w-px bg-[var(--m365-hairline)]" aria-hidden="true" />
 
         <nav class="hidden lg:flex items-center gap-6 ml-1 text-[13px]" aria-label="主导航">
-          <CityLineCascadingMenu variant="nav" :cities="store.cities" label="城市线路" />
+          <CityLineCascadingMenu variant="nav" :cities="store.cities" label="线路目录" />
 
           <router-link
             to="/about"
@@ -101,7 +101,7 @@
           to="/map/tianjin/line1"
           class="hidden sm:inline-flex m365-btn-primary rounded-md px-3.5 py-1.5 text-xs sm:text-[13px] no-underline whitespace-nowrap"
         >
-          进入线路图
+          查看配线图
         </router-link>
 
         <!-- Mobile / Tablet Menu Button -->
@@ -136,7 +136,7 @@
           class="m365-btn-primary rounded-xl px-3 py-2 text-xs no-underline text-center"
           @click="mobileMenuOpen = false"
         >
-          进入线路图
+          查看配线图
         </router-link>
         <router-link
           to="/about"
@@ -171,7 +171,7 @@
       <!-- Two-Level City -> Secondary Line Accordion -->
       <div class="space-y-2 pt-2 border-t border-[var(--m365-hairline)]">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--m365-ink-muted)]">
-          城市与线路直达
+          线路目录
         </div>
         <div
           v-for="city in store.cities"

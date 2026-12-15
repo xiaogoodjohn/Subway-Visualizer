@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('天津地铁5号线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine5Data: LineDataInput = {
   topology: 'linear',
@@ -226,23 +224,34 @@ export const tianjinLine5: SeedLine = {
       title: '京华东道站开通',
       targetType: 'station',
       targetId: 'jinghuadongdao',
-      sourceUrl,
+      sourceUrl: 'https://ex.chinadaily.com.cn/exchange/partners/82/rss/channel/cn/columns/j3u3t6/stories/WS66fa38f0a310b59111d9c32f.html',
     },
-    { eventDate: '2024-06-05', title: '京华东道调整段启动空载试运行', targetType: 'station', targetId: 'jinghuadongdao', sourceUrl },
+    {
+      eventDate: '2024-06-05',
+      title: '京华东道调整段启动空载试运行',
+      targetType: 'station',
+      targetId: 'jinghuadongdao',
+      sourceUrl: 'https://ex.chinadaily.com.cn/exchange/partners/82/rss/channel/cn/columns/j3u3t6/stories/WS66fa38f0a310b59111d9c32f.html',
+    },
     {
       eventDate: '2021-12-07',
       title: '李七庄南站开通',
       targetType: 'station',
       targetId: 'liqizhuangnan',
-      sourceUrl,
+      sourceUrl: 'https://tj.sina.cn/news/2021-12-06/detail-ikyamrmy7100225.d.html',
     },
     {
       eventDate: '2019-01-31',
       title: '北辰科技园北站开通',
       targetType: 'station',
       targetId: 'beichenkejiyuanbei',
-      sourceUrl: wikipediaArticle('北辰科技园北站'),
+      sourceUrl: 'https://www.chinametro.net/index.php?m=mobilenewscon&id=539&aid=46823',
     },
-    { eventDate: '2018-10-22', title: '5号线首段开通', targetType: 'line', sourceUrl: wikipediaArticle('天津地铁') },
+    {
+      eventDate: '2018-10-22',
+      title: '5号线首段开通',
+      targetType: 'line',
+      sourceUrl: 'http://m.cnr.cn/news/20181022/t20181022_524392080.html',
+    },
   ],
 };

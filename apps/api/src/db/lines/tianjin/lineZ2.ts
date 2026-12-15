@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('天津轨道交通Z2线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLineZ2Data: LineDataInput = {
   topology: 'linear',
@@ -33,7 +31,7 @@ const tianjinLineZ2Data: LineDataInput = {
     { id: 'dongliudao', name: '东六道', status: '主体结构封顶' },
     { id: 'jingsanlu', name: '经三路', status: '主体结构封顶' },
     { id: 'gaoxinyilu', name: '高新一路', status: '主体结构封顶' },
-    { id: 'bolonghu', name: '渤龙湖', status: '主体结构封顶' },
+    { id: 'bolonghu', name: '渤龙湖', status: '主体结构封顶', note: '主体结构封顶，C出入口于2026年11月底封顶' },
     {
       id: 'xiaolicheng_dungoujing',
       name: '小里程盾构井',
@@ -57,7 +55,7 @@ const tianjinLineZ2Data: LineDataInput = {
     },
     { id: 'ninghailu', name: '宁海路', status: '主体结构封顶' },
     { id: 'dungoujing', name: '盾构井', status: '土方&主体施工', type: 'ventilation_shaft' },
-    { id: 'tanghanlu', name: '塘汉路', status: '主体结构封顶' },
+    { id: 'tanghanlu', name: '塘汉路', status: '主体结构封顶', note: '主体结构封顶；跨塘汉公路现浇连续梁门洞支架于2026年12月初搭设完成' },
     { id: 'guanjingdao', name: '观景道', status: '主体结构封顶' },
     { id: 'dongtinglu', name: '洞庭路', status: '主体结构封顶', note: '又称天池路站' },
     {
@@ -110,7 +108,7 @@ const tianjinLineZ2Data: LineDataInput = {
       direction: 'up',
       trackType: 'double',
       status: '盾构施工中',
-      note: '滨海西站侧过渡段已贯通，海平路侧掘进中',
+      note: '滨海西站侧过渡段及明挖段已封顶（2026年11月），海平路侧盾构推进中',
     },
     {
       id: 'seg_haipinglu_binhaixizhan_down',
@@ -119,7 +117,7 @@ const tianjinLineZ2Data: LineDataInput = {
       direction: 'down',
       trackType: 'double',
       status: '盾构施工中',
-      note: '滨海西站侧过渡段已贯通，海平路侧掘进中',
+      note: '滨海西站侧过渡段及明挖段已封顶（2026年11月），海平路侧盾构推进中',
     },
     ...buildDoubleSegments([['binhaixizhan', 'ninghailu', '已贯通']]),
     // 宁海路—盾构井：upRail='bottom'，故 down=图上股（左线）未掘进，up=图下股（右线）掘进中
@@ -252,8 +250,8 @@ const tianjinLineZ2Data: LineDataInput = {
     {
       id: 'd_huashandao',
       name: '华山道车辆段',
-      status: '围护施工',
-      note: '图示为实质动工阶段；双股出入段线接轨海平路西侧',
+      status: '主体结构封顶',
+      note: '2026年9月底停车列检库、联合检修库及综合楼主楼主体完工，转入二次结构与机电安装；双股出入段线接轨海平路西侧',
       anchor: {
         type: 'facility-end',
         facilityId: 'ct_huashandao_leads',
@@ -276,24 +274,45 @@ export const tianjinLineZ2: SeedLine = {
   data: LineDataSchema.parse(tianjinLineZ2Data),
   milestones: [
     {
-      eventDate: '2023-08-15',
-      title: '海平路至滨海西站区间地连墙完工',
+      eventDate: '2026-12-04',
+      title: '渤龙湖站C出入口主体结构封顶',
+      targetType: 'station',
+      targetId: 'bolonghu',
+      sourceUrl: 'https://www.sohu.com/a/1110140577_121954537',
+    },
+    {
+      eventDate: '2026-12-01',
+      title: '跨塘汉公路现浇连续梁门洞支架体系搭设完成',
+      targetType: 'station',
+      targetId: 'tanghanlu',
+      sourceUrl: 'https://tieba.baidu.com/p/7624007915',
+    },
+    {
+      eventDate: '2026-11-17',
+      title: '01标高新一路至渤春区间左线短轨通，全线累计铺轨超30公里',
+      targetType: 'station',
+      targetId: 'gaoxinyilu',
+      sourceUrl: 'https://www.sohu.com/a/1102656599_121106842',
+    },
+    {
+      eventDate: '2026-10-13',
+      title: '01标滨中变电所至经高区间实现长轨贯通',
+      targetType: 'station',
+      targetId: 'zhongxindadao',
+      sourceUrl: 'https://feng.ifeng.com/c/8xC13gb1PHO',
+    },
+    {
+      eventDate: '2026-09-30',
+      title: '华山道车辆段停车列检库、联合检修库主体结构全面完工',
       targetType: 'station',
       targetId: 'haipinglu',
-      sourceUrl,
+      sourceUrl: 'https://cn.chinadaily.com.cn/a/202609/30/WS6abcc16de4b09a165c78db7f.html',
     },
     {
-      eventDate: '2021-10-20',
-      title: '东六道站正式开工',
-      targetType: 'station',
-      targetId: 'dongliudao',
-      sourceUrl,
-    },
-    {
-      eventDate: '2015-09-14',
-      title: '一期工程纳入二期建设规划获批',
+      eventDate: '2021-12-09',
+      title: '一期工程（滨海机场至北塘）正式开工建设',
       targetType: 'line',
-      sourceUrl,
+      sourceUrl: 'https://www.seetao.com/details/127784.html',
     },
   ],
 };

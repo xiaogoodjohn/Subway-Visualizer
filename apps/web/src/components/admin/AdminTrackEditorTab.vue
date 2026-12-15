@@ -222,16 +222,28 @@
                 </select>
               </div>
               <input v-model="newMilestone.title" required placeholder="动态标题" class="w-full fluent-btn rounded px-2 py-1 text-xs" />
+              <input v-model="newMilestone.sourceUrl" type="url" placeholder="来源链接（可选）" class="w-full fluent-btn rounded px-2 py-1 text-xs" />
               <button type="submit" class="fluent-btn-primary rounded-lg px-3 py-1 text-xs cursor-pointer">添加里程碑</button>
             </form>
 
             <div class="space-y-2">
-              <div v-for="m in lineMilestones" :key="m.id" class="p-2.5 rounded-xl border border-[var(--fluent-border)] flex justify-between gap-2">
-                <div>
-                  <div class="text-[11px] text-[var(--fluent-text-secondary)]">{{ m.eventDate }}</div>
-                  <div class="text-xs font-medium">{{ m.title }}</div>
+              <div v-for="m in lineMilestones" :key="m.id" class="p-2.5 rounded-xl border border-[var(--fluent-border)] space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-[11px] tabular-nums text-[var(--fluent-text-secondary)]">{{ m.eventDate }}</div>
+                  <button type="button" class="text-red-500 bg-transparent border-0 cursor-pointer text-xs shrink-0" @click="deleteMilestone(m.id)">删除</button>
                 </div>
-                <button type="button" class="text-red-500 bg-transparent border-0 cursor-pointer text-xs shrink-0" @click="deleteMilestone(m.id)">删除</button>
+                <div class="text-xs font-medium leading-relaxed">{{ m.title }}</div>
+                <div v-if="milestoneSourceLabel(m.sourceUrl)" class="flex justify-end pt-0.5">
+                  <a
+                    :href="m.sourceUrl ?? undefined"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-[11px] text-[var(--fluent-accent)] hover:underline underline-offset-2 no-underline"
+                  >
+                    <span>{{ milestoneSourceLabel(m.sourceUrl) }}</span>
+                    <ExternalLink class="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
               </div>
             </div>
           </template>
@@ -278,7 +290,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { Paintbrush } from 'lucide-vue-next';
+import { ExternalLink, Paintbrush } from 'lucide-vue-next';
 import {
   ALL_CANONICAL_STATUSES,
   LineDataSchema,
@@ -291,6 +303,7 @@ import {
 import { useAppStore, type SelectedEntity } from '../../stores/app';
 import TrackCanvas from '../canvas/TrackCanvas.vue';
 import EditorFacilitiesPanel from './EditorFacilitiesPanel.vue';
+import { milestoneSourceLabel } from '../../utils/milestoneSource';
 
 const props = defineProps<{
   initialCity?: string;
@@ -338,6 +351,7 @@ const newMilestone = reactive({
   eventDate: new Date().toISOString().slice(0, 10),
   title: '',
   targetId: '',
+  sourceUrl: '',
 });
 
 const availableLines = computed(() => {
@@ -545,11 +559,13 @@ async function addMilestone() {
         title: newMilestone.title,
         targetType: newMilestone.targetId ? 'station' : 'line',
         targetId: newMilestone.targetId || undefined,
+        sourceUrl: newMilestone.sourceUrl.trim() || undefined,
       }),
     },
   );
   if (res.ok) {
     newMilestone.title = '';
+    newMilestone.sourceUrl = '';
     await loadLine();
   }
 }

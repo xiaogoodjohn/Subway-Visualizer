@@ -1,7 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('天津地铁10号线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine10Data: LineDataInput = {
   topology: 'linear',
@@ -308,10 +306,25 @@ export const tianjinLine10: SeedLine = {
       eventDate: '2022-11-18',
       title: '一期于台至屿东城开通',
       targetType: 'line',
-      sourceUrl,
+      sourceUrl: 'http://tj.people.com.cn/n2/2022/1117/c375366-40198472.html',
     },
-    { eventDate: '2022-06-15', title: '一期启动空载试运行', targetType: 'line', sourceUrl },
-    { eventDate: '2022-03-28', title: '一期全线长轨贯通', targetType: 'line', sourceUrl },
-    { eventDate: '2022-01-03', title: '一期全线隧道贯通', targetType: 'line', sourceUrl },
+    {
+      eventDate: '2022-06-15',
+      title: '一期启动空载试运行',
+      targetType: 'line',
+      sourceUrl: 'https://news.qq.com/rain/a/20220615A091Z800',
+    },
+    {
+      eventDate: '2022-03-28',
+      title: '一期全线长轨贯通',
+      targetType: 'line',
+      sourceUrl: 'https://www.sohu.com/a/534379411_121123882',
+    },
+    {
+      eventDate: '2022-01-03',
+      title: '一期全线隧道贯通',
+      targetType: 'line',
+      sourceUrl: 'https://www.sohu.com/a/534379411_121123882',
+    },
   ],
 };

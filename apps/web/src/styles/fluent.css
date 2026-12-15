@@ -700,8 +700,8 @@ select option {
   }
 
   .m365-hero-copy {
-    padding-top: 1rem;
-    padding-bottom: 1.25rem;
+    padding-top: 0;
+    padding-bottom: 13rem;
   }
 
   .m365-hero-title {

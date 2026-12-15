@@ -1,21 +1,67 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { and, desc, eq } from 'drizzle-orm';
-import { LineDataSchema, computeLineStats } from '@subway/shared';
+import { LineDataSchema, computeLineStats, type LineData } from '@subway/shared';
 import { db, ensureSchema, DB_PATH, sqlite } from './index.js';
-import { admins, cities, lineRevisions, lines, milestones } from './schema.js';
+import { admins, cities, lineRevisions, lines, milestones, seedBaselines } from './schema.js';
+import { mergeLineData } from './merge.js';
 import { SEED_CITIES, SEED_LINES, type SeedMilestone } from './seed-data.js';
 
 const INITIAL_REVISION_NOTE = '初始迁移导入（基于原有线路数据）';
 const REFERENCE_REVISION_NOTE = '核对天津配线参考图及百科进度';
 const BEIJING_REFERENCE_REVISION_NOTE = '核对北京2号线配线图及百科资料';
 const BEIJING_NEW_REFERENCE_REVISION_NOTE = '核对北京在建线路环评及百科资料';
+const DEFAULT_SEED_REVISION_NOTE = '同步内置配线更新';
+const MERGED_REVISION_PREFIX = '合并同步内置配线更新';
 
-const AUDITED_BEIJING_LINES = new Set(['line2', 'line22', 'line28', 'lineM101']);
+const SEED_REVISION_NOTES = new Set([
+  INITIAL_REVISION_NOTE,
+  REFERENCE_REVISION_NOTE,
+  BEIJING_REFERENCE_REVISION_NOTE,
+  BEIJING_NEW_REFERENCE_REVISION_NOTE,
+  DEFAULT_SEED_REVISION_NOTE,
+]);
 
-// Lines whose seed layout has been re-audited against published reference diagrams.
-function isAuditedSeedLine(cityCode: string, code: string): boolean {
-  return cityCode === 'tianjin' || (cityCode === 'beijing' && AUDITED_BEIJING_LINES.has(code));
+function sha256(content: string): string {
+  return crypto.createHash('sha256').update(content).digest('hex');
+}
+
+function upsertSeedBaseline(
+  tx: Pick<typeof db, 'insert'>,
+  lineId: number,
+  seedHash: string,
+  seedDataJson: string,
+  now: string,
+): void {
+  tx.insert(seedBaselines)
+    .values({
+      lineId,
+      seedHash,
+      seedDataJson,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: seedBaselines.lineId,
+      set: {
+        seedHash,
+        seedDataJson,
+        updatedAt: now,
+      },
+    })
+    .run();
+}
+
+function getSeedReferenceNote(cityCode: string, code: string): string {
+  if (cityCode === 'tianjin') return REFERENCE_REVISION_NOTE;
+  if (cityCode === 'beijing' && code === 'line2') return BEIJING_REFERENCE_REVISION_NOTE;
+  if (cityCode === 'beijing' && (code === 'line22' || code === 'line28' || code === 'lineM101')) {
+    return BEIJING_NEW_REFERENCE_REVISION_NOTE;
+  }
+  return DEFAULT_SEED_REVISION_NOTE;
+}
+
+function isSeedRevisionNote(changeNote: string): boolean {
+  return SEED_REVISION_NOTES.has(changeNote) || changeNote.startsWith(MERGED_REVISION_PREFIX);
 }
 
 // Published seed layouts before this audit (f0de8a9). Reseeding did not update revision history.
@@ -142,52 +188,88 @@ export function updateSeedReferences(): void {
       if (!line) continue;
 
       syncSeedMilestones(tx, line.id, seed.milestones, now);
-      if (!isAuditedSeedLine(seed.cityCode, seed.code)) continue;
-      const referenceNote = seed.cityCode === 'tianjin'
-        ? REFERENCE_REVISION_NOTE
-        : seed.code === 'line2'
-          ? BEIJING_REFERENCE_REVISION_NOTE
-          : BEIJING_NEW_REFERENCE_REVISION_NOTE;
 
-      // Only migrate untouched imported diagrams; preserve published editor changes.
-      const revision = tx.select().from(lineRevisions).where(eq(lineRevisions.lineId, line.id))
-        .orderBy(desc(lineRevisions.version)).get();
-      const untouchedImport = revision?.dataJson === line.currentDataJson && revision.operatorId === null && (
-        (revision.version === 1 && revision.changeNote === INITIAL_REVISION_NOTE) ||
-        revision.changeNote === REFERENCE_REVISION_NOTE ||
-        revision.changeNote === BEIJING_REFERENCE_REVISION_NOTE ||
-        revision.changeNote === BEIJING_NEW_REFERENCE_REVISION_NOTE
-      );
-      const legacySeed = seed.cityCode === 'tianjin' &&
-        crypto.createHash('sha256').update(line.currentDataJson).digest('hex') ===
-          LEGACY_TIANJIN_SEED_DIGESTS[seed.code];
-      if (!untouchedImport && !legacySeed) continue;
+      const seedData = LineDataSchema.parse(seed.data);
+      const seedJson = JSON.stringify(seedData);
+      const seedHash = sha256(seedJson);
 
-      const data = LineDataSchema.parse(seed.data);
-      const dataJson = JSON.stringify(data);
-      if (dataJson === line.currentDataJson) continue;
-      let version = (revision?.version ?? 0) + 1;
-      if (revision?.dataJson !== line.currentDataJson) {
+      const baseline = tx.select().from(seedBaselines)
+        .where(eq(seedBaselines.lineId, line.id)).get();
+      if (baseline && baseline.seedHash === seedHash) continue;
+
+      let baseData: LineData | undefined;
+      if (baseline) {
+        baseData = LineDataSchema.parse(JSON.parse(baseline.seedDataJson));
+      } else if (line.currentDataJson === seedJson) {
+        upsertSeedBaseline(tx, line.id, seedHash, seedJson, now);
+        continue;
+      } else if (
+        seed.cityCode === 'tianjin' &&
+        sha256(line.currentDataJson) === LEGACY_TIANJIN_SEED_DIGESTS[seed.code]
+      ) {
+        baseData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
+      } else {
+        const revisions = tx.select().from(lineRevisions)
+          .where(eq(lineRevisions.lineId, line.id))
+          .orderBy(desc(lineRevisions.version))
+          .all();
+        const seedRev = revisions.find(
+          (rev) => rev.operatorId === null && isSeedRevisionNote(rev.changeNote),
+        );
+        if (!seedRev) continue;
+        baseData = LineDataSchema.parse(JSON.parse(seedRev.dataJson));
+      }
+
+      const localData = LineDataSchema.parse(JSON.parse(line.currentDataJson));
+      const merged = mergeLineData(baseData, localData, seedData);
+      upsertSeedBaseline(tx, line.id, seedHash, seedJson, now);
+
+      if (!merged.changed) continue;
+
+      const mergedJson = JSON.stringify(merged.data);
+      const latestRevision = tx.select().from(lineRevisions)
+        .where(eq(lineRevisions.lineId, line.id))
+        .orderBy(desc(lineRevisions.version))
+        .get();
+
+      let version = (latestRevision?.version ?? 0) + 1;
+      if (latestRevision?.dataJson !== line.currentDataJson) {
         tx.insert(lineRevisions).values({
           lineId: line.id,
           version: version++,
           dataJson: line.currentDataJson,
-          changeNote: '保留核对前的种子配线',
+          changeNote: '保留核对前的当前配线',
           createdAt: now,
         }).run();
       }
+
+      const changeNote =
+        merged.localEditsPreserved === 0
+          ? getSeedReferenceNote(seed.cityCode, seed.code)
+          : merged.conflicts.length === 0
+            ? `${MERGED_REVISION_PREFIX}（保留后台手动修改）`
+            : `${MERGED_REVISION_PREFIX}（保留 ${merged.conflicts.length} 处后台手动修改冲突）`;
+
       tx.update(lines).set({
-        currentDataJson: dataJson,
-        statusSummaryJson: JSON.stringify(computeLineStats(data)),
+        topology: merged.data.topology,
+        currentDataJson: mergedJson,
+        statusSummaryJson: JSON.stringify(computeLineStats(merged.data)),
         updatedAt: now,
       }).where(eq(lines.id, line.id)).run();
+
       tx.insert(lineRevisions).values({
         lineId: line.id,
         version,
-        dataJson,
-        changeNote: referenceNote,
+        dataJson: mergedJson,
+        changeNote,
         createdAt: now,
       }).run();
+
+      if (merged.localEditsPreserved > 0) {
+        console.log(
+          `[seed-merge] ${seed.cityCode}/${seed.code}: applied ${merged.seedChangesApplied} seed change(s), preserved ${merged.localEditsPreserved} local edit(s), conflicts=${merged.conflicts.length}`,
+        );
+      }
     }
   });
 }
@@ -237,6 +319,7 @@ export function insertMissingSeedLines(): void {
         createdAt: now,
       })
       .run();
+    upsertSeedBaseline(db, inserted.id, sha256(dataJson), dataJson, now);
     db.transaction((tx) => syncSeedMilestones(tx, inserted.id, line.milestones, now));
     console.log(`[seed] Inserted new line ${line.cityCode}/${line.code}`);
   }
@@ -325,6 +408,7 @@ export function runSeed(): void {
     }
 
     db.transaction((tx) => syncSeedMilestones(tx, lineId, line.milestones, now));
+    upsertSeedBaseline(db, lineId, sha256(dataJson), dataJson, now);
   }
 
   // Ensure default local dev admin exists

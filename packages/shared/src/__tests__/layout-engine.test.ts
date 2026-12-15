@@ -266,7 +266,40 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(ir.stations.filter((station) => station.status === '运营中').at(-1)?.id).toBe('beitang');
     expect(ir.stations.find((station) => station.id === 'kejidaxue')?.status).toBe('主体结构封顶');
     expect(ir.depots.find((depot) => depot.id === 'd_zhongbu')?.status).toBe('土方&主体施工');
-    expect(ir.tracks.some((t) => t.entityId === 'ct_rongrenlu' && t.id.includes('_out_'))).toBe(true);
+    expect(ir.stations.find((s) => s.id === 'binhaizhan')?.platformType).toBe('island');
+    expect(ir.stations.find((s) => s.id === 'xinchengsan')?.transferLines).toContain('B1线');
+
+    // 融仁路东侧四线并行贯通式双停车线（无内部剪刀渡）、金临道西侧交叉渡线、石油新村西侧单渡线（\）
+    const rongrenPos = ir.stationPositions.rongrenlu;
+    const jinlinPos = ir.stationPositions.jinlindao;
+    const daguPos = ir.stationPositions.daguchuanchang;
+    const shiyouPos = ir.stationPositions.shiyouxincun;
+    const xc6Pos = ir.stationPositions.xinchengliu;
+
+    const rrTracks = ir.tracks.filter((t) => t.entityId === 'ct_rongrenlu');
+    expect(rrTracks.filter((t) => t.id.includes('_body_'))).toHaveLength(2);
+    expect(rrTracks.filter((t) => t.id.includes('_ret_'))).toHaveLength(2);
+    expect(rrTracks.filter((t) => t.id.includes('_sc_'))).toHaveLength(0);
+    expect(rrTracks.every((t) => t.points.every((p) => p.x > rongrenPos.x && p.x < jinlinPos.x))).toBe(true);
+
+    const rrMaxX = Math.max(...rrTracks.flatMap((t) => t.points.map((p) => p.x)));
+    const jlTracks = ir.tracks.filter((t) => t.entityId === 'c_jinlindao_w');
+    expect(jlTracks).toHaveLength(2);
+    expect(jlTracks.every((t) => t.points.every((p) => p.x > rrMaxX && p.x < jinlinPos.x))).toBe(true);
+
+    const syTracks = ir.tracks.filter((t) => t.entityId === 'c_shiyouxincun_w');
+    expect(syTracks).toHaveLength(1);
+    expect(syTracks[0].points.every((p) => p.x > daguPos.x && p.x < shiyouPos.x)).toBe(true);
+    expect(syTracks[0].points[0].y).toBeLessThan(shiyouPos.y);
+    expect(syTracks[0].points[1].y).toBeGreaterThan(shiyouPos.y);
+
+    // 新城六东侧交叉渡线位于车站与中部新城停车场引线接入点之间，高架尾轨状态非盾构
+    const xc6Crossover = ir.tracks.filter((t) => t.entityId === 'c_xinchengliu_e');
+    const zhongbuLeads = ir.tracks.filter((t) => t.entityId === 'd_zhongbu');
+    const minLeadTapX = Math.min(...zhongbuLeads.map((t) => t.points[0].x));
+    expect(xc6Crossover).toHaveLength(2);
+    expect(xc6Crossover.every((t) => t.points.every((p) => p.x > xc6Pos.x && p.x < minLeadTapX))).toBe(true);
+    expect(ir.tracks.filter((t) => t.entityId === 'tail_xc6').every((t) => t.status === '土方&主体施工')).toBe(true);
 
     // 北塘西侧双岛四线六股折返联络咽喉 + 滨海文化中心西侧双股折返线
     const btTracks = ir.tracks.filter((t) => t.entityId === 'ct_beitang_w');
@@ -293,10 +326,14 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
   it('compiles Tianjin B1 and Z2 stations, asymmetric rails, and depots accurately', () => {
     const b1 = getLine('tianjin', 'lineB1');
     const irB1 = compileLineLayout(b1);
-    expect(b1.stations).toHaveLength(20);
+    expect(b1.stations).toHaveLength(23);
     expect(irB1.stations.find((s) => s.id === 'qujianfengjing')?.type).toBe('ventilation_shaft');
-    expect(irB1.stations.find((s) => s.id === 'xinchengyi')?.status).toBe('围护施工');
-    expect(irB1.depots.find((d) => d.id === 'd_huanggang')?.status).toBe('主体结构封顶');
+    expect(irB1.stations.find((s) => s.id === 'xinchengyi')?.status).toBe('土方&主体施工');
+    expect(irB1.stations.find((s) => s.id === 'xinchenger')?.status).toBe('未施工');
+    expect(irB1.stations.find((s) => s.id === 'xinchengsan')?.transferLines).toContain('Z4线');
+    expect(irB1.stations.find((s) => s.id === 'xinchengsi')?.status).toBe('未施工');
+    expect(irB1.depots.find((d) => d.id === 'd_huanggang')?.status).toBe('设备安装');
+    expect(irB1.depots.find((d) => d.id === 'd_yantian')?.status).toBe('规划中');
 
     // B1 upRail='top': up (top rail) is 盾构施工中, down (bottom rail) is 未施工
     const b1Up = irB1.tracks.find((t) => t.entityId === 'seg_wenhuajie_binhaizhan_up')!;
@@ -309,7 +346,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     const irZ2 = compileLineLayout(z2);
     expect(z2.stations).toHaveLength(20);
     expect(irZ2.stations.filter((s) => s.type === 'ventilation_shaft')).toHaveLength(4);
-    expect(irZ2.depots.find((d) => d.id === 'd_huashandao')?.status).toBe('围护施工');
+    expect(irZ2.depots.find((d) => d.id === 'd_huashandao')?.status).toBe('主体结构封顶');
     expect(irZ2.tracks.filter((t) => t.entityId === 'd_huashandao').every((t) => (t.drawParts?.length ?? 0) === 2)).toBe(true);
 
     // Z2 upRail='bottom': down (top rail) is 未施工, up (bottom rail) is 盾构施工中
@@ -387,9 +424,9 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       ['line10', '屿东城', '于台', 'bottom'],
       ['line11', '东丽六经路', '文洁路', 'bottom'],
       ['jinjing', '团泊医学园', '京华东道', 'bottom'],
-      ['lineB1', '欣嘉园东', '新城一', 'top'],
+      ['lineB1', '欣嘉园东', '新城四', 'top'],
       ['lineZ2', '北塘', '金钟河大街', 'bottom'],
-      ['lineZ4', '寨上', '滨海站', 'top'],
+      ['lineZ4', '寨上', '新城六', 'top'],
     ] as const;
     for (const [code, upName, downName, upRail] of directionTable) {
       const data = getLine('tianjin', code);
@@ -711,7 +748,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     }
   });
 
-  it('keeps one verifiable encyclopedia source per concise real-line milestone', () => {
+  it('keeps one verifiable source URL per concise real-line milestone', () => {
     const hosts = new Set<string>();
     for (const line of SEED_LINES.filter((line) => line.cityCode !== 'demo')) {
       expect(line.milestones.length).toBeGreaterThan(0);
@@ -724,8 +761,9 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       }
       for (const milestone of line.milestones) {
         const source = new URL(milestone.sourceUrl!);
-        expect(source.protocol).toBe('https:');
-        expect(['baike.baidu.com', 'zh.wikipedia.org']).toContain(source.hostname);
+        expect(['http:', 'https:']).toContain(source.protocol);
+        expect(source.hostname.length).toBeGreaterThan(0);
+        expect(['baike.baidu.com', 'zh.wikipedia.org']).not.toContain(source.hostname);
         expect(milestone.title.length).toBeLessThanOrEqual(36);
         expect(milestone.eventDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         if (milestone.targetType !== 'line') {
@@ -740,7 +778,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         hosts.add(source.hostname);
       }
     }
-    expect(hosts.size).toBe(2);
+    expect(hosts.size).toBeGreaterThan(2);
   });
 
   it('compiles Beijing Line 1 (with Batong & Branch) and Beijing Line 2 loop portals', () => {

@@ -107,6 +107,7 @@
 4. `milestones`：进度记录（日期、关联目标 `target_type`/`target_id`、来源链接）；内置记录用 `is_seed` 标识
 5. `progress_submissions`：网友进度投稿（含 `before_status`、`proposed_status`、`proposed_progress`、凭证图、`review_status`）
 6. `admins`：管理员账号表（`scrypt` 盐值哈希密码）
+7. `seed_baselines`：记录每条内置线路上次同步的种子基线（`seed_hash` + `seed_data_json`），支撑代码与网页修改的三路自动合并
 
 ### 2. 接口一览
 - **公开接口（[routes/public.ts](./apps/api/src/routes/public.ts)）**
@@ -128,8 +129,9 @@
 
 ### 3. 内置数据同步与数据库安全
 
-- 空库启动时自动导入种子。已有城市时，[启动逻辑](./apps/api/src/app.ts)调用 [updateSeedReferences](./apps/api/src/db/seed.ts)：按 `is_seed` 同步内置里程碑，保留人工录入和采纳投稿；仅更新能识别为内置版本的天津配线，并保留修订快照。
-- `npm run seed` 是**显式重灌**：会覆盖同 `cityCode + code` 线路的当前配线，和启动同步不是一回事。对已有人工调整的数据库不要执行。需要验证首次导入或迁移时，另设 `SUBWAY_DATA_DIR` 指向可丢弃的目录。
+- 空库启动时自动导入种子并写入 `seed_baselines`。已有城市时，[启动逻辑](./apps/api/src/app.ts)调用 [updateSeedReferences](./apps/api/src/db/seed.ts)：按 `is_seed` 同步内置里程碑（保留人工录入和采纳投稿），并基于 `seed_baselines`（或历史种子快照）与 [mergeLineData](./apps/api/src/db/merge.ts) 执行**字段级与节点级三路合并**——未改动部位应用代码种子更新，网页后台修改/审核采纳的站点、区间、配线、车辆段改动自动保留（同一字段冲突时优先保留网页端手工修改并记录在修订说明中，同时生成可回滚快照）。
+- `npm run db:diff`（[diff-cli.ts](./apps/api/src/db/diff-cli.ts)）以**只读模式**对比本地 SQLite 与内置种子，输出网页端新增/修改的字段、自定义线路及人工里程碑（支持 `npm run db:diff -- tianjin/lineB1` 与 `--json`），方便将网页上的手工改动回写至代码种子。
+- `npm run seed` 是**显式重灌**：会覆盖同 `cityCode + code` 线路的当前配线并重置其 `seed_baselines`，和启动同步不是一回事。对已有人工调整的数据库不要执行。需要验证首次导入或迁移时，另设 `SUBWAY_DATA_DIR` 指向可丢弃的目录。
 - 内置里程碑用具体词条的 `sourceUrl`，每条简写一个已核实的日期和事件。来源是百度百科或维基百科；参考配线图不作为施工进度来源。人工投稿和后台维护仍各走原有流程。
 
 ---

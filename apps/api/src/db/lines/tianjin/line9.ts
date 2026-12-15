@@ -1,5 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine9Data: LineDataInput = {
   topology: 'linear',
@@ -216,16 +216,26 @@ export const tianjinLine9: SeedLine = {
       eventDate: '2016-12-31',
       title: '全线恢复运营',
       targetType: 'line',
-      sourceUrl: wikipediaArticle('天津地铁'),
+      sourceUrl: 'http://news.cctv.com/2016/06/25/ARTI7y0NRrc2RMljYlira0b9160625.shtml',
     },
     {
       eventDate: '2012-10-15',
       title: '延伸至天津站',
       targetType: 'station',
       targetId: 'tianjinzhan',
-      sourceUrl: baiduArticle('天津轨道交通9号线', 24151405),
+      sourceUrl: 'https://tj.sina.cn/news/2020-04-07/detail-iimxyqwa5445698.d.html',
     },
-    { eventDate: '2011-05-01', title: '中山门至十一经路段开通', targetType: 'line', sourceUrl: baiduArticle('天津轨道交通9号线', 24151405) },
-    { eventDate: '2004-03-28', title: '津滨轻轨首段试运营', targetType: 'line', sourceUrl: baiduArticle('天津轨道交通9号线', 24151405) },
+    {
+      eventDate: '2011-05-01',
+      title: '中山门至十一经路段开通',
+      targetType: 'line',
+      sourceUrl: 'https://tj.sina.cn/news/2020-04-07/detail-iimxyqwa5445698.d.html',
+    },
+    {
+      eventDate: '2004-03-28',
+      title: '津滨轻轨首段试运营',
+      targetType: 'line',
+      sourceUrl: 'https://www.sohu.com/a/386418444_355397',
+    },
   ],
 };

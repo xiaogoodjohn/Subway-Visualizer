@@ -142,6 +142,13 @@ export function ensureSchema(): void {
       result TEXT NOT NULL DEFAULT 'success',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS seed_baselines (
+      line_id INTEGER PRIMARY KEY REFERENCES lines(id) ON DELETE CASCADE,
+      seed_hash TEXT NOT NULL,
+      seed_data_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const milestoneColumns = sqlite.prepare('PRAGMA table_info(milestones)').all() as Array<{ name: string }>;

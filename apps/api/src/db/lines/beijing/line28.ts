@@ -1,7 +1,5 @@
 import { type LineDataInput } from '@subway/shared';
-import { buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
-
-const sourceUrl = wikipediaArticle('北京地铁28号线');
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 // 28 号线（原 CBD 线）一期：东大桥—广渠东路，8.877 公里 9 站，均地下岛式，左侧行车（upRail = 'bottom'）。
 // 据 2020 年环评表 2-1-1（单一长交路）、表 2-1-4（起点—东大桥 818m 矿山法区间、出入段线 550m 明挖矩形单层双跨）
@@ -59,12 +57,12 @@ export const beijingLine28: SeedLine = {
   published: true,
   data: beijingLine28Data,
   milestones: [
-    { eventDate: '2019-08-19', title: '工程环评报告书公示', targetType: 'line', sourceUrl },
-    { eventDate: '2020-06-17', title: '环评报告书全文公示', targetType: 'line', sourceUrl },
-    { eventDate: '2020-09-10', title: '可行性研究报告批复', description: '纳入当年北京市政府重点工程计划。', targetType: 'line', sourceUrl },
-    { eventDate: '2021-06-14', title: '核心区站进场施工', targetType: 'station', targetId: 'hexinqu', sourceUrl },
-    { eventDate: '2021-07-26', title: '光华路站开工建设', targetType: 'station', targetId: 'guanghualu', sourceUrl },
-    { eventDate: '2025-08-01', title: '线路一体化规划方案公示', description: '核心区站工程名改为景辉街站，北京东站工程名改为茂兴西路站。', targetType: 'line', sourceUrl },
-    { eventDate: '2026-04-16', title: '广渠东路车辆段完成净地移交', description: '房屋征收与净地移交圆满完成，全面转入施工阶段。', targetType: 'depot', targetId: 'd_guangqudonglu', sourceUrl },
+    { eventDate: '2019-08-19', title: '工程环评报告书公示', targetType: 'line', sourceUrl: 'https://www.sohu.com/a/334983339_114988' },
+    { eventDate: '2020-06-17', title: '环评报告书全文公示', targetType: 'line', sourceUrl: 'https://www.sohu.com/a/334983339_114988' },
+    { eventDate: '2020-09-10', title: '可行性研究报告批复', description: '纳入当年北京市政府重点工程计划。', targetType: 'line', sourceUrl: 'https://xinwen.bjd.com.cn/content/s5f5a10dce4b0dd63db4b3d24.html' },
+    { eventDate: '2021-06-14', title: '核心区站进场施工', targetType: 'station', targetId: 'hexinqu', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051485.html' },
+    { eventDate: '2021-07-26', title: '光华路站开工建设', targetType: 'station', targetId: 'guanghualu', sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/gdjtjs/202504/t20250401_4051485.html' },
+    { eventDate: '2025-08-01', title: '线路一体化规划方案公示', description: '核心区站工程名改为景辉街站，北京东站工程名改为茂兴西路站。', targetType: 'line', sourceUrl: 'https://m.bjnews.com.cn/detail/1754039834129672.html' },
+    { eventDate: '2026-04-16', title: '广渠东路车辆段完成净地移交', description: '房屋征收与净地移交圆满完成，全面转入施工阶段。', targetType: 'depot', targetId: 'd_guangqudonglu', sourceUrl: 'http://www.bjchy.gov.cn/dynamic/news/4028805a9d486e5c019da8d7e8074bee.html' },
   ],
 };

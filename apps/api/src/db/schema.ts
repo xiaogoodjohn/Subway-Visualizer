@@ -133,3 +133,12 @@ export const adminAuditLogs = sqliteTable('admin_audit_logs', {
   result: text('result').notNull().default('success'),
   createdAt: text('created_at').notNull(),
 });
+
+export const seedBaselines = sqliteTable('seed_baselines', {
+  lineId: integer('line_id')
+    .primaryKey()
+    .references(() => lines.id, { onDelete: 'cascade' }),
+  seedHash: text('seed_hash').notNull(),
+  seedDataJson: text('seed_data_json').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

@@ -1,5 +1,5 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
-import { baiduArticle, buildDoubleSegments, wikipediaArticle, type SeedLine } from '../helpers.js';
+import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
 const tianjinLine7Data: LineDataInput = {
   topology: 'linear',
@@ -16,14 +16,14 @@ const tianjinLine7Data: LineDataInput = {
     { id: 'zhongliuyiyuan', name: '肿瘤医院', status: '运营中', transferLines: ['5号线', '6号线'], note: '换乘 5号线、6号线；2026年10月17日开通地下三线换乘通道' },
     { id: 'tianta', name: '天塔', status: '运营中', transferLines: ['3号线'], note: '换乘 3号线' },
     { id: 'nankaidaxuebalitai', name: '南开大学八里台', status: '运营中', transferLines: ['11号线'], note: '换乘 11号线' },
-    { id: 'tiandaliulitai', name: '天津大学六里台', status: '运营中', transferLines: ['8号线'], note: '换乘 8号线（初期暂行站外换乘）；西侧设双股折返存车线及预留8号线联络线' },
-    { id: 'haiguangsi', name: '海光寺', status: '运营中', transferLines: ['1号线'], note: '换乘 1号线' },
+    { id: 'tiandaliulitai', name: '天津大学六里台', status: '运营中', transferLines: ['8号线'], note: '换乘 8号线（初期暂行站外换乘，换乘通道列入2027年建成目标）；西侧设双股折返存车线及预留8号线联络线' },
+    { id: 'haiguangsi', name: '海光寺', status: '运营中', transferLines: ['1号线'], note: '换乘 1号线；2个出入口管线切改推进中，站内换乘通道方案尚待最终批复' },
     { id: 'fuandajie', name: '福安大街', status: '运营中' },
     { id: 'gulou', name: '鼓楼', status: '运营中', transferLines: ['2号线'], note: '一期南段临时终点站，换乘 2号线' },
     { id: 'guangdonghuiguan', name: '广东会馆', status: '主体结构封顶', note: '一期北段车站，主体结构已封顶，待北段整体开通' },
-    { id: 'dongbeijiao', name: '东北角', status: '围护施工', transferLines: ['4号线'], note: '换乘 4号线；推进房屋征收、交通导改及围护结构施工' },
+    { id: 'dongbeijiao', name: '东北角', status: '围护施工', transferLines: ['4号线'], note: '换乘 4号线；7号线西端头单渡线地连墙导槽分段施工中' },
     { id: 'jinweilu', name: '金纬路', status: '土方&主体施工', note: '推进管线切改及车站主体土建施工' },
-    { id: 'zhongshanlu', name: '中山路', status: '围护施工', transferLines: ['3号线'], note: '换乘 3号线；推进征拆及管线切改施工' },
+    { id: 'zhongshanlu', name: '中山路', status: '围护施工', transferLines: ['3号线'], note: '换乘 3号线；金纬路—中山路—外院附中两站两区间于2026年10月底完成招标，现场局部硬化进场' },
     { id: 'waiyuanfuzhong', name: '外院附中', status: '已进场', platformType: 'side', transferLines: ['6号线'], note: '换乘 6号线；落实开工前期筹备与施工进场' },
     { id: 'xifengdao', name: '喜峰道', status: '主体结构封顶', note: '一期北端终点站，主体结构已封顶，推进附属工程及道路恢复' },
   ],
@@ -104,8 +104,33 @@ export const tianjinLine7: SeedLine = {
   published: true,
   data: LineDataSchema.parse(tianjinLine7Data),
   milestones: [
-    { eventDate: '2026-10-17', title: '肿瘤医院站开放5、6号线站内换乘', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
-    { eventDate: '2026-04-19', title: '肿瘤医院站换乘通道明挖段封顶', targetType: 'station', targetId: 'zhongliuyiyuan', sourceUrl: baiduArticle('肿瘤医院站', 22671735) },
-    { eventDate: '2025-09-28', title: '南段赛达路至鼓楼开通', targetType: 'station', targetId: 'gulou', sourceUrl: wikipediaArticle('天津地铁7号线') },
+    {
+      eventDate: '2026-10-29',
+      title: '北段金纬路—中山路—外院附中两站两区间完成招标（工期1260天）',
+      targetType: 'station',
+      targetId: 'zhongshanlu',
+      sourceUrl: 'https://tieba.baidu.com/p/10823380975',
+    },
+    {
+      eventDate: '2026-10-17',
+      title: '肿瘤医院站三线地下换乘通道投用，实现与5、6号线站内换乘',
+      targetType: 'station',
+      targetId: 'zhongliuyiyuan',
+      sourceUrl: 'https://feng.ifeng.com/c/8xIfhHxyylm',
+    },
+    {
+      eventDate: '2026-04-19',
+      title: '肿瘤医院站换乘通道明挖段主体结构封顶',
+      targetType: 'station',
+      targetId: 'zhongliuyiyuan',
+      sourceUrl: 'https://news.qq.com/rain/a/20260430A083US00',
+    },
+    {
+      eventDate: '2025-09-28',
+      title: '一期南段赛达路至鼓楼开通初期运营',
+      targetType: 'station',
+      targetId: 'gulou',
+      sourceUrl: 'https://www.chinanews.com.cn/sh/2025/09-28/10490963.shtml',
+    },
   ],
 };
