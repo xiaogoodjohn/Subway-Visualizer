@@ -1,5 +1,5 @@
 <template>
-  <div class="h-screen w-screen flex flex-col overflow-hidden bg-[var(--fluent-bg-canvas)]">
+  <div class="h-dvh w-screen flex flex-col overflow-hidden bg-[var(--fluent-bg-canvas)]">
     <!-- Line Theme Color Accent Ribbon -->
     <div
       class="h-[3px] w-full shrink-0 transition-colors duration-300"
@@ -7,7 +7,7 @@
     />
 
     <!-- Top Header -->
-    <header class="fluent-card z-30 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+    <header class="fluent-acrylic-bar z-30 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <router-link
           to="/"
@@ -31,6 +31,8 @@
         <div class="relative w-full">
           <Search class="w-3.5 h-3.5 text-[var(--fluent-text-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            id="map-station-search-desktop"
+            name="stationSearchDesktop"
             ref="searchInputRef"
             v-model="stationQuery"
             type="text"
@@ -198,7 +200,9 @@
           :theme="store.theme"
           :selected-entity="store.selectedEntity"
           :status-filter="store.activeStatusFilter"
+          :bottom-inset="mobileBottomInset"
           @select="handleEntitySelect"
+          @background-click="handleCanvasBackgroundClick"
           @zoom-change="(k) => (currentZoom = k)"
           @viewport-change="(vp) => (currentViewport = vp)"
         />
@@ -250,7 +254,7 @@
 
         <!-- Minimap (Bottom Left) -->
         <TrackMinimap
-          v-if="store.currentLineDetail && currentIR"
+          v-if="store.currentLineDetail && currentIR && !hasMobileBottomOverlay"
           :ir="currentIR"
           :theme="store.theme"
           :viewport="currentViewport"
@@ -259,7 +263,7 @@
 
         <!-- Zoom Controls (Bottom Right) -->
         <div
-          v-if="store.currentLineDetail"
+          v-if="store.currentLineDetail && !hasMobileBottomOverlay"
           class="absolute bottom-4 right-4 fluent-card rounded-xl p-1 flex items-center gap-1 z-20"
         >
           <button
@@ -295,10 +299,110 @@
         </div>
       </main>
 
-      <!-- Desktop Side Drawer / Mobile Bottom Sheet -->
+      <!-- Mobile Compact Element Info Card (Bottom Sheet in Portrait / Right Panel in Short Landscape) -->
+      <section
+        v-if="showMobileEntityCard && store.selectedEntity"
+        ref="mobileCardRef"
+        aria-label="选中元素信息"
+        class="md:hidden fluent-card fixed z-30 shadow-xl flex flex-col overflow-hidden"
+        :class="
+          isShortLandscape
+            ? 'top-[51px] bottom-0 right-0 w-72 sm:w-80 rounded-none border-l border-[var(--fluent-border)]'
+            : 'bottom-0 left-0 right-0 rounded-t-2xl border-t border-[var(--fluent-border)] max-h-[38dvh]'
+        "
+      >
+        <div v-if="!isShortLandscape" class="w-9 h-1 rounded-full bg-[var(--fluent-border-strong)] mx-auto mt-2 mb-1 shrink-0" />
+        <div class="overflow-y-auto px-4 pt-1 pb-[max(0.875rem,env(safe-area-inset-bottom))] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-semibold text-sm truncate">{{ store.selectedEntity.label }}</span>
+              <span
+                class="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                :style="{
+                  backgroundColor: getStatusColor(store.selectedEntity.status, store.theme),
+                  color: getStatusTextColor(store.selectedEntity.status, store.theme),
+                }"
+              >
+                {{ store.selectedEntity.status }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="fluent-btn rounded-lg px-2 py-1 text-[11px] cursor-pointer inline-flex items-center gap-1"
+                @click="drawerOpen = true"
+              >
+                <PanelRight class="w-3 h-3" />
+                <span>全线详情</span>
+              </button>
+              <button
+                type="button"
+                class="fluent-btn rounded-md p-1 cursor-pointer inline-flex items-center justify-center"
+                aria-label="关闭元素信息"
+                @click="closeMobileEntityCard"
+              >
+                <X class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <p v-if="selectedTrackDirection" class="m-0 text-xs text-[var(--fluent-text-secondary)]">
+            {{ selectedTrackDirection.label }} · 往{{ selectedTrackDirection.station }}
+          </p>
+          <p v-if="store.selectedEntity.note" class="m-0 text-xs text-[var(--fluent-text-secondary)] leading-relaxed">
+            {{ store.selectedEntity.note }}
+          </p>
+
+          <div v-if="selectedTransferTargets.length > 0" class="space-y-1.5 pt-1 border-t border-[var(--fluent-border)]">
+            <div class="text-[11px] text-[var(--fluent-text-secondary)] flex items-center gap-1">
+              <ArrowRightLeft class="w-3 h-3" />
+              <span>站内换乘线路（点击跳转定位）</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="t in selectedTransferTargets"
+                :key="t.label"
+                type="button"
+                :disabled="!t.lineCode"
+                class="px-2 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 transition-colors"
+                :class="
+                  t.lineCode
+                    ? 'border-[var(--fluent-border-strong)] hover:bg-[var(--fluent-surface-hover)] cursor-pointer bg-transparent text-[var(--fluent-text-primary)]'
+                    : 'border-[var(--fluent-border)] opacity-60 cursor-default bg-transparent text-[var(--fluent-text-secondary)]'
+                "
+                @click="jumpToTransferLine(t.lineCode)"
+              >
+                <span
+                  class="w-2.5 h-2.5 rounded-full shrink-0"
+                  :style="{ backgroundColor: t.lineColor || 'var(--fluent-text-secondary)' }"
+                />
+                <span>{{ t.label }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pt-0.5">
+            <router-link
+              :to="submitTargetRoute"
+              class="text-xs font-medium text-[var(--fluent-accent)] no-underline hover:underline inline-flex items-center gap-1"
+            >
+              <span>提交该处施工进度更新</span>
+              <ArrowRight class="w-3 h-3" />
+            </router-link>
+          </div>
+        </div>
+      </section>
+
+      <!-- Desktop Side Drawer / Mobile Sheet (Portrait Bottom / Short-Landscape Right) -->
       <aside
         v-if="drawerOpen && store.currentLineDetail"
-        class="fluent-card fixed md:static bottom-0 left-0 right-0 md:w-88 lg:w-96 max-h-[62vh] md:max-h-none md:h-full z-30 rounded-t-2xl md:rounded-none border-t md:border-t-0 md:border-l border-[var(--fluent-border)] flex flex-col overflow-hidden"
+        ref="drawerRef"
+        class="fluent-card fixed md:static z-30 border-[var(--fluent-border)] flex flex-col overflow-hidden"
+        :class="
+          isShortLandscape
+            ? 'top-[51px] bottom-0 right-0 w-72 sm:w-80 rounded-none border-l'
+            : 'bottom-0 left-0 right-0 md:w-88 lg:w-96 max-h-[52dvh] md:max-h-none md:h-full rounded-t-2xl md:rounded-none border-t md:border-t-0 md:border-l'
+        "
       >
         <div class="px-4 py-3 border-b border-[var(--fluent-border)] flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -325,10 +429,12 @@
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
+        <div class="flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4 text-sm">
           <!-- Mobile station search inside drawer -->
           <div class="md:hidden">
             <input
+              id="map-station-search-mobile"
+              name="stationSearchMobile"
               v-model="stationQuery"
               type="text"
               placeholder="搜站名快速定位..."
@@ -344,69 +450,6 @@
               >
                 <span>{{ st.name }}</span>
                 <span class="text-[var(--fluent-text-secondary)]">{{ st.status }}</span>
-              </button>
-            </div>
-          </div>
-
-          <dl v-if="lineDirections" class="m-0 grid grid-cols-2 gap-2 text-xs">
-            <div v-for="item in lineDirections" :key="item.label">
-              <dt class="inline text-[var(--fluent-text-secondary)]">{{ item.label }}：</dt>
-              <dd class="inline m-0 font-medium">往{{ item.station }}</dd>
-              <dd v-if="item.rail" class="m-0 mt-0.5 text-[11px] text-[var(--fluent-text-secondary)]">{{ item.rail }}</dd>
-            </div>
-          </dl>
-
-          <!-- Completion Progress & Multi-Status Breakdown -->
-          <div class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2.5">
-            <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--fluent-text-secondary)]">按状态估算的进度</span>
-              <span class="font-bold tabular-nums" :style="{ color: store.currentLineDetail.line.lineColor }">
-                {{ store.currentLineDetail.line.statusSummary.completionPercent }}%
-              </span>
-            </div>
-
-            <!-- Multi-Segment Stacked Breakdown Bar -->
-            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden flex">
-              <div
-                v-for="seg in breakdownSegments"
-                :key="seg.status"
-                class="h-full transition-all duration-300"
-                :style="{
-                  width: `${seg.percent}%`,
-                  backgroundColor: getStatusColor(seg.status, store.theme),
-                }"
-                :title="`${seg.status}: ${seg.count} 站 (${seg.percent.toFixed(0)}%)`"
-              />
-            </div>
-
-            <div class="flex justify-between text-[11px] text-[var(--fluent-text-secondary)]">
-              <span>
-                车站运营 {{ store.currentLineDetail.line.statusSummary.operatingStations }}/{{ store.currentLineDetail.line.statusSummary.totalStations }}
-              </span>
-              <span>
-                区间运营 {{ store.currentLineDetail.line.statusSummary.operatingSegments }}/{{ store.currentLineDetail.line.statusSummary.totalSegments }}
-              </span>
-            </div>
-
-            <!-- Clickable Status Chips -->
-            <div v-if="breakdownSegments.length > 0" class="flex flex-wrap gap-1 pt-1">
-              <button
-                v-for="seg in breakdownSegments"
-                :key="`chip_${seg.status}`"
-                type="button"
-                class="px-2 py-0.5 rounded-full text-[11px] border flex items-center gap-1 cursor-pointer transition-colors"
-                :class="
-                  store.activeStatusFilter === seg.status
-                    ? 'border-[var(--fluent-accent)] bg-[var(--fluent-surface-hover)] font-semibold'
-                    : 'border-[var(--fluent-border)] bg-transparent hover:bg-[var(--fluent-surface-hover)]'
-                "
-                @click="toggleFilter(seg.status)"
-              >
-                <span
-                  class="w-2 h-2 rounded-full"
-                  :style="{ backgroundColor: getStatusColor(seg.status, store.theme) }"
-                />
-                <span>{{ seg.status }} {{ seg.count }}</span>
               </button>
             </div>
           </div>
@@ -476,6 +519,69 @@
             </div>
           </div>
 
+          <dl v-if="lineDirections" class="m-0 grid grid-cols-2 gap-2 text-xs">
+            <div v-for="item in lineDirections" :key="item.label">
+              <dt class="inline text-[var(--fluent-text-secondary)]">{{ item.label }}：</dt>
+              <dd class="inline m-0 font-medium">往{{ item.station }}</dd>
+              <dd v-if="item.rail" class="m-0 mt-0.5 text-[11px] text-[var(--fluent-text-secondary)]">{{ item.rail }}</dd>
+            </div>
+          </dl>
+
+          <!-- Completion Progress & Multi-Status Breakdown -->
+          <div class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-[var(--fluent-text-secondary)]">按状态估算的进度</span>
+              <span class="font-bold tabular-nums text-[var(--fluent-text-primary)]">
+                {{ store.currentLineDetail.line.statusSummary.completionPercent }}%
+              </span>
+            </div>
+
+            <!-- Multi-Segment Stacked Breakdown Bar -->
+            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden flex">
+              <div
+                v-for="seg in breakdownSegments"
+                :key="seg.status"
+                class="h-full transition-all duration-300"
+                :style="{
+                  width: `${seg.percent}%`,
+                  backgroundColor: getStatusColor(seg.status, store.theme),
+                }"
+                :title="`${seg.status}: ${seg.count} 站 (${seg.percent.toFixed(0)}%)`"
+              />
+            </div>
+
+            <div class="flex justify-between text-[11px] text-[var(--fluent-text-secondary)]">
+              <span>
+                车站运营 {{ store.currentLineDetail.line.statusSummary.operatingStations }}/{{ store.currentLineDetail.line.statusSummary.totalStations }}
+              </span>
+              <span>
+                区间运营 {{ store.currentLineDetail.line.statusSummary.operatingSegments }}/{{ store.currentLineDetail.line.statusSummary.totalSegments }}
+              </span>
+            </div>
+
+            <!-- Clickable Status Chips -->
+            <div v-if="breakdownSegments.length > 0" class="flex flex-wrap gap-1 pt-1">
+              <button
+                v-for="seg in breakdownSegments"
+                :key="`chip_${seg.status}`"
+                type="button"
+                class="px-2 py-0.5 rounded-full text-[11px] border flex items-center gap-1 cursor-pointer transition-colors"
+                :class="
+                  store.activeStatusFilter === seg.status
+                    ? 'border-[var(--fluent-accent)] bg-[var(--fluent-surface-hover)] font-semibold'
+                    : 'border-[var(--fluent-border)] bg-transparent hover:bg-[var(--fluent-surface-hover)]'
+                "
+                @click="toggleFilter(seg.status)"
+              >
+                <span
+                  class="w-2 h-2 rounded-full"
+                  :style="{ backgroundColor: getStatusColor(seg.status, store.theme) }"
+                />
+                <span>{{ seg.status }} {{ seg.count }}</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Real Milestones Timeline -->
           <div class="space-y-2.5">
             <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--fluent-text-secondary)] m-0">
@@ -528,7 +634,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -578,6 +684,8 @@ const store = useAppStore();
 const canvasRef = ref<InstanceType<typeof TrackCanvas> | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 const exportMenuRef = ref<HTMLElement | null>(null);
+const mobileCardRef = ref<HTMLElement | null>(null);
+const drawerRef = ref<HTMLElement | null>(null);
 
 const selectedCity = ref('');
 const selectedLine = ref('');
@@ -587,8 +695,34 @@ const showLegend = ref(false);
 const showBackground = ref(false);
 const exportMenuOpen = ref(false);
 const copiedLink = ref(false);
+const isMobile = ref(window.innerWidth < 768);
+const isShortLandscape = ref(
+  window.innerHeight <= 520 && window.innerWidth > window.innerHeight,
+);
 const drawerOpen = ref(window.innerWidth >= 1024);
+const mobileBottomInset = ref(0);
 const stationQuery = ref('');
+
+let mobileMediaQuery: MediaQueryList | null = null;
+let bottomOverlayObserver: ResizeObserver | null = null;
+let suppressNextOverlayAvoidance = false;
+
+function updateOrientationState() {
+  isShortLandscape.value =
+    window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+}
+
+const hasMobileBottomOverlay = computed(
+  () =>
+    isMobile.value &&
+    !isShortLandscape.value &&
+    Boolean(store.currentLineDetail) &&
+    (drawerOpen.value || Boolean(store.selectedEntity)),
+);
+
+const showMobileEntityCard = computed(
+  () => isMobile.value && !drawerOpen.value && Boolean(store.selectedEntity && store.currentLineDetail),
+);
 
 const lineDirections = computed(() => {
   const data = store.currentLineDetail?.data;
@@ -684,27 +818,81 @@ function formatDate(iso: string): string {
 
 function handleEntitySelect(entity: SelectedEntity) {
   store.selectedEntity = entity;
-  drawerOpen.value = true;
+  if (!isMobile.value) {
+    drawerOpen.value = true;
+  }
 }
 
-function locateStation(id: string, name: string, status: string, note?: string) {
+function handleCanvasBackgroundClick() {
+  store.selectedEntity = null;
+  if (isMobile.value) {
+    drawerOpen.value = false;
+  }
+}
+
+function closeMobileEntityCard() {
+  store.selectedEntity = null;
+}
+
+function syncMobileBottomInset(shouldAvoid = true) {
+  if (!isMobile.value || isShortLandscape.value) {
+    bottomOverlayObserver?.disconnect();
+    mobileBottomInset.value = 0;
+    return;
+  }
+
+  const activeEl = drawerOpen.value
+    ? drawerRef.value
+    : showMobileEntityCard.value
+      ? mobileCardRef.value
+      : null;
+
+  bottomOverlayObserver?.disconnect();
+  if (activeEl) {
+    bottomOverlayObserver?.observe(activeEl);
+  }
+
+  const nextHeight = activeEl ? Math.round(activeEl.getBoundingClientRect().height) : 0;
+  const prevHeight = mobileBottomInset.value;
+  mobileBottomInset.value = nextHeight;
+
+  if (nextHeight === 0 && prevHeight > 0) {
+    canvasRef.value?.restoreBottomInsetShift();
+  } else if (shouldAvoid && nextHeight > 0) {
+    canvasRef.value?.avoidBottomInset(nextHeight, store.selectedEntity);
+  }
+}
+
+async function locateStation(id: string, name: string, status: string, note?: string) {
   stationQuery.value = '';
-  canvasRef.value?.zoomToStation(id);
-  store.selectedEntity = {
+  const entity: SelectedEntity = {
     entityKind: 'station',
     entityId: id,
     label: name,
     status,
     note,
   };
+  if (isMobile.value) {
+    suppressNextOverlayAvoidance = true;
+    store.selectedEntity = entity;
+    drawerOpen.value = false;
+    await nextTick();
+    syncMobileBottomInset(false);
+    suppressNextOverlayAvoidance = false;
+    canvasRef.value?.zoomToStation(id, mobileBottomInset.value);
+    return;
+  }
+
+  store.selectedEntity = entity;
   drawerOpen.value = true;
+  canvasRef.value?.zoomToStation(id);
 }
 
 function focusMilestone(m: Milestone) {
   if (!m.targetId || !store.currentLineDetail) return;
   const data = store.currentLineDetail.data;
   const kind = m.targetType === 'line' ? 'station' : m.targetType;
-  canvasRef.value?.zoomToEntity(kind, m.targetId);
+  suppressNextOverlayAvoidance = true;
 
   if (kind === 'station') {
     const st = data.stations.find((s) => s.id === m.targetId);
@@ -740,6 +928,12 @@ function focusMilestone(m: Milestone) {
       };
     }
   }
+
+  nextTick(() => {
+    syncMobileBottomInset(false);
+    suppressNextOverlayAvoidance = false;
+    canvasRef.value?.zoomToEntity(kind, m.targetId!, mobileBottomInset.value);
+  });
 }
 
 function toggleFilter(status: string) {
@@ -885,7 +1079,44 @@ function handleDocMouseDown(e: MouseEvent) {
   }
 }
 
+function handleMobileMediaChange(e: MediaQueryListEvent) {
+  const nextMobile = e.matches;
+  const prevMobile = isMobile.value;
+  isMobile.value = nextMobile;
+
+  if (prevMobile && !nextMobile) {
+    mobileBottomInset.value = 0;
+    canvasRef.value?.restoreBottomInsetShift();
+    if (store.selectedEntity) {
+      drawerOpen.value = true;
+    }
+  }
+}
+
+watch(
+  [isMobile, drawerOpen, () => store.selectedEntity, () => store.currentLineDetail],
+  () => {
+    if (suppressNextOverlayAvoidance) return;
+    syncMobileBottomInset(true);
+  },
+  { flush: 'post' },
+);
+
 onMounted(async () => {
+  updateOrientationState();
+  window.addEventListener('resize', updateOrientationState);
+  mobileMediaQuery = window.matchMedia('(max-width: 767px)');
+  isMobile.value = mobileMediaQuery.matches;
+  mobileMediaQuery.addEventListener('change', handleMobileMediaChange);
+
+  if (typeof ResizeObserver !== 'undefined') {
+    bottomOverlayObserver = new ResizeObserver(() => {
+      if (!suppressNextOverlayAvoidance) {
+        syncMobileBottomInset(false);
+      }
+    });
+  }
+
   window.addEventListener('keydown', handleGlobalKeyDown);
   document.addEventListener('mousedown', handleDocMouseDown);
   await store.fetchCities();
@@ -893,6 +1124,9 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateOrientationState);
+  mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
+  bottomOverlayObserver?.disconnect();
   window.removeEventListener('keydown', handleGlobalKeyDown);
   document.removeEventListener('mousedown', handleDocMouseDown);
 });

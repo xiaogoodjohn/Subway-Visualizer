@@ -3,6 +3,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { LineDataSchema, StatusSummarySchema } from '@subway/shared';
 import { db } from '../db/index.js';
 import { cities, lines, milestones, progressSubmissions } from '../db/schema.js';
+import { compareLinesByDisplayOrder } from '../utils/line-order.js';
 
 export async function registerPublicRoutes(app: FastifyInstance) {
   app.get('/api/health', async () => {
@@ -55,7 +56,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       sortOrder: c.sortOrder,
       lines: allLines
         .filter((l) => l.cityCode === c.code)
-        .sort((a, b) => a.id - b.id)
+        .sort(compareLinesByDisplayOrder)
         .map((l) => ({
           id: l.id,
           cityCode: l.cityCode,
@@ -68,7 +69,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
         })),
     }));
 
-    const recentMilestones = db
+    const allMilestones = db
       .select({
         id: milestones.id,
         lineId: milestones.lineId,
@@ -84,12 +85,27 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       .innerJoin(lines, eq(milestones.lineId, lines.id))
       .where(eq(lines.published, true))
       .orderBy(desc(milestones.eventDate), desc(milestones.id))
-      .limit(6)
       .all()
       .map((m) => ({
         ...m,
         cityName: cityMap.get(m.cityCode)?.name ?? m.cityCode,
       }));
+
+    const recentMilestones = allMilestones.slice(0, 6);
+
+    const milestonesByCity: Record<string, typeof recentMilestones> = {};
+    const milestoneCountByCity: Record<string, number> = {};
+    for (const c of allCities) {
+      milestonesByCity[c.code] = [];
+      milestoneCountByCity[c.code] = 0;
+    }
+    for (const m of allMilestones) {
+      milestoneCountByCity[m.cityCode] = (milestoneCountByCity[m.cityCode] ?? 0) + 1;
+      const bucket = (milestonesByCity[m.cityCode] ??= []);
+      if (bucket.length < 6) {
+        bucket.push(m);
+      }
+    }
 
     return {
       cityCount: allCities.length,
@@ -100,6 +116,8 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       cities: cityMatrix,
       recentLines,
       recentMilestones,
+      milestonesByCity,
+      milestoneCountByCity,
     };
   });
 
@@ -119,6 +137,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       sortOrder: c.sortOrder,
       lines: allLines
         .filter((l) => l.cityCode === c.code)
+        .sort(compareLinesByDisplayOrder)
         .map((l) => ({
           id: l.id,
           cityCode: l.cityCode,

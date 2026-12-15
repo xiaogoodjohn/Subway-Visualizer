@@ -5,6 +5,7 @@
       class="w-full h-full cursor-grab active:cursor-grabbing block"
       role="img"
       aria-label="地铁线路配线与施工进度图"
+      @click="onSvgClick"
     >
       <g :transform="transformStr">
         <!-- 1. Tracks (Segments, Facilities, Depot Leads, Custom Tracks) -->
@@ -340,12 +341,14 @@ const props = defineProps<{
   theme: ThemeMode;
   selectedEntity: SelectedEntity | null;
   statusFilter: string | null;
+  bottomInset?: number;
 }>();
 
 const emit = defineEmits<{
   (e: 'select', entity: SelectedEntity): void;
   (e: 'zoom-change', k: number): void;
   (e: 'viewport-change', viewport: CanvasViewport): void;
+  (e: 'background-click'): void;
 }>();
 
 const containerRef = ref<HTMLDivElement | null>(null);
@@ -372,6 +375,10 @@ const tooltipState = ref({
 
 let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let gestureStartTransform: ZoomTransform | null = null;
+let suppressNextCanvasClick = false;
+let latestTargetTransform: ZoomTransform = zoomIdentity;
+let autoShiftedDeltaY = 0;
 
 function emitViewport(t: ZoomTransform = zoomTransform.value) {
   const width = containerRef.value?.clientWidth || 800;
@@ -401,6 +408,14 @@ function selectItem(
   note?: string,
 ) {
   emit('select', { entityKind, entityId, label, status, note });
+}
+
+function onSvgClick(e: MouseEvent) {
+  if (e.defaultPrevented || suppressNextCanvasClick) {
+    suppressNextCanvasClick = false;
+    return;
+  }
+  emit('background-click');
 }
 
 function computeTooltipPos(clientX: number, clientY: number): { x: number; y: number } {
@@ -463,11 +478,19 @@ function onPointerLeave() {
   tooltipState.value.visible = false;
 }
 
-function applyTransform(target: ZoomTransform, animate = true) {
+function getVisibleHeight(insetOverride?: number): number {
+  const height = containerRef.value?.clientHeight || 500;
+  const rawInset = insetOverride ?? props.bottomInset ?? 0;
+  const inset = Math.max(0, Math.min(rawInset, Math.max(0, height - 140)));
+  return height - inset;
+}
+
+function applyTransform(target: ZoomTransform, animate = true, duration = 300) {
   if (!svgRef.value || !zoomBehavior) return;
+  latestTargetTransform = target;
   const sel = select(svgRef.value);
   if (animate) {
-    sel.transition().duration(300).call(zoomBehavior.transform, target);
+    sel.transition().duration(duration).call(zoomBehavior.transform, target);
   } else {
     sel.call(zoomBehavior.transform, target);
   }
@@ -475,12 +498,13 @@ function applyTransform(target: ZoomTransform, animate = true) {
 
 function fitToView(animate = true) {
   if (!svgRef.value || !containerRef.value || !zoomBehavior) return;
+  autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
-  const height = containerRef.value.clientHeight || 500;
+  const visibleHeight = getVisibleHeight();
   const b = ir.value.bounds;
 
   const scaleX = width / b.width;
-  const scaleY = height / b.height;
+  const scaleY = visibleHeight / b.height;
   // Keep initial zoom readable even on very long lines (like Beijing Line 1 / Tianjin Line 1)
   const fitScale = Math.min(scaleX, scaleY) * 0.92;
   const scale = Math.max(0.78, Math.min(1.35, fitScale));
@@ -488,7 +512,7 @@ function fitToView(animate = true) {
   const tx = scale > fitScale
     ? 48 - b.minX * scale
     : (width - b.width * scale) / 2 - b.minX * scale;
-  const ty = (height - b.height * scale) / 2 - b.minY * scale;
+  const ty = (visibleHeight - b.height * scale) / 2 - b.minY * scale;
 
   applyTransform(zoomIdentity.translate(tx, ty).scale(scale), animate);
 }
@@ -498,33 +522,34 @@ function zoomBy(factor: number) {
   select(svgRef.value).transition().duration(220).call(zoomBehavior.scaleBy, factor);
 }
 
-function zoomToPoint(wx: number, wy: number, animate = true) {
+function zoomToPoint(wx: number, wy: number, animate = true, insetOverride?: number) {
   if (!containerRef.value) return;
+  autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
-  const height = containerRef.value.clientHeight || 500;
+  const visibleHeight = getVisibleHeight(insetOverride);
   const targetK = Math.max(1.15, zoomTransform.value.k);
   const tx = width / 2 - wx * targetK;
-  const ty = height / 2 - wy * targetK;
+  const ty = visibleHeight / 2 - wy * targetK;
   applyTransform(zoomIdentity.translate(tx, ty).scale(targetK), animate);
 }
 
-function zoomToStation(stationId: string) {
+function zoomToStation(stationId: string, insetOverride?: number) {
   const pos = ir.value.stationPositions[stationId];
   if (!pos) return;
-  zoomToPoint(pos.x, pos.y, true);
+  zoomToPoint(pos.x, pos.y, true, insetOverride);
 }
 
-function zoomToEntity(kind: string, id: string): boolean {
+function zoomToEntity(kind: string, id: string, insetOverride?: number): boolean {
   if (kind === 'station') {
     const pos = ir.value.stationPositions[id];
     if (!pos) return false;
-    zoomToPoint(pos.x, pos.y, true);
+    zoomToPoint(pos.x, pos.y, true, insetOverride);
     return true;
   }
   if (kind === 'depot') {
     const dep = ir.value.depots.find((d) => d.id === id);
     if (!dep) return false;
-    zoomToPoint(dep.x + dep.width / 2, dep.y + dep.height / 2, true);
+    zoomToPoint(dep.x + dep.width / 2, dep.y + dep.height / 2, true, insetOverride);
     return true;
   }
   const matching = ir.value.tracks.filter((t) => t.entityId === id);
@@ -534,12 +559,12 @@ function zoomToEntity(kind: string, id: string): boolean {
     const maxX = Math.max(...allPts.map((p) => p.x));
     const minY = Math.min(...allPts.map((p) => p.y));
     const maxY = Math.max(...allPts.map((p) => p.y));
-    zoomToPoint((minX + maxX) / 2, (minY + maxY) / 2, true);
+    zoomToPoint((minX + maxX) / 2, (minY + maxY) / 2, true, insetOverride);
     return true;
   }
   const stPos = ir.value.stationPositions[id];
   if (stPos) {
-    zoomToPoint(stPos.x, stPos.y, true);
+    zoomToPoint(stPos.x, stPos.y, true, insetOverride);
     return true;
   }
   return false;
@@ -547,18 +572,124 @@ function zoomToEntity(kind: string, id: string): boolean {
 
 function panToWorld(wx: number, wy: number) {
   if (!containerRef.value) return;
+  autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
-  const height = containerRef.value.clientHeight || 500;
+  const visibleHeight = getVisibleHeight();
   const k = zoomTransform.value.k;
-  applyTransform(zoomIdentity.translate(width / 2 - wx * k, height / 2 - wy * k).scale(k), false);
+  applyTransform(zoomIdentity.translate(width / 2 - wx * k, visibleHeight / 2 - wy * k).scale(k), false);
+}
+
+function getEntityWorldBounds(
+  kind: string,
+  id: string,
+): { cx: number; cy: number; minY: number; maxY: number } | null {
+  if (kind === 'station') {
+    const pos = ir.value.stationPositions[id];
+    if (!pos) return null;
+    return { cx: pos.x, cy: pos.y, minY: pos.y - 24, maxY: pos.y + 42 };
+  }
+  if (kind === 'depot') {
+    const dep = ir.value.depots.find((d) => d.id === id);
+    if (!dep) return null;
+    return {
+      cx: dep.x + dep.width / 2,
+      cy: dep.y + dep.height / 2,
+      minY: dep.y - 8,
+      maxY: dep.y + dep.height + 12,
+    };
+  }
+  const matching = ir.value.tracks.filter((t) => t.entityId === id);
+  if (matching.length > 0) {
+    const allPts = matching.flatMap((t) => t.points);
+    const minX = Math.min(...allPts.map((p) => p.x));
+    const maxX = Math.max(...allPts.map((p) => p.x));
+    const minY = Math.min(...allPts.map((p) => p.y));
+    const maxY = Math.max(...allPts.map((p) => p.y));
+    return {
+      cx: (minX + maxX) / 2,
+      cy: (minY + maxY) / 2,
+      minY: minY - 12,
+      maxY: maxY + 24,
+    };
+  }
+  const portal = ir.value.portals.find((p) => p.entityId === id);
+  if (portal) {
+    return { cx: portal.x, cy: portal.y, minY: portal.y - 16, maxY: portal.y + 16 };
+  }
+  const stPos = ir.value.stationPositions[id];
+  if (stPos) {
+    return { cx: stPos.x, cy: stPos.y, minY: stPos.y - 24, maxY: stPos.y + 42 };
+  }
+  return null;
+}
+
+function avoidBottomInset(
+  inset: number,
+  target?: { entityKind: string; entityId: string } | null,
+) {
+  if (!containerRef.value || inset <= 0) return;
+  const visibleHeight = getVisibleHeight(inset);
+  const t = latestTargetTransform;
+
+  const eb = target ? getEntityWorldBounds(target.entityKind, target.entityId) : null;
+  const b = ir.value.bounds;
+  const fallbackCy = (b.minY + b.maxY) / 2;
+  const cy = eb ? eb.cy : fallbackCy;
+  const minY = eb ? eb.minY : fallbackCy - Math.min(40, b.height / 2);
+  const maxY = eb ? eb.maxY : fallbackCy + Math.min(56, b.height / 2);
+
+  const screenTop = minY * t.k + t.y;
+  const screenBottom = maxY * t.k + t.y;
+  const safeBottom = visibleHeight - 28;
+  const safeTop = 20;
+
+  if (screenBottom > safeBottom || screenTop < safeTop) {
+    const desiredY = visibleHeight / 2 - cy * t.k;
+    const deltaY = desiredY - t.y;
+    if (Math.abs(deltaY) >= 4) {
+      autoShiftedDeltaY += deltaY;
+      applyTransform(zoomIdentity.translate(t.x, desiredY).scale(t.k), true, 260);
+    }
+  }
+}
+
+function restoreBottomInsetShift() {
+  if (Math.abs(autoShiftedDeltaY) < 2) {
+    autoShiftedDeltaY = 0;
+    return;
+  }
+  const t = latestTargetTransform;
+  const restoredY = t.y - autoShiftedDeltaY;
+  autoShiftedDeltaY = 0;
+  applyTransform(zoomIdentity.translate(t.x, restoredY).scale(t.k), true, 260);
 }
 
 onMounted(() => {
   if (!svgRef.value) return;
   zoomBehavior = d3Zoom<SVGSVGElement, unknown>()
     .scaleExtent([0.2, 4])
+    .on('start', (event) => {
+      if (event.sourceEvent) {
+        gestureStartTransform = event.transform;
+        suppressNextCanvasClick = false;
+      }
+    })
     .on('zoom', (event) => {
       zoomTransform.value = event.transform;
+      latestTargetTransform = event.transform;
+      if (event.sourceEvent) {
+        autoShiftedDeltaY = 0;
+        if (
+          gestureStartTransform &&
+          (Math.hypot(
+            event.transform.x - gestureStartTransform.x,
+            event.transform.y - gestureStartTransform.y,
+          ) > 4 ||
+            Math.abs(event.transform.k - gestureStartTransform.k) > 0.001)
+        ) {
+          suppressNextCanvasClick = true;
+        }
+      }
       emit('zoom-change', event.transform.k);
       emitViewport(event.transform);
     });
@@ -594,6 +725,8 @@ defineExpose({
   zoomToStation,
   zoomToEntity,
   panToWorld,
+  avoidBottomInset,
+  restoreBottomInsetShift,
   getIR: () => ir.value,
 });
 </script>

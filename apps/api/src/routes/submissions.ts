@@ -7,10 +7,16 @@ import { z } from 'zod';
 import { LineDataSchema, SubmissionCreateSchema, type LineData } from '@subway/shared';
 import { db } from '../db/index.js';
 import { cities, lines, progressSubmissions } from '../db/schema.js';
+import { issueCaptcha, verifyCaptcha } from '../utils/captcha.js';
 
 const UploadImageSchema = z.object({
   filename: z.string().min(1).max(200),
   dataUrl: z.string().min(20),
+});
+
+const SubmissionRequestSchema = SubmissionCreateSchema.extend({
+  captchaId: z.string().optional(),
+  captchaCode: z.string().optional(),
 });
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -22,6 +28,7 @@ const MIME_TO_EXT: Record<string, string> = {
 
 const ipRateBucket = new Map<string, { count: number; resetAt: number }>();
 const uploadRateBucket = new Map<string, { count: number; resetAt: number }>();
+const captchaRateBucket = new Map<string, { count: number; resetAt: number }>();
 
 function checkBucketRateLimit(
   bucket: Map<string, { count: number; resetAt: number }>,
@@ -45,6 +52,10 @@ function checkSubmissionRateLimit(ip: string): boolean {
 
 function checkUploadRateLimit(ip: string): boolean {
   return checkBucketRateLimit(uploadRateBucket, ip, 30);
+}
+
+function checkCaptchaRateLimit(ip: string): boolean {
+  return checkBucketRateLimit(captchaRateBucket, ip, 60);
 }
 
 function findCurrentTargetStatus(
@@ -101,14 +112,42 @@ export async function registerSubmissionRoutes(
     return reply.code(201).send({ url: `/uploads/${fileName}` });
   });
 
+  app.get('/api/submissions/captcha', async (request, reply) => {
+    if (!checkCaptchaRateLimit(request.ip || 'unknown')) {
+      return reply.code(429).send({ error: '获取验证码过于频繁，请稍后再试' });
+    }
+    reply.header('Cache-Control', 'no-store');
+    return issueCaptcha('submission');
+  });
+
   app.post('/api/submissions', async (request, reply) => {
     if (!checkSubmissionRateLimit(request.ip || 'unknown')) {
       return reply.code(429).send({ error: '提交过于频繁，请稍后再试' });
     }
 
-    const parsed = SubmissionCreateSchema.safeParse(request.body);
+    const parsed = SubmissionRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: '提交内容格式有误', details: parsed.error.flatten() });
+    }
+
+    const captchaId = parsed.data.captchaId?.trim() ?? '';
+    const captchaCode = parsed.data.captchaCode?.trim() ?? '';
+    if (!captchaId || !captchaCode) {
+      return reply.code(400).send({ error: '请输入验证码', code: 'CAPTCHA_REQUIRED' });
+    }
+
+    const captchaResult = verifyCaptcha(captchaId, captchaCode, 'submission');
+    if (!captchaResult.ok) {
+      if (captchaResult.reason === 'expired') {
+        return reply.code(400).send({
+          error: '验证码已过期，请刷新后重试',
+          code: 'CAPTCHA_EXPIRED',
+        });
+      }
+      return reply.code(400).send({
+        error: '验证码错误，请重新输入',
+        code: 'CAPTCHA_INVALID',
+      });
     }
 
     const payload = parsed.data;

@@ -102,9 +102,9 @@ const tianjinLine5Data: LineDataInput = {
     ['liqizhuangnan', 'jinghuadongdao', '运营中', 100],
   ]),
   facilities: [
-    // 北辰科技园北站：西侧双股出入段线（含交叉渡线，衔接双街停车场）；东侧站后单渡线 (down-up /)
+    // 北辰科技园北站：西侧双股出入段线（含交叉渡线，衔接双街停车场）；东侧站后单渡线 (up-down \)
     { id: 'ct_beichenkejiyuanbei_w', kind: 'center-track', stationId: 'beichenkejiyuanbei', side: 'west', order: 0, trackLayout: 'double-stub', length: 76, hasScissors: true, status: '运营中', note: '双街停车场双股出入段线（含交叉渡线）' },
-    { id: 'c_beichenkejiyuanbei_e', kind: 'crossover', stationId: 'beichenkejiyuanbei', side: 'east', order: 0, crossoverType: 'down-up', status: '运营中', note: '站后折返单渡线' },
+    { id: 'c_beichenkejiyuanbei_e', kind: 'crossover', stationId: 'beichenkejiyuanbei', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中', note: '站后折返单渡线' },
 
     // 职业大学站东侧：单渡线 (up-down \)
     { id: 'c_zhiyedaxue_e', kind: 'crossover', stationId: 'zhiyedaxue', side: 'east', order: 0, crossoverType: 'up-down', status: '运营中' },

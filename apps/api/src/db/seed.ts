@@ -9,10 +9,13 @@ import { SEED_CITIES, SEED_LINES, type SeedMilestone } from './seed-data.js';
 const INITIAL_REVISION_NOTE = '初始迁移导入（基于原有线路数据）';
 const REFERENCE_REVISION_NOTE = '核对天津配线参考图及百科进度';
 const BEIJING_REFERENCE_REVISION_NOTE = '核对北京2号线配线图及百科资料';
+const BEIJING_NEW_REFERENCE_REVISION_NOTE = '核对北京在建线路环评及百科资料';
+
+const AUDITED_BEIJING_LINES = new Set(['line2', 'line22', 'line28', 'lineM101']);
 
 // Lines whose seed layout has been re-audited against published reference diagrams.
 function isAuditedSeedLine(cityCode: string, code: string): boolean {
-  return cityCode === 'tianjin' || (cityCode === 'beijing' && code === 'line2');
+  return cityCode === 'tianjin' || (cityCode === 'beijing' && AUDITED_BEIJING_LINES.has(code));
 }
 
 // Published seed layouts before this audit (f0de8a9). Reseeding did not update revision history.
@@ -47,6 +50,28 @@ const LEGACY_TIANJIN_COLORS: Readonly<Record<string, string>> = {
   jinjing: '#E89CA4',
   lineZ4: '#0078D4',
 };
+
+// Provisional colors used when the Beijing under-construction lines were first imported,
+// before the official DB11/T 657.2 values were checked. Only migrate untouched values.
+const LEGACY_BEIJING_COLORS: Readonly<Record<string, string>> = {
+  line22: '#E4007F',
+  line28: '#8C6BB1',
+  lineM101: '#00A0A0',
+};
+
+export function updateLegacyBeijingLineColors(): void {
+  db.transaction((tx) => {
+    for (const { cityCode, code, lineColor } of SEED_LINES) {
+      const legacyColor = LEGACY_BEIJING_COLORS[code];
+      if (cityCode !== 'beijing' || !legacyColor) continue;
+
+      tx.update(lines)
+        .set({ lineColor })
+        .where(and(eq(lines.cityCode, cityCode), eq(lines.code, code), eq(lines.lineColor, legacyColor)))
+        .run();
+    }
+  });
+}
 
 export function updateLegacyTianjinLineColors(): void {
   db.transaction((tx) => {
@@ -120,7 +145,9 @@ export function updateSeedReferences(): void {
       if (!isAuditedSeedLine(seed.cityCode, seed.code)) continue;
       const referenceNote = seed.cityCode === 'tianjin'
         ? REFERENCE_REVISION_NOTE
-        : BEIJING_REFERENCE_REVISION_NOTE;
+        : seed.code === 'line2'
+          ? BEIJING_REFERENCE_REVISION_NOTE
+          : BEIJING_NEW_REFERENCE_REVISION_NOTE;
 
       // Only migrate untouched imported diagrams; preserve published editor changes.
       const revision = tx.select().from(lineRevisions).where(eq(lineRevisions.lineId, line.id))
@@ -128,7 +155,8 @@ export function updateSeedReferences(): void {
       const untouchedImport = revision?.dataJson === line.currentDataJson && revision.operatorId === null && (
         (revision.version === 1 && revision.changeNote === INITIAL_REVISION_NOTE) ||
         revision.changeNote === REFERENCE_REVISION_NOTE ||
-        revision.changeNote === BEIJING_REFERENCE_REVISION_NOTE
+        revision.changeNote === BEIJING_REFERENCE_REVISION_NOTE ||
+        revision.changeNote === BEIJING_NEW_REFERENCE_REVISION_NOTE
       );
       const legacySeed = seed.cityCode === 'tianjin' &&
         crypto.createHash('sha256').update(line.currentDataJson).digest('hex') ===
@@ -168,6 +196,50 @@ function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   return `${salt}:${derived}`;
+}
+
+/** Insert seed lines that are not in the database yet; never touch existing rows. */
+export function insertMissingSeedLines(): void {
+  const now = new Date().toISOString();
+  for (const line of SEED_LINES) {
+    const existing = db
+      .select()
+      .from(lines)
+      .where(and(eq(lines.cityCode, line.cityCode), eq(lines.code, line.code)))
+      .get();
+    if (existing) continue;
+
+    const validated = LineDataSchema.parse(line.data);
+    const dataJson = JSON.stringify(validated);
+    const inserted = db
+      .insert(lines)
+      .values({
+        cityCode: line.cityCode,
+        code: line.code,
+        name: line.name,
+        lineColor: line.lineColor,
+        topology: validated.topology,
+        backgroundUrl: line.backgroundUrl,
+        currentDataJson: dataJson,
+        statusSummaryJson: JSON.stringify(computeLineStats(validated)),
+        published: line.published,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+
+    db.insert(lineRevisions)
+      .values({
+        lineId: inserted.id,
+        version: 1,
+        dataJson,
+        changeNote: INITIAL_REVISION_NOTE,
+        createdAt: now,
+      })
+      .run();
+    db.transaction((tx) => syncSeedMilestones(tx, inserted.id, line.milestones, now));
+    console.log(`[seed] Inserted new line ${line.cityCode}/${line.code}`);
+  }
 }
 
 export function runSeed(): void {

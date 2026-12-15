@@ -11,9 +11,22 @@ process.env.SUBWAY_UPLOADS_DIR = path.join(tmpDir, 'uploads');
 const { buildApp } = await import('../app.js');
 const { sqlite } = await import('../db/index.js');
 const { updateSeedReferences } = await import('../db/seed.js');
+const { getCaptchaAnswerForTest } = await import('../utils/captcha.js');
 
 let app: FastifyInstance;
 let adminCookie = '';
+
+async function issueTestCaptcha(endpoint = '/api/admin/captcha'): Promise<{ captchaId: string; captchaCode: string }> {
+  const res = await app.inject({ method: 'GET', url: endpoint });
+  expect(res.statusCode).toBe(200);
+  const body = res.json();
+  expect(typeof body.captchaId).toBe('string');
+  expect(body.imageDataUrl).toMatch(/^data:image\/svg\+xml;base64,/);
+  expect('answer' in body).toBe(false);
+  const answer = getCaptchaAnswerForTest(body.captchaId);
+  if (!answer) throw new Error('Expected test captcha answer to exist');
+  return { captchaId: body.captchaId, captchaCode: answer };
+}
 
 function extractCookie(res: { headers: Record<string, string | string[] | number | undefined> }): string {
   const setCookie = res.headers['set-cookie'];
@@ -45,17 +58,24 @@ describe('Subway API Integration Tests', () => {
     const overview = await app.inject({ method: 'GET', url: '/api/overview' });
     expect(overview.statusCode).toBe(200);
     expect(overview.json().cityCount).toBe(3);
-    expect(overview.json().lineCount).toBe(16);
+    expect(overview.json().lineCount).toBe(21);
     expect(overview.json().totalStations).toBeGreaterThan(200);
     expect(overview.json().cities).toHaveLength(3);
     expect(typeof overview.json().milestoneCount).toBe('number');
     expect(typeof overview.json().approvedSubmissionCount).toBe('number');
+    expect(Array.isArray(overview.json().milestonesByCity?.tianjin)).toBe(true);
+    expect(Array.isArray(overview.json().milestonesByCity?.beijing)).toBe(true);
+    expect(typeof overview.json().milestoneCountByCity?.tianjin).toBe('number');
+    expect(typeof overview.json().milestoneCountByCity?.beijing).toBe('number');
 
     const citiesRes = await app.inject({ method: 'GET', url: '/api/cities' });
     expect(citiesRes.statusCode).toBe(200);
     expect(citiesRes.json()).toHaveLength(3);
     const tianjinCity = citiesRes.json().find((c: { code: string }) => c.code === 'tianjin');
-    expect(tianjinCity?.lines).toHaveLength(13);
+    expect(tianjinCity?.lines).toHaveLength(15);
+    const tjCodes = tianjinCity.lines.map((l: { code: string }) => l.code);
+    expect(tjCodes.slice(0, 2)).toEqual(['line1', 'line2']);
+    expect(tjCodes.slice(-3)).toEqual(['lineB1', 'lineZ2', 'lineZ4']);
 
     const tj1 = await app.inject({ method: 'GET', url: '/api/lines/tianjin/line1' });
     expect(tj1.statusCode).toBe(200);
@@ -82,6 +102,8 @@ describe('Subway API Integration Tests', () => {
       line10: '#99CC00',
       line11: '#003EB3',
       jinjing: '#CC99CC',
+      lineB1: '#E24B6C',
+      lineZ2: '#0172AC',
       lineZ4: '#A675FF',
     });
   });
@@ -146,14 +168,61 @@ describe('Subway API Integration Tests', () => {
     }
   });
 
-  it('rejects unauthenticated admin requests and authenticates valid admin login', async () => {
+  it('rejects unauthenticated admin requests, enforces captcha, and authenticates valid admin login', async () => {
     const unauth = await app.inject({ method: 'GET', url: '/api/admin/cities' });
     expect(unauth.statusCode).toBe(401);
 
+    const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin123';
+
+    // Missing captcha rejected
+    const missingCaptcha = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'admin', password: adminPassword },
+    });
+    expect(missingCaptcha.statusCode).toBe(400);
+    expect(missingCaptcha.json().code).toBe('CAPTCHA_REQUIRED');
+
+    // Wrong captcha rejected and single-use consumed
+    const wrongCap = await issueTestCaptcha();
+    const invalidCaptcha = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: {
+        username: 'admin',
+        password: adminPassword,
+        captchaId: wrongCap.captchaId,
+        captchaCode: '0000',
+      },
+    });
+    expect(invalidCaptcha.statusCode).toBe(400);
+    expect(invalidCaptcha.json().code).toBe('CAPTCHA_INVALID');
+
+    // Replaying consumed captchaId rejected as expired
+    const replayCaptcha = await app.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: {
+        username: 'admin',
+        password: adminPassword,
+        captchaId: wrongCap.captchaId,
+        captchaCode: wrongCap.captchaCode,
+      },
+    });
+    expect(replayCaptcha.statusCode).toBe(400);
+    expect(replayCaptcha.json().code).toBe('CAPTCHA_EXPIRED');
+
+    // Valid captcha (case-insensitive) succeeds
+    const validCap = await issueTestCaptcha();
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'admin', password: process.env.ADMIN_DEFAULT_PASSWORD || 'admin123' },
+      payload: {
+        username: 'admin',
+        password: adminPassword,
+        captchaId: validCap.captchaId,
+        captchaCode: validCap.captchaCode.toLowerCase(),
+      },
     });
     expect(loginRes.statusCode).toBe(200);
     expect(loginRes.json().authenticated).toBe(true);
@@ -235,26 +304,63 @@ describe('Subway API Integration Tests', () => {
     const uploadedUrl = uploadRes.json().url;
     expect(uploadedUrl).toMatch(/^\/uploads\/.+\.png$/);
 
+    const basePayload = {
+      cityCode: 'tianjin',
+      lineCode: 'lineZ4',
+      targetType: 'station',
+      targetId: 'kejidaxue',
+      targetLabel: '科技大学',
+      proposedStatus: '试运行',
+      proposedProgress: 92,
+      eventDate: '2026-12-12',
+      description: '科技大学站装修完工，具备试运行条件',
+      submitterNickname: '滨海铁迷',
+      evidenceImageUrl: uploadedUrl,
+    };
+
+    // Missing captcha rejected
+    const missingCapRes = await app.inject({
+      method: 'POST',
+      url: '/api/submissions',
+      payload: basePayload,
+    });
+    expect(missingCapRes.statusCode).toBe(400);
+    expect(missingCapRes.json().code).toBe('CAPTCHA_REQUIRED');
+
+    // Wrong captcha rejected
+    const wrongSubCap = await issueTestCaptcha('/api/submissions/captcha');
+    const wrongCapRes = await app.inject({
+      method: 'POST',
+      url: '/api/submissions',
+      payload: { ...basePayload, captchaId: wrongSubCap.captchaId, captchaCode: '0000' },
+    });
+    expect(wrongCapRes.statusCode).toBe(400);
+    expect(wrongCapRes.json().code).toBe('CAPTCHA_INVALID');
+
+    // Login captcha cannot be used for submission (purpose isolation)
+    const loginCapForSub = await issueTestCaptcha('/api/admin/captcha');
+    const crossPurposeRes = await app.inject({
+      method: 'POST',
+      url: '/api/submissions',
+      payload: { ...basePayload, ...loginCapForSub },
+    });
+    expect(crossPurposeRes.statusCode).toBe(400);
+    expect(crossPurposeRes.json().code).toBe('CAPTCHA_INVALID');
+
+    // Valid submission captcha succeeds
+    const validSubCap = await issueTestCaptcha('/api/submissions/captcha');
     const subRes = await app.inject({
       method: 'POST',
       url: '/api/submissions',
       payload: {
-        cityCode: 'tianjin',
-        lineCode: 'lineZ4',
-        targetType: 'station',
-        targetId: 'kejidaxue',
-        targetLabel: '科技大学',
-        proposedStatus: '试运行',
-        proposedProgress: 92,
-        eventDate: '2026-12-12',
-        description: '科技大学站装修完工，具备试运行条件',
-        submitterNickname: '滨海铁迷',
-        evidenceImageUrl: uploadedUrl,
+        ...basePayload,
+        captchaId: validSubCap.captchaId,
+        captchaCode: validSubCap.captchaCode.toLowerCase(),
       },
     });
     expect(subRes.statusCode).toBe(201);
     const subId = subRes.json().id;
-    expect(subRes.json().beforeStatus).toBe('建设中');
+    expect(subRes.json().beforeStatus).toBe('主体结构封顶');
 
     const pubList = await app.inject({ method: 'GET', url: '/api/submissions/public' });
     expect(pubList.statusCode).toBe(200);
@@ -343,19 +449,21 @@ describe('Subway API Integration Tests', () => {
     const editorId = createEditor.json().id;
 
     // Login from 2 devices before changing password
+    const cap1 = await issueTestCaptcha();
     const login1 = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'z4_editor', password: 'TempPass#2026' },
+      payload: { username: 'z4_editor', password: 'TempPass#2026', ...cap1 },
     });
     expect(login1.statusCode).toBe(200);
     expect(login1.json().admin.mustChangePassword).toBe(true);
     const editorCookie1 = extractCookie(login1);
 
+    const cap2 = await issueTestCaptcha();
     const login2 = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'z4_editor', password: 'TempPass#2026' },
+      payload: { username: 'z4_editor', password: 'TempPass#2026', ...cap2 },
     });
     const editorCookie2 = extractCookie(login2);
 
@@ -413,10 +521,11 @@ describe('Subway API Integration Tests', () => {
     expect(createCustomUser.statusCode).toBe(201);
     const customUserId = createCustomUser.json().id;
 
+    const obsCap = await issueTestCaptcha();
     const obsLogin = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+      payload: { username: 'obs_user', password: 'ObsUser#2026', ...obsCap },
     });
     const obsCookie = extractCookie(obsLogin);
     expect((await app.inject({ method: 'GET', url: '/api/admin/submissions', headers: { cookie: obsCookie } })).statusCode).toBe(200);
@@ -424,17 +533,19 @@ describe('Subway API Integration Tests', () => {
 
     // 7. Brute-force lockout after 5 wrong passwords + super admin unlock
     for (let i = 0; i < 5; i++) {
+      const failCap = await issueTestCaptcha();
       const failRes = await app.inject({
         method: 'POST',
         url: '/api/admin/login',
-        payload: { username: 'obs_user', password: 'WrongPassword#1' },
+        payload: { username: 'obs_user', password: 'WrongPassword#1', ...failCap },
       });
       expect(failRes.statusCode).toBe(401);
     }
+    const lockedCap = await issueTestCaptcha();
     const lockedRes = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+      payload: { username: 'obs_user', password: 'ObsUser#2026', ...lockedCap },
     });
     expect(lockedRes.statusCode).toBe(423);
 
@@ -444,10 +555,11 @@ describe('Subway API Integration Tests', () => {
       headers: { cookie: adminCookie },
     });
     expect(unlockRes.statusCode).toBe(200);
+    const afterUnlockCap = await issueTestCaptcha();
     const afterUnlock = await app.inject({
       method: 'POST',
       url: '/api/admin/login',
-      payload: { username: 'obs_user', password: 'ObsUser#2026' },
+      payload: { username: 'obs_user', password: 'ObsUser#2026', ...afterUnlockCap },
     });
     expect(afterUnlock.statusCode).toBe(200);
 

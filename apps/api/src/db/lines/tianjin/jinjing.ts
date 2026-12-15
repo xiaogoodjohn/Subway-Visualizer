@@ -120,13 +120,23 @@ const tianjinJinjingData: LineDataInput = {
       note: '本站下行预留道岔（末端设车挡），通往津静线主线（规划）',
     },
 
-    // 团泊健康城站北侧：上下行预留道岔通往津静线主线（规划）
+    // 团泊健康城站北侧：站前单渡线 (down-up /) + 上下行预留道岔通往津静线主线（规划）
+    {
+      id: 'c_tuanbojiankangcheng_w',
+      kind: 'crossover',
+      stationId: 'tuanbojiankangcheng',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '团泊健康城北侧单渡线',
+    },
     {
       id: 'sid_tuanbo_mainline',
       kind: 'siding',
       stationId: 'tuanbojiankangcheng',
       side: 'west',
-      order: 0,
+      order: 1,
       fromTrack: 'up',
       direction: 'out-up',
       sidingType: 'connecting',
@@ -142,7 +152,7 @@ const tianjinJinjingData: LineDataInput = {
       kind: 'siding',
       stationId: 'tuanbojiankangcheng',
       side: 'west',
-      order: 1,
+      order: 2,
       fromTrack: 'down',
       direction: 'out-down',
       sidingType: 'connecting',
@@ -154,8 +164,7 @@ const tianjinJinjingData: LineDataInput = {
       note: '本站下行预留道岔（末端设车挡），通往津静线主线（规划）',
     },
 
-    // 团泊医学园：进站侧单渡线，站后交叉渡线和双线尽头。
-    { id: 'c_tuanboyixueyuan_w', kind: 'crossover', stationId: 'tuanboyixueyuan', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '团泊医学园站前单渡线' },
+    // 团泊医学园：站后交叉渡线和双线尽头。
     {
       id: 'c_tuanboyixueyuan_e',
       kind: 'crossover',

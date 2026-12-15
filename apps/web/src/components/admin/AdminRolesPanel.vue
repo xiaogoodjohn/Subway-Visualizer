@@ -8,7 +8,7 @@
     </div>
 
     <!-- Permission Matrix Table -->
-    <div class="fluent-card rounded-2xl p-5 space-y-3">
+    <div class="fluent-layer-1 rounded-2xl p-5 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <KeySquare class="w-4 h-4 text-[var(--fluent-accent)]" />
@@ -17,7 +17,7 @@
         <button
           v-if="canManageRoles"
           type="button"
-          class="fluent-btn-primary rounded-lg px-3 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1"
+          class="m365-btn-primary rounded-lg px-3 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1"
           @click="openNewRoleForm"
         >
           <Plus class="w-3.5 h-3.5" />
@@ -25,7 +25,7 @@
         </button>
       </div>
 
-      <div class="overflow-x-auto border border-[var(--fluent-border)] rounded-xl">
+      <div class="overflow-x-auto border border-[var(--m365-card-border)] rounded-xl bg-[var(--m365-surface)]">
         <table class="w-full text-xs border-collapse">
           <thead class="bg-[var(--fluent-surface-hover)]">
             <tr>
@@ -97,7 +97,7 @@
     <!-- Create / Edit Custom Role Form -->
     <form
       v-if="formOpen && canManageRoles"
-      class="fluent-card rounded-2xl p-5 space-y-4"
+      class="fluent-layer-1 rounded-2xl p-5 space-y-4"
       @submit.prevent="submitRoleForm"
     >
       <div class="flex items-center justify-between">
@@ -111,23 +111,29 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <input
+          id="role-form-code"
+          name="roleCode"
           v-model="roleForm.code"
           :disabled="Boolean(editingCode)"
           required
           pattern="[a-z0-9_-]{2,40}"
           placeholder="角色代码 (如 line_lead)"
-          class="fluent-btn rounded-lg px-3 py-1.5 text-xs font-mono disabled:opacity-60"
+          class="fluent-input rounded-lg px-3 py-1.5 text-xs font-mono disabled:opacity-60"
         />
         <input
+          id="role-form-name"
+          name="roleName"
           v-model="roleForm.name"
           required
           placeholder="角色名称 (如 线路组长)"
-          class="fluent-btn rounded-lg px-3 py-1.5 text-xs"
+          class="fluent-input rounded-lg px-3 py-1.5 text-xs"
         />
         <input
+          id="role-form-desc"
+          name="roleDesc"
           v-model="roleForm.description"
           placeholder="角色说明"
-          class="fluent-btn rounded-lg px-3 py-1.5 text-xs"
+          class="fluent-input rounded-lg px-3 py-1.5 text-xs"
         />
       </div>
 

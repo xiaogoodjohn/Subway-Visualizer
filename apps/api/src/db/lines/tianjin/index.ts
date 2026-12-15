@@ -10,6 +10,8 @@ import { tianjinLine9 } from './line9.js';
 import { tianjinLine10 } from './line10.js';
 import { tianjinLine11 } from './line11.js';
 import { tianjinJinjing } from './jinjing.js';
+import { tianjinLineB1 } from './lineB1.js';
+import { tianjinLineZ2 } from './lineZ2.js';
 
 export const TIANJIN_NEW_LINES: SeedLine[] = [
   tianjinLine2,
@@ -23,6 +25,8 @@ export const TIANJIN_NEW_LINES: SeedLine[] = [
   tianjinLine10,
   tianjinLine11,
   tianjinJinjing,
+  tianjinLineB1,
+  tianjinLineZ2,
 ];
 
 export {
@@ -37,4 +41,6 @@ export {
   tianjinLine10,
   tianjinLine11,
   tianjinJinjing,
+  tianjinLineB1,
+  tianjinLineZ2,
 };

@@ -22,6 +22,60 @@
   --fluent-depot-bg: #f1f5f9;
   --fluent-depot-border: #64748b;
   --motion-spring: cubic-bezier(0.1, 0.9, 0.2, 1);
+
+  /* Fluent 2 Material, Layer & Elevation Tokens */
+  --fluent-mica-bg: #f3f5f8;
+  --fluent-mica-glow-1: rgba(0, 120, 212, 0.075);
+  --fluent-mica-glow-2: rgba(16, 137, 62, 0.045);
+  --fluent-acrylic-bg: rgba(247, 249, 252, 0.78);
+  --fluent-layer-1: rgba(255, 255, 255, 0.72);
+  --fluent-layer-2: #ffffff;
+  --fluent-layer-2-hover: #fbfcfe;
+  --fluent-subtle-hover: rgba(0, 0, 0, 0.045);
+  --fluent-subtle-active: rgba(0, 0, 0, 0.075);
+  --fluent-stroke-subtle: rgba(0, 0, 0, 0.06);
+  --fluent-stroke-card: rgba(0, 0, 0, 0.085);
+  --fluent-stroke-card-hover: rgba(0, 0, 0, 0.16);
+  --fluent-stroke-top-highlight: rgba(255, 255, 255, 0.9);
+  --fluent-accent-subtle: rgba(0, 120, 212, 0.09);
+  --fluent-accent-border: rgba(0, 120, 212, 0.24);
+  --fluent-track-bg: rgba(0, 0, 0, 0.07);
+  --fluent-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.08);
+  --fluent-shadow-4: 0 2px 4px rgba(0, 0, 0, 0.06), 0 0 2px rgba(0, 0, 0, 0.05);
+  --fluent-shadow-8: 0 4px 12px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --fluent-shadow-16: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --fluent-schematic-bg: #f6f9fc;
+  --fluent-schematic-grid: rgba(0, 120, 212, 0.06);
+  --fluent-status-warn: #b45309;
+  --motion-fluent-fast: 120ms;
+  --motion-fluent-normal: 200ms;
+
+  /* Microsoft 365 Editorial Fluent 2 Tokens */
+  --m365-bg: #fffdfb;
+  --m365-bg-alt: #f8f6f2;
+  --m365-header-bg: #ffffff;
+  --m365-banner-bg: #081c28;
+  --m365-banner-text: #ffffff;
+  --m365-heading: #0e1726;
+  --m365-ink: #0e1726;
+  --m365-ink-hover: #1d2c42;
+  --m365-ink-inverse: #ffffff;
+  --m365-ink-secondary: #424b5a;
+  --m365-ink-muted: #5c6575;
+  --m365-surface: #ffffff;
+  --m365-surface-soft: #f5f3ef;
+  --m365-stage-bg: #f3f5f1;
+  --m365-card-border: rgba(14, 23, 38, 0.08);
+  --m365-card-border-hover: rgba(14, 23, 38, 0.18);
+  --m365-hairline: rgba(14, 23, 38, 0.1);
+  --m365-pill-bg: rgba(255, 255, 255, 0.96);
+  --m365-pill-inactive: rgba(14, 23, 38, 0.06);
+  --m365-pill-shadow: 0 14px 40px rgba(14, 23, 38, 0.11), 0 2px 8px rgba(14, 23, 38, 0.05);
+  --m365-card-shadow: 0 4px 20px rgba(14, 23, 38, 0.05), 0 1px 3px rgba(14, 23, 38, 0.04);
+  --m365-card-shadow-hover: 0 12px 32px rgba(14, 23, 38, 0.1), 0 2px 6px rgba(14, 23, 38, 0.05);
+  --m365-wash-1: rgba(196, 212, 255, 0.38);
+  --m365-wash-2: rgba(199, 240, 245, 0.42);
+  --m365-wash-3: rgba(247, 224, 238, 0.34);
 }
 
 :root[data-theme='dark'] {
@@ -44,6 +98,58 @@
   --fluent-station-stroke: #181818;
   --fluent-depot-bg: #262b33;
   --fluent-depot-border: #94a3b8;
+
+  /* Fluent 2 Material, Layer & Elevation Tokens */
+  --fluent-mica-bg: #1c1e22;
+  --fluent-mica-glow-1: rgba(76, 179, 255, 0.09);
+  --fluent-mica-glow-2: rgba(56, 189, 248, 0.045);
+  --fluent-acrylic-bg: rgba(28, 30, 34, 0.78);
+  --fluent-layer-1: rgba(255, 255, 255, 0.042);
+  --fluent-layer-2: #272a30;
+  --fluent-layer-2-hover: #2e3239;
+  --fluent-subtle-hover: rgba(255, 255, 255, 0.065);
+  --fluent-subtle-active: rgba(255, 255, 255, 0.1);
+  --fluent-stroke-subtle: rgba(255, 255, 255, 0.07);
+  --fluent-stroke-card: rgba(255, 255, 255, 0.095);
+  --fluent-stroke-card-hover: rgba(255, 255, 255, 0.2);
+  --fluent-stroke-top-highlight: rgba(255, 255, 255, 0.08);
+  --fluent-accent-subtle: rgba(76, 179, 255, 0.14);
+  --fluent-accent-border: rgba(76, 179, 255, 0.32);
+  --fluent-track-bg: rgba(255, 255, 255, 0.1);
+  --fluent-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 1px rgba(0, 0, 0, 0.45);
+  --fluent-shadow-4: 0 2px 6px rgba(0, 0, 0, 0.38), 0 0 2px rgba(0, 0, 0, 0.3);
+  --fluent-shadow-8: 0 6px 16px rgba(0, 0, 0, 0.46), 0 1px 4px rgba(0, 0, 0, 0.32);
+  --fluent-shadow-16: 0 12px 32px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.38);
+  --fluent-schematic-bg: #171a1f;
+  --fluent-schematic-grid: rgba(76, 179, 255, 0.07);
+  --fluent-status-warn: #fbbf24;
+
+  /* Microsoft 365 Editorial Fluent 2 Tokens (Dark) */
+  --m365-bg: #0d1117;
+  --m365-bg-alt: #121721;
+  --m365-header-bg: #0d1117;
+  --m365-banner-bg: #162336;
+  --m365-banner-text: #f1f5f9;
+  --m365-heading: #f8fafc;
+  --m365-ink: #f8fafc;
+  --m365-ink-hover: #e2e8f0;
+  --m365-ink-inverse: #0b1220;
+  --m365-ink-secondary: #b6c0d0;
+  --m365-ink-muted: #8b96a8;
+  --m365-surface: #161b24;
+  --m365-surface-soft: #1b2230;
+  --m365-stage-bg: #131822;
+  --m365-card-border: rgba(255, 255, 255, 0.09);
+  --m365-card-border-hover: rgba(255, 255, 255, 0.22);
+  --m365-hairline: rgba(255, 255, 255, 0.1);
+  --m365-pill-bg: rgba(22, 27, 36, 0.92);
+  --m365-pill-inactive: rgba(255, 255, 255, 0.08);
+  --m365-pill-shadow: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --m365-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --m365-card-shadow-hover: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --m365-wash-1: rgba(56, 102, 204, 0.14);
+  --m365-wash-2: rgba(20, 120, 150, 0.14);
+  --m365-wash-3: rgba(130, 75, 160, 0.12);
 }
 
 :root[data-theme='high-contrast'] {
@@ -66,6 +172,58 @@
   --fluent-station-stroke: #000000;
   --fluent-depot-bg: #000000;
   --fluent-depot-border: #ffffff;
+
+  /* Fluent 2 Material, Layer & Elevation Tokens */
+  --fluent-mica-bg: #000000;
+  --fluent-mica-glow-1: transparent;
+  --fluent-mica-glow-2: transparent;
+  --fluent-acrylic-bg: #000000;
+  --fluent-layer-1: #000000;
+  --fluent-layer-2: #000000;
+  --fluent-layer-2-hover: #141414;
+  --fluent-subtle-hover: #1f1f1f;
+  --fluent-subtle-active: #2e2e2e;
+  --fluent-stroke-subtle: #ffffff;
+  --fluent-stroke-card: #ffffff;
+  --fluent-stroke-card-hover: #1aebff;
+  --fluent-stroke-top-highlight: transparent;
+  --fluent-accent-subtle: #002b36;
+  --fluent-accent-border: #1aebff;
+  --fluent-track-bg: #333333;
+  --fluent-shadow-2: none;
+  --fluent-shadow-4: none;
+  --fluent-shadow-8: none;
+  --fluent-shadow-16: none;
+  --fluent-schematic-bg: #000000;
+  --fluent-schematic-grid: rgba(255, 255, 255, 0.15);
+  --fluent-status-warn: #ffff00;
+
+  /* Microsoft 365 Editorial Fluent 2 Tokens (High-Contrast) */
+  --m365-bg: #000000;
+  --m365-bg-alt: #000000;
+  --m365-header-bg: #000000;
+  --m365-banner-bg: #000000;
+  --m365-banner-text: #ffffff;
+  --m365-heading: #ffffff;
+  --m365-ink: #1aebff;
+  --m365-ink-hover: #70f3ff;
+  --m365-ink-inverse: #000000;
+  --m365-ink-secondary: #ffffff;
+  --m365-ink-muted: #f0f0f0;
+  --m365-surface: #000000;
+  --m365-surface-soft: #000000;
+  --m365-stage-bg: #000000;
+  --m365-card-border: #ffffff;
+  --m365-card-border-hover: #1aebff;
+  --m365-hairline: #ffffff;
+  --m365-pill-bg: #000000;
+  --m365-pill-inactive: #1a1a1a;
+  --m365-pill-shadow: none;
+  --m365-card-shadow: none;
+  --m365-card-shadow-hover: none;
+  --m365-wash-1: transparent;
+  --m365-wash-2: transparent;
+  --m365-wash-3: transparent;
 }
 
 html, body {
@@ -161,5 +319,398 @@ select option {
 ::-webkit-scrollbar-thumb {
   background: var(--fluent-border-strong);
   border-radius: 9999px;
+}
+
+/* Fluent 2 Material & Elevation Utilities */
+.fluent-mica-canvas {
+  background-color: var(--fluent-mica-bg);
+  background-image:
+    radial-gradient(65% 45% at 10% 0%, var(--fluent-mica-glow-1) 0%, transparent 72%),
+    radial-gradient(50% 40% at 92% 12%, var(--fluent-mica-glow-2) 0%, transparent 70%);
+}
+
+:root[data-theme='high-contrast'] .fluent-mica-canvas {
+  background-image: none;
+}
+
+.fluent-acrylic-bar {
+  background-color: var(--fluent-acrylic-bg);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border-bottom: 1px solid var(--fluent-stroke-subtle);
+}
+
+:root[data-theme='high-contrast'] .fluent-acrylic-bar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom-width: 2px;
+}
+
+.fluent-layer-1 {
+  background-color: var(--fluent-layer-1);
+  border: 1px solid var(--fluent-stroke-card);
+  box-shadow: var(--fluent-shadow-2), inset 0 1px 0 var(--fluent-stroke-top-highlight);
+}
+
+.fluent-layer-2 {
+  background-color: var(--fluent-layer-2);
+  border: 1px solid var(--fluent-stroke-card);
+  box-shadow: var(--fluent-shadow-4), inset 0 1px 0 var(--fluent-stroke-top-highlight);
+}
+
+.fluent-layer-2-interactive {
+  transition:
+    background-color var(--motion-fluent-normal) var(--motion-spring),
+    border-color var(--motion-fluent-normal) var(--motion-spring),
+    box-shadow var(--motion-fluent-normal) var(--motion-spring),
+    transform var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.fluent-layer-2-interactive:hover {
+  background-color: var(--fluent-layer-2-hover);
+  border-color: var(--fluent-stroke-card-hover);
+  box-shadow: var(--fluent-shadow-8), inset 0 1px 0 var(--fluent-stroke-top-highlight);
+  transform: translateY(-1px);
+}
+
+.fluent-layer-2-interactive:active {
+  transform: translateY(0) scale(0.992);
+  box-shadow: var(--fluent-shadow-2);
+}
+
+:root[data-theme='high-contrast'] .fluent-layer-1,
+:root[data-theme='high-contrast'] .fluent-layer-2 {
+  border-width: 2px;
+}
+
+.fluent-subtle-btn {
+  background-color: transparent;
+  color: var(--fluent-text-primary);
+  border: 1px solid transparent;
+  transition:
+    background-color var(--motion-fluent-fast) var(--motion-spring),
+    border-color var(--motion-fluent-fast) var(--motion-spring),
+    transform var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.fluent-subtle-btn:hover:not(:disabled) {
+  background-color: var(--fluent-subtle-hover);
+}
+
+.fluent-subtle-btn:active:not(:disabled) {
+  background-color: var(--fluent-subtle-active);
+  transform: scale(0.97);
+}
+
+:root[data-theme='high-contrast'] .fluent-subtle-btn {
+  border-color: var(--fluent-stroke-subtle);
+}
+
+:root[data-theme='high-contrast'] .fluent-subtle-btn:hover:not(:disabled) {
+  border-color: var(--fluent-stroke-card-hover);
+}
+
+.fluent-segmented {
+  background-color: var(--fluent-subtle-hover);
+  border: 1px solid var(--fluent-stroke-subtle);
+}
+
+:root[data-theme='high-contrast'] .fluent-segmented {
+  background-color: #000000;
+  border-width: 2px;
+}
+
+.fluent-pivot-tab {
+  position: relative;
+  color: var(--fluent-text-secondary);
+  transition:
+    color var(--motion-fluent-fast) var(--motion-spring),
+    background-color var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.fluent-pivot-tab:hover {
+  color: var(--fluent-text-primary);
+  background-color: var(--fluent-subtle-hover);
+}
+
+.fluent-pivot-tab[aria-selected='true'] {
+  color: var(--fluent-text-primary);
+  font-weight: 600;
+}
+
+.fluent-pivot-tab::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 9999px;
+  background-color: var(--fluent-accent);
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform var(--motion-fluent-normal) var(--motion-spring),
+    opacity var(--motion-fluent-fast) ease;
+}
+
+.fluent-pivot-tab[aria-selected='true']::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.fluent-search-box {
+  position: relative;
+  background-color: var(--fluent-layer-2);
+  border: 1px solid var(--fluent-stroke-card);
+  border-bottom-color: var(--fluent-border-strong);
+  box-shadow: var(--fluent-shadow-2);
+  overflow: hidden;
+  transition: border-color var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.fluent-search-box::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--fluent-accent);
+  transform: scaleX(0);
+  transition: transform var(--motion-fluent-normal) var(--motion-spring);
+}
+
+.fluent-search-box:focus-within {
+  border-color: var(--fluent-stroke-card-hover);
+}
+
+.fluent-search-box:focus-within::after {
+  transform: scaleX(1);
+}
+
+:root[data-theme='high-contrast'] .fluent-search-box {
+  border-width: 2px;
+}
+
+.fluent-schematic-canvas {
+  background-color: var(--fluent-schematic-bg);
+  background-image:
+    linear-gradient(var(--fluent-schematic-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fluent-schematic-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes fluent-shimmer {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.fluent-skeleton {
+  background-color: var(--fluent-subtle-hover);
+  animation: fluent-shimmer 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fluent-layer-2-interactive,
+  .fluent-subtle-btn,
+  .fluent-btn,
+  .fluent-pivot-tab,
+  .fluent-pivot-tab::after,
+  .fluent-search-box,
+  .fluent-search-box::after {
+    transition: none;
+  }
+
+  .fluent-layer-2-interactive:hover,
+  .fluent-layer-2-interactive:active,
+  .fluent-subtle-btn:active:not(:disabled),
+  .fluent-btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  .selection-pulse,
+  .fluent-skeleton {
+    animation: none;
+  }
+}
+
+/* Microsoft 365 Full-Bleed Editorial Utilities */
+.m365-page {
+  background-color: var(--m365-bg);
+  color: var(--m365-heading);
+}
+
+.m365-btn-primary {
+  background-color: var(--m365-ink);
+  color: var(--m365-ink-inverse);
+  border: 1.5px solid transparent;
+  font-weight: 500;
+  transition:
+    background-color var(--motion-fluent-fast) var(--motion-spring),
+    transform var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.m365-btn-primary:hover:not(:disabled) {
+  background-color: var(--m365-ink-hover);
+}
+
+.m365-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.m365-btn-outline {
+  background-color: transparent;
+  color: var(--m365-heading);
+  border: 1.5px solid var(--m365-ink);
+  font-weight: 500;
+  transition:
+    background-color var(--motion-fluent-fast) var(--motion-spring),
+    border-color var(--motion-fluent-fast) var(--motion-spring),
+    transform var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.m365-btn-outline:hover:not(:disabled) {
+  background-color: var(--fluent-subtle-hover);
+}
+
+.m365-btn-outline:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.m365-card {
+  background-color: var(--m365-surface);
+  border: 1px solid var(--m365-card-border);
+  box-shadow: var(--m365-card-shadow);
+  transition:
+    box-shadow 220ms var(--motion-spring),
+    border-color 220ms var(--motion-spring),
+    transform 180ms var(--motion-spring);
+}
+
+.m365-card:hover {
+  border-color: var(--m365-card-border-hover);
+  box-shadow: var(--m365-card-shadow-hover);
+  transform: translateY(-2px);
+}
+
+:root[data-theme='high-contrast'] .m365-card {
+  border-width: 2px;
+}
+
+.m365-hero-fade {
+  background: linear-gradient(
+    to bottom,
+    var(--m365-bg) 0%,
+    var(--m365-bg) 28%,
+    transparent 66%
+  );
+}
+
+.m365-pastel-wash {
+  background-color: var(--m365-bg);
+  background-image:
+    linear-gradient(to bottom, var(--m365-bg) 0%, transparent 14%, transparent 86%, var(--m365-bg) 100%),
+    radial-gradient(60% 50% at 15% 20%, var(--m365-wash-1) 0%, transparent 70%),
+    radial-gradient(55% 48% at 85% 24%, var(--m365-wash-2) 0%, transparent 72%),
+    radial-gradient(65% 55% at 50% 80%, var(--m365-wash-3) 0%, transparent 75%);
+}
+
+:root[data-theme='high-contrast'] .m365-pastel-wash {
+  background-image: none;
+}
+
+.m365-float-nav {
+  background-color: var(--m365-pill-bg);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: var(--m365-pill-shadow);
+  border: 1px solid var(--m365-card-border);
+}
+
+:root[data-theme='high-contrast'] .m365-float-nav {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m365-btn-primary,
+  .m365-btn-outline,
+  .m365-card {
+    transition: none;
+  }
+
+  .m365-btn-primary:active:not(:disabled),
+  .m365-btn-outline:active:not(:disabled),
+  .m365-card:hover {
+    transform: none;
+  }
+}
+
+/* Fluent 2 Form Control & Cascading Flyout Utilities */
+.fluent-input {
+  background-color: var(--m365-surface);
+  color: var(--m365-heading);
+  border: 1px solid var(--m365-card-border);
+  border-bottom-color: var(--fluent-border-strong);
+  transition:
+    border-color var(--motion-fluent-fast) var(--motion-spring),
+    box-shadow var(--motion-fluent-fast) var(--motion-spring);
+}
+
+.fluent-input:focus {
+  outline: none;
+  border-color: var(--fluent-accent);
+  box-shadow: inset 0 -1px 0 var(--fluent-accent);
+}
+
+:root[data-theme='high-contrast'] .fluent-input {
+  border-width: 2px;
+}
+
+.fluent-flyout {
+  background-color: var(--m365-pill-bg);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--m365-card-border);
+  box-shadow: var(--m365-pill-shadow);
+}
+
+:root[data-theme='high-contrast'] .fluent-flyout {
+  background-color: #000000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-width: 2px;
+}
+
+/* Short Landscape Viewport Adaptation (e.g. phones in landscape orientation) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .m365-hero-section {
+    min-height: auto;
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .m365-hero-copy {
+    padding-top: 1rem;
+    padding-bottom: 1.25rem;
+  }
+
+  .m365-hero-title {
+    font-size: 2rem;
+    line-height: 1.15;
+  }
+
+  .m365-hero-dock {
+    padding-bottom: 0.75rem;
+  }
 }
 

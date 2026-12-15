@@ -83,7 +83,7 @@ function estimateFacilityFootprint(
         break;
       case 'center-track': {
         const turnout = 22;
-        const ret = f.trackLayout === 'through' || f.trackLayout === 'double-stub-return' ? 24 : 8;
+        const ret = f.trackLayout === 'through' || f.trackLayout === 'double-stub-return' || f.outerTracks ? 24 : 8;
         cursor += turnout + f.length + ret + 12;
         break;
       }
@@ -760,25 +760,6 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
                 });
               }
             }
-            if (f.outerTracks) {
-              for (const [index, yRail] of [yUp, yDown].entries()) {
-                const offset = index === 0 ? -16 : 16;
-                tracks.push({
-                  id: `fac_${f.id}_outer_${index}`,
-                  entityKind: 'facility',
-                  entityId: f.id,
-                  label: f.note || `${st.name}外侧停车线`,
-                  points: [
-                    { x: startX, y: yRail },
-                    { x: startX + dir * Math.abs(offset), y: yRail + offset },
-                    { x: retX - dir * Math.abs(offset), y: yRail + offset },
-                    { x: retX, y: yRail },
-                  ],
-                  status: fStatus,
-                  width: 2.5,
-                });
-              }
-            }
             cursorDist += turnoutLen + bodyLen + 24 + 12;
           } else {
             pendingCenterBufferStops.push({
@@ -800,7 +781,28 @@ export function compileLineLayout(data: LineData): CompiledLineIR {
               ],
               connectedToDepot: false,
             });
-            cursorDist += turnoutLen + bodyLen + 14;
+            cursorDist += turnoutLen + bodyLen + (f.outerTracks ? 24 + 12 : 14);
+          }
+
+          if (f.outerTracks) {
+            const outerEndX = endX + dir * 24;
+            for (const [index, yRail] of [yUp, yDown].entries()) {
+              const offset = index === 0 ? -16 : 16;
+              tracks.push({
+                id: `fac_${f.id}_outer_${index}`,
+                entityKind: 'facility',
+                entityId: f.id,
+                label: f.note || `${st.name}外侧停车线`,
+                points: [
+                  { x: startX, y: yRail },
+                  { x: startX + dir * Math.abs(offset), y: yRail + offset },
+                  { x: outerEndX - dir * Math.abs(offset), y: yRail + offset },
+                  { x: outerEndX, y: yRail },
+                ],
+                status: fStatus,
+                width: 2.5,
+              });
+            }
           }
         } else if (f.trackLayout === 'triple-stub') {
           const ys = [yCenter - 6, yCenter, yCenter + 6];

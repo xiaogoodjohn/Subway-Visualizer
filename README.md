@@ -75,6 +75,9 @@ npm run dev
   - 天津 Z4 线（区分已开通北段与未开通区段）：`/map/tianjin/lineZ4`
   - 北京 1 号线（含八通线及 9 站支线 + 高井灯泡线国铁联络线）：`/map/beijing/line1`
   - 北京 2 号线（环线衔接箭头 + 跨线联络线）：`/map/beijing/line2`
+  - 北京 22 号线平谷线（在建，越行站 + 叠落站台 + 两处车辆基地）：`/map/beijing/line22`
+  - 北京 28 号线 CBD 线（在建，仅站序与进度）：`/map/beijing/line28`
+  - 北京 M101 线一期（在建，仅站序与进度）：`/map/beijing/lineM101`
   - 全特性演示线：`/map/demo/demo-line`
 - **用户进度提交与公示**：`http://localhost:3000/submit`（免登录提交更新建议与截图凭证）
 - **后台维护与配线编辑器**：`http://localhost:3000/admin`（本地默认测试账号 `admin` / `admin123`）
@@ -86,4 +89,6 @@ npm run dev
 - **新会话先读**：[AGENTS.md](./AGENTS.md)
 - **布局、数据库与维护流程**：[ARCHITECTURE.md](./ARCHITECTURE.md)
 - **天津 13 条线路复核记录和待核项**：[TIANJIN-TRACK-AUDIT.md](./TIANJIN-TRACK-AUDIT.md)
+- **北京 2 号线配线与沿革复核**：[BEIJING-LINE2-TRACK-AUDIT.md](./BEIJING-LINE2-TRACK-AUDIT.md)
+- **北京在建线路导入复核与待核项**：[BEIJING-UNDER-CONSTRUCTION-AUDIT.md](./BEIJING-UNDER-CONSTRUCTION-AUDIT.md)
 - **服务器生产部署指南**：[DEPLOY.md](./DEPLOY.md)

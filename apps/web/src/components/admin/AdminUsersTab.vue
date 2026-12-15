@@ -1,22 +1,22 @@
 <template>
   <div class="space-y-5">
-    <!-- Sub-Navigation inside Security & Permissions Center -->
-    <div class="fluent-card rounded-2xl p-2 flex flex-wrap items-center gap-1.5">
+    <!-- Sub-Navigation inside Security & Permissions Center (hidden when embedded in AccountPage) -->
+    <div v-if="!embeddedMode" class="fluent-layer-1 rounded-2xl p-2 flex flex-wrap items-center gap-1.5">
       <button
         v-if="canManageAdmins"
         type="button"
         class="rounded-xl px-3.5 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1.5"
-        :class="subTab === 'accounts' ? 'fluent-btn-primary' : 'fluent-btn border-0'"
+        :class="subTab === 'accounts' ? 'm365-btn-primary' : 'fluent-subtle-btn'"
         @click="subTab = 'accounts'"
       >
         <Users class="w-3.5 h-3.5" />
-        <span>账号与作用域</span>
+        <span>账号与城市权限</span>
       </button>
       <button
         v-if="canManageAdmins || canManageRoles"
         type="button"
         class="rounded-xl px-3.5 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1.5"
-        :class="subTab === 'roles' ? 'fluent-btn-primary' : 'fluent-btn border-0'"
+        :class="subTab === 'roles' ? 'm365-btn-primary' : 'fluent-subtle-btn'"
         @click="subTab = 'roles'"
       >
         <KeySquare class="w-3.5 h-3.5" />
@@ -26,7 +26,7 @@
         v-if="canManageAdmins || canReadAudit"
         type="button"
         class="rounded-xl px-3.5 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1.5"
-        :class="subTab === 'sessions' ? 'fluent-btn-primary' : 'fluent-btn border-0'"
+        :class="subTab === 'sessions' ? 'm365-btn-primary' : 'fluent-subtle-btn'"
         @click="subTab = 'sessions'"
       >
         <MonitorSmartphone class="w-3.5 h-3.5" />
@@ -36,7 +36,7 @@
         v-if="canReadAudit"
         type="button"
         class="rounded-xl px-3.5 py-1.5 text-xs cursor-pointer inline-flex items-center gap-1.5"
-        :class="subTab === 'audit' ? 'fluent-btn-primary' : 'fluent-btn border-0'"
+        :class="subTab === 'audit' ? 'm365-btn-primary' : 'fluent-subtle-btn'"
         @click="subTab = 'audit'"
       >
         <ScrollText class="w-3.5 h-3.5" />
@@ -44,8 +44,8 @@
       </button>
     </div>
 
-    <!-- Sub-Tab 1: Accounts & Scope -->
-    <template v-if="subTab === 'accounts' && canManageAdmins">
+    <!-- Sub-Tab 1: City Admin Overview + Accounts & Scope -->
+    <template v-if="(embeddedMode || subTab === 'accounts') && canManageAdmins">
       <div v-if="errorMsg" class="p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-xs text-red-500">
         {{ errorMsg }}
       </div>
@@ -53,9 +53,90 @@
         {{ successMsg }}
       </div>
 
+      <!-- City Admin Distribution Overview Strip -->
+      <div class="fluent-layer-1 rounded-2xl p-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Building2 class="w-4 h-4 text-[var(--fluent-accent)]" />
+            <h3 class="text-sm font-semibold m-0">各城市管理员分工概览</h3>
+          </div>
+          <span class="text-[11px] text-[var(--m365-ink-muted)]">
+            点击城市可快速筛选对应账号，或一键预设为该城市负责人
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- Global Admins Card -->
+          <div
+            class="fluent-layer-2 rounded-xl p-3.5 space-y-2.5 cursor-pointer transition-colors"
+            :class="cityFilter === 'global' ? 'ring-2 ring-[var(--fluent-accent)]' : ''"
+            @click="cityFilter = cityFilter === 'global' ? 'all' : 'global'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold flex items-center gap-1.5">
+                <Shield class="w-3.5 h-3.5 text-[var(--fluent-accent)]" />
+                <span>全局范围账号</span>
+              </span>
+              <span class="text-xs font-bold tabular-nums">{{ globalScopeAdmins.length }} 人</span>
+            </div>
+            <div class="text-[11px] text-[var(--m365-ink-muted)] truncate">
+              {{ globalScopeAdmins.length ? globalScopeAdmins.map((u) => u.displayName).join('、') : '暂无' }}
+            </div>
+          </div>
+
+          <!-- Per-City Admin Cards -->
+          <div
+            v-for="city in allCities"
+            :key="`ov_${city.code}`"
+            class="fluent-layer-2 rounded-xl p-3.5 space-y-2.5 flex flex-col justify-between"
+            :class="cityFilter === city.code ? 'ring-2 ring-[var(--fluent-accent)]' : ''"
+          >
+            <div
+              class="space-y-1.5 cursor-pointer"
+              @click="cityFilter = cityFilter === city.code ? 'all' : city.code"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold flex items-center gap-1.5 min-w-0">
+                  <img
+                    v-if="city.logoUrl"
+                    :src="city.logoUrl"
+                    :alt="city.name"
+                    class="w-4 h-4 rounded-full bg-white object-contain border border-black/10 shrink-0"
+                  />
+                  <span class="truncate">{{ city.name }}</span>
+                </span>
+                <span class="text-xs font-bold tabular-nums shrink-0">
+                  {{ adminsCoveringCity(city.code).length }} 人
+                </span>
+              </div>
+              <div class="text-[11px] text-[var(--m365-ink-muted)] truncate">
+                {{
+                  cityDedicatedAdmins(city.code).length
+                    ? `专属：${cityDedicatedAdmins(city.code).map((u) => u.displayName).join('、')}`
+                    : '仅全局账号覆盖'
+                }}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="fluent-subtle-btn rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer border border-[var(--m365-card-border)] inline-flex items-center justify-center gap-1 w-full"
+              @click="presetCityAdmin(city.code)"
+            >
+              <UserPlus class="w-3 h-3" />
+              <span>设为 {{ city.name }}负责人</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Create Account Form -->
-      <form class="fluent-card rounded-2xl p-5 space-y-3" @submit.prevent="createUser">
-        <div class="flex items-center justify-between gap-2">
+      <form
+        ref="createFormEl"
+        class="fluent-layer-1 rounded-2xl p-5 space-y-3.5"
+        @submit.prevent="createUser"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <UserPlus class="w-4 h-4 text-[var(--fluent-accent)]" />
             <h3 class="text-sm font-semibold m-0">新增管理员 / 协作者账号</h3>
@@ -70,32 +151,39 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <input
+            id="create-user-username"
+            ref="createUsernameInput"
+            name="createUsername"
             v-model="createForm.username"
             required
             pattern="[a-zA-Z0-9_-]{3,32}"
             placeholder="用户名 (3-32位字母数字)"
-            class="fluent-btn rounded-lg px-3 py-1.5 text-xs"
+            class="fluent-input rounded-lg px-3 py-2 text-xs"
           />
           <input
+            id="create-user-displayname"
+            name="createDisplayName"
             v-model="createForm.displayName"
-            placeholder="显示名称 (如 Z4线维护员)"
-            class="fluent-btn rounded-lg px-3 py-1.5 text-xs"
+            placeholder="显示名称 (如 天津负责人)"
+            class="fluent-input rounded-lg px-3 py-2 text-xs"
           />
           <div class="space-y-1">
             <div class="flex items-center gap-1">
               <input
+                id="create-user-password"
+                name="createPassword"
                 v-model="createForm.password"
                 required
                 minlength="8"
                 :type="showCreatePwd ? 'text' : 'password'"
                 placeholder="强密码 (至少8位含3类字符)"
-                class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs flex-1 min-w-0"
+                class="fluent-input rounded-lg px-2.5 py-2 text-xs flex-1 min-w-0"
               />
               <button
                 type="button"
-                class="fluent-btn rounded-lg px-2 py-1.5 text-[11px] cursor-pointer shrink-0"
+                class="fluent-btn rounded-lg px-2 py-2 text-[11px] cursor-pointer shrink-0"
                 @click="showCreatePwd = !showCreatePwd"
               >
                 {{ showCreatePwd ? '隐藏' : '显示' }}
@@ -105,7 +193,7 @@
               {{ createStrength.valid ? `密码强度良好 (${createStrength.score}/4)` : createStrength.reason }}
             </div>
           </div>
-          <select v-model="createForm.role" class="fluent-btn rounded-lg px-3 py-1.5 text-xs">
+          <select id="create-user-role" name="createRole" v-model="createForm.role" class="fluent-input rounded-lg px-3 py-2 text-xs">
             <option v-for="r in roles" :key="r.code" :value="r.code">
               {{ r.name }} ({{ r.code }})
             </option>
@@ -113,25 +201,25 @@
         </div>
 
         <!-- Scope & Must Change Password -->
-        <div v-if="createForm.role !== 'super_admin'" class="p-3 rounded-xl border border-[var(--fluent-border)] space-y-2.5 text-xs">
+        <div v-if="createForm.role !== 'super_admin'" class="p-3.5 rounded-xl border border-[var(--m365-card-border)] bg-[var(--m365-surface)] space-y-2.5 text-xs">
           <div class="flex flex-wrap items-center gap-3">
-            <span class="font-medium text-[var(--fluent-text-secondary)]">数据作用域：</span>
+            <span class="font-medium text-[var(--m365-ink-secondary)]">数据作用域：</span>
             <label class="flex items-center gap-1 cursor-pointer">
-              <input v-model="createForm.scopeType" type="radio" value="all" />
+              <input v-model="createForm.scopeType" type="radio" name="createScopeType" value="all" />
               <span>全部城市与线路</span>
             </label>
             <label class="flex items-center gap-1 cursor-pointer">
-              <input v-model="createForm.scopeType" type="radio" value="cities" />
+              <input v-model="createForm.scopeType" type="radio" name="createScopeType" value="cities" />
               <span>指定城市</span>
             </label>
             <label class="flex items-center gap-1 cursor-pointer">
-              <input v-model="createForm.scopeType" type="radio" value="lines" />
+              <input v-model="createForm.scopeType" type="radio" name="createScopeType" value="lines" />
               <span>指定具体线路</span>
             </label>
           </div>
 
           <div v-if="createForm.scopeType === 'cities'" class="flex flex-wrap gap-3">
-            <label v-for="c in allCities" :key="c.code" class="flex items-center gap-1 cursor-pointer">
+            <label v-for="c in allCities" :key="c.code" class="flex items-center gap-1.5 cursor-pointer">
               <input v-model="createForm.allowedCities" type="checkbox" :value="c.code" />
               <span>{{ c.name }}</span>
             </label>
@@ -139,7 +227,7 @@
 
           <div v-if="createForm.scopeType === 'lines'" class="space-y-2 max-h-40 overflow-y-auto">
             <div v-for="c in allCities" :key="`ln_${c.code}`" class="space-y-1">
-              <div class="text-[11px] font-semibold text-[var(--fluent-text-secondary)]">{{ c.name }}</div>
+              <div class="text-[11px] font-semibold text-[var(--m365-ink-secondary)]">{{ c.name }}</div>
               <div class="flex flex-wrap gap-2.5 pl-2">
                 <label v-for="l in c.lines" :key="`${c.code}/${l.code}`" class="flex items-center gap-1 cursor-pointer">
                   <input v-model="createForm.allowedLines" type="checkbox" :value="`${c.code}/${l.code}`" />
@@ -152,29 +240,40 @@
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
           <label class="flex items-center gap-1.5 cursor-pointer">
-            <input v-model="createForm.mustChangePassword" type="checkbox" />
+            <input id="create-user-must-change" name="createMustChange" v-model="createForm.mustChangePassword" type="checkbox" />
             <span>首次登录强制修改为个人密码</span>
           </label>
-          <button type="submit" class="fluent-btn-primary rounded-lg px-4 py-1.5 text-xs cursor-pointer shrink-0">
+          <button type="submit" class="m365-btn-primary rounded-lg px-4 py-2 text-xs cursor-pointer shrink-0">
             创建账号
           </button>
         </div>
       </form>
 
       <!-- Account List -->
-      <div class="fluent-card rounded-2xl p-5 space-y-3">
+      <div class="fluent-layer-1 rounded-2xl p-5 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <Users class="w-4 h-4 text-[var(--fluent-accent)]" />
             <h3 class="text-sm font-semibold m-0">账号列表 ({{ filteredUsers.length }}/{{ users.length }})</h3>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <input v-model="userQuery" placeholder="搜索账号/名称..." class="fluent-btn rounded-lg px-2.5 py-1 text-xs w-40" />
-            <select v-model="roleFilter" class="fluent-btn rounded-lg px-2 py-1 text-xs">
+            <input
+              id="user-search-query"
+              name="userSearchQuery"
+              v-model="userQuery"
+              placeholder="搜索账号/名称..."
+              class="fluent-input rounded-lg px-2.5 py-1.5 text-xs w-40"
+            />
+            <select id="user-city-filter" name="userCityFilter" v-model="cityFilter" class="fluent-input rounded-lg px-2.5 py-1.5 text-xs">
+              <option value="all">全部范围</option>
+              <option value="global">仅全局范围</option>
+              <option v-for="c in allCities" :key="`cflt_${c.code}`" :value="c.code">管辖：{{ c.name }}</option>
+            </select>
+            <select id="user-role-filter" name="userRoleFilter" v-model="roleFilter" class="fluent-input rounded-lg px-2.5 py-1.5 text-xs">
               <option value="all">全部角色</option>
               <option v-for="r in roles" :key="`flt_${r.code}`" :value="r.code">{{ r.name }}</option>
             </select>
-            <button type="button" class="fluent-btn rounded-lg px-3 py-1 text-xs cursor-pointer" @click="loadUsers">
+            <button type="button" class="fluent-btn rounded-lg px-3 py-1.5 text-xs cursor-pointer" @click="loadUsers">
               刷新
             </button>
           </div>
@@ -184,14 +283,14 @@
           <div
             v-for="u in filteredUsers"
             :key="u.id"
-            class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2.5 text-xs"
+            class="fluent-layer-2 p-4 rounded-xl space-y-2.5 text-xs"
             :class="u.disabled ? 'opacity-65' : ''"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-sm">{{ u.displayName }}</span>
-                <span class="font-mono text-[11px] text-[var(--fluent-text-secondary)]">@{{ u.username }}</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border border-[var(--fluent-border-strong)]">
+                <span class="font-mono text-[11px] text-[var(--m365-ink-muted)]">@{{ u.username }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border border-[var(--m365-card-border)]">
                   {{ u.roleName }}
                 </span>
                 <span
@@ -260,46 +359,56 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4 text-[11px] text-[var(--fluent-text-secondary)]">
+            <div class="flex flex-wrap items-center gap-4 text-[11px] text-[var(--m365-ink-muted)]">
               <span>作用域：{{ formatUserScope(u) }}</span>
-              <span>活跃会话：{{ u.activeSessionCount }}</span>
-              <span>最后登录：{{ u.lastLoginAt ? u.lastLoginAt.slice(0, 16).replace('T', ' ') : '从未登录' }}</span>
+              <span class="tabular-nums">活跃会话：{{ u.activeSessionCount }}</span>
+              <span class="tabular-nums">最后登录：{{ u.lastLoginAt ? u.lastLoginAt.slice(0, 16).replace('T', ' ') : '从未登录' }}</span>
             </div>
 
             <!-- Inline Edit Form -->
-            <div v-if="editingId === u.id" class="pt-2.5 border-t border-[var(--fluent-border)] space-y-2.5">
+            <div v-if="editingId === u.id" class="pt-3 border-t border-[var(--m365-hairline)] space-y-2.5">
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input v-model="editForm.displayName" placeholder="显示名称" class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs" />
+                <input
+                  :id="`edit-dn-${u.id}`"
+                  name="editDisplayName"
+                  v-model="editForm.displayName"
+                  placeholder="显示名称"
+                  class="fluent-input rounded-lg px-2.5 py-1.5 text-xs"
+                />
                 <select
+                  :id="`edit-role-${u.id}`"
+                  name="editRole"
                   v-model="editForm.role"
                   :disabled="u.id === currentUserId"
-                  class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs"
+                  class="fluent-input rounded-lg px-2.5 py-1.5 text-xs"
                 >
                   <option v-for="r in roles" :key="`ed_${r.code}`" :value="r.code">
                     {{ r.name }} ({{ r.code }})
                   </option>
                 </select>
                 <input
+                  :id="`edit-pwd-${u.id}`"
+                  name="editNewPassword"
                   v-model="editForm.newPassword"
                   type="text"
                   placeholder="重置强密码 (留空不修改)"
-                  class="fluent-btn rounded-lg px-2.5 py-1.5 text-xs"
+                  class="fluent-input rounded-lg px-2.5 py-1.5 text-xs"
                 />
               </div>
 
-              <div v-if="editForm.role !== 'super_admin'" class="p-2.5 rounded-lg border border-[var(--fluent-border)] space-y-2">
+              <div v-if="editForm.role !== 'super_admin'" class="p-2.5 rounded-lg border border-[var(--m365-card-border)] space-y-2">
                 <div class="flex flex-wrap items-center gap-3">
-                  <span class="text-[var(--fluent-text-secondary)]">作用域：</span>
+                  <span class="text-[var(--m365-ink-muted)]">作用域：</span>
                   <label class="flex items-center gap-1 cursor-pointer">
-                    <input v-model="editForm.scopeType" type="radio" value="all" />
+                    <input v-model="editForm.scopeType" type="radio" :name="`editScope_${u.id}`" value="all" />
                     <span>全部</span>
                   </label>
                   <label class="flex items-center gap-1 cursor-pointer">
-                    <input v-model="editForm.scopeType" type="radio" value="cities" />
+                    <input v-model="editForm.scopeType" type="radio" :name="`editScope_${u.id}`" value="cities" />
                     <span>指定城市</span>
                   </label>
                   <label class="flex items-center gap-1 cursor-pointer">
-                    <input v-model="editForm.scopeType" type="radio" value="lines" />
+                    <input v-model="editForm.scopeType" type="radio" :name="`editScope_${u.id}`" value="lines" />
                     <span>指定线路</span>
                   </label>
                 </div>
@@ -313,7 +422,7 @@
 
                 <div v-if="editForm.scopeType === 'lines'" class="space-y-1.5 max-h-36 overflow-y-auto">
                   <div v-for="c in allCities" :key="`edl_${c.code}`" class="space-y-1">
-                    <div class="text-[11px] font-semibold text-[var(--fluent-text-secondary)]">{{ c.name }}</div>
+                    <div class="text-[11px] font-semibold text-[var(--m365-ink-muted)]">{{ c.name }}</div>
                     <div class="flex flex-wrap gap-2.5 pl-2">
                       <label v-for="l in c.lines" :key="`edl_${c.code}/${l.code}`" class="flex items-center gap-1 cursor-pointer">
                         <input v-model="editForm.allowedLines" type="checkbox" :value="`${c.code}/${l.code}`" />
@@ -333,7 +442,7 @@
                   <button type="button" class="fluent-btn rounded-lg px-3 py-1 text-xs cursor-pointer" @click="editingId = null">
                     取消
                   </button>
-                  <button type="button" class="fluent-btn-primary rounded-lg px-3 py-1 text-xs cursor-pointer" @click="saveUserEdit(u.id)">
+                  <button type="button" class="m365-btn-primary rounded-lg px-3.5 py-1 text-xs cursor-pointer" @click="saveUserEdit(u.id)">
                     保存修改
                   </button>
                 </div>
@@ -346,7 +455,7 @@
 
     <!-- Sub-Tab 2: Roles Matrix -->
     <AdminRolesPanel
-      v-else-if="subTab === 'roles'"
+      v-else-if="!embeddedMode && subTab === 'roles'"
       :roles="roles"
       :permissions="permissions"
       @refresh-roles="loadRoles"
@@ -354,21 +463,23 @@
 
     <!-- Sub-Tab 3: Global Active Sessions -->
     <AdminSessionsPanel
-      v-else-if="subTab === 'sessions'"
+      v-else-if="!embeddedMode && subTab === 'sessions'"
       :permissions="permissions"
     />
 
     <!-- Sub-Tab 4: Audit Logs -->
-    <AdminAuditPanel v-else-if="subTab === 'audit' && canReadAudit" />
+    <AdminAuditPanel v-else-if="!embeddedMode && subTab === 'audit' && canReadAudit" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import {
+  Building2,
   KeySquare,
   MonitorSmartphone,
   ScrollText,
+  Shield,
   UserPlus,
   Users,
   Wand2,
@@ -402,10 +513,16 @@ interface AdminAccountRow {
   createdAt: string;
 }
 
-const props = defineProps<{
-  currentUserId: number;
-  permissions: AdminPermission[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    currentUserId: number;
+    permissions: AdminPermission[];
+    embeddedMode?: boolean;
+  }>(),
+  {
+    embeddedMode: false,
+  },
+);
 
 const canManageAdmins = computed(() => props.permissions.includes('admins:manage'));
 const canManageRoles = computed(() => props.permissions.includes('roles:manage'));
@@ -420,9 +537,13 @@ const roles = ref<RoleCatalogItem[]>([]);
 const allCities = ref<CityWithLines[]>([]);
 const userQuery = ref('');
 const roleFilter = ref('all');
+const cityFilter = ref<string>('all');
 const showCreatePwd = ref(false);
 const errorMsg = ref<string | null>(null);
 const successMsg = ref<string | null>(null);
+
+const createFormEl = ref<HTMLFormElement | null>(null);
+const createUsernameInput = ref<HTMLInputElement | null>(null);
 
 const createForm = reactive({
   username: '',
@@ -450,10 +571,53 @@ const editForm = reactive({
   mustChangePassword: false,
 });
 
+function userCoversCity(u: AdminAccountRow, cCode: string): boolean {
+  if (u.disabled) return false;
+  if (u.role === 'super_admin' || u.scopeType === 'all') return true;
+  if (u.scopeType === 'cities') return Boolean(u.allowedCities?.includes(cCode));
+  if (u.scopeType === 'lines') return Boolean(u.allowedLines?.some((l) => l.startsWith(`${cCode}/`)));
+  return false;
+}
+
+const globalScopeAdmins = computed(() =>
+  users.value.filter((u) => !u.disabled && (u.role === 'super_admin' || u.scopeType === 'all')),
+);
+
+function adminsCoveringCity(cCode: string): AdminAccountRow[] {
+  return users.value.filter((u) => userCoversCity(u, cCode));
+}
+
+function cityDedicatedAdmins(cCode: string): AdminAccountRow[] {
+  return users.value.filter(
+    (u) => !u.disabled && u.role !== 'super_admin' && u.scopeType !== 'all' && userCoversCity(u, cCode),
+  );
+}
+
+function presetCityAdmin(cCode: string) {
+  const cName = cityName(cCode);
+  createForm.role = roles.value.some((r) => r.code === 'city_admin') ? 'city_admin' : 'editor';
+  createForm.scopeType = 'cities';
+  createForm.allowedCities = [cCode];
+  createForm.allowedLines = [];
+  if (!createForm.displayName.trim()) {
+    createForm.displayName = `${cName}管理员`;
+  }
+  if (!createForm.password) {
+    generateStrongTempPassword();
+  }
+  createFormEl.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  createUsernameInput.value?.focus();
+}
+
 const filteredUsers = computed(() => {
   const q = userQuery.value.trim().toLowerCase();
   return users.value.filter((u) => {
     if (roleFilter.value !== 'all' && u.role !== roleFilter.value) return false;
+    if (cityFilter.value === 'global') {
+      if (u.role !== 'super_admin' && u.scopeType !== 'all') return false;
+    } else if (cityFilter.value !== 'all') {
+      if (!userCoversCity(u, cityFilter.value)) return false;
+    }
     if (q) {
       const hay = `${u.username} ${u.displayName} ${u.roleName}`.toLowerCase();
       if (!hay.includes(q)) return false;

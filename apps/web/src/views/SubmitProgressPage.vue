@@ -1,42 +1,34 @@
 <template>
-  <div class="min-h-screen canvas-grid-bg p-4 sm:p-6 lg:p-8">
-    <div class="max-w-6xl mx-auto space-y-6">
-      <!-- Top Bar -->
-      <header class="fluent-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-          <router-link to="/map" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline inline-flex items-center gap-1">
-            <ArrowLeft class="w-3.5 h-3.5" />
-            <span>返回线路图</span>
-          </router-link>
-          <router-link to="/" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline">
-            首页
-          </router-link>
-          <h1 class="text-base sm:text-lg font-bold m-0 ml-1">用户施工进度提交与公示</h1>
+  <div class="min-h-screen flex flex-col m365-page">
+    <SiteHeader />
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <!-- Page Intro -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--m365-ink-muted)] m-0">
+            COMMUNITY PROGRESS SUBMISSION
+          </p>
+          <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--m365-heading)] mt-2 mb-0">
+            用户施工进度提交与公示
+          </h1>
         </div>
-        <div class="flex items-center gap-2">
-          <router-link to="/admin" class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm no-underline">
-            管理员审核
-          </router-link>
-          <button
-            type="button"
-            class="fluent-btn rounded-lg px-3 py-1.5 text-xs sm:text-sm cursor-pointer inline-flex items-center gap-1.5"
-            @click="store.cycleTheme()"
-          >
-            <Moon v-if="store.theme === 'dark'" class="w-3.5 h-3.5" />
-            <Contrast v-else-if="store.theme === 'high-contrast'" class="w-3.5 h-3.5" />
-            <Sun v-else class="w-3.5 h-3.5" />
-            <span>{{ themeLabel }}</span>
-          </button>
-        </div>
-      </header>
+        <router-link
+          to="/map"
+          class="fluent-btn rounded-xl px-3.5 py-2 text-xs sm:text-sm no-underline inline-flex items-center gap-1.5 self-start sm:self-auto"
+        >
+          <ArrowLeft class="w-3.5 h-3.5" />
+          <span>返回配线画布</span>
+        </router-link>
+      </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Submission Form -->
-        <section class="lg:col-span-7 fluent-card rounded-2xl p-5 sm:p-7 space-y-5">
+        <section class="lg:col-span-7 m365-card rounded-3xl p-5 sm:p-7 space-y-5">
           <div>
-            <h2 class="text-base font-semibold m-0">提交施工进度更新</h2>
-            <p class="text-xs text-[var(--fluent-text-secondary)] mt-1 mb-0">
-              免登录快速反馈车站、区间、渡线或车辆段的最新工程进展，管理员核实采纳后将自动同步至配线图并生成里程碑。
+            <h2 class="text-base font-semibold text-[var(--m365-heading)] m-0">提交施工进度更新</h2>
+            <p class="text-xs text-[var(--m365-ink-muted)] mt-1 mb-0 leading-relaxed">
+              免登录快速反馈车站、区间、渡线或车辆段的最新工程进展，对应城市管理员核实采纳后将同步至配线图并生成里程碑。
             </p>
           </div>
 
@@ -44,7 +36,7 @@
             v-if="submitSuccess"
             class="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-sm flex items-center justify-between gap-3"
           >
-            <span>✅ 已收到你的进度提交（编号 #{{ submitSuccess.id }}），当前状态：待审核。</span>
+            <span>已收到你的进度提交（编号 #{{ submitSuccess.id }}），当前状态：待审核。</span>
             <button
               type="button"
               class="fluent-btn rounded-md px-2.5 py-1 text-xs cursor-pointer"
@@ -65,11 +57,13 @@
             <!-- Step 1: City & Line -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">城市</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">城市</span>
                 <select
+                  id="submit-city-code"
+                  name="cityCode"
                   v-model="form.cityCode"
                   required
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                   @change="onCityChange"
                 >
                   <option value="" disabled>选择城市</option>
@@ -78,12 +72,14 @@
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">线路</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">线路</span>
                 <select
+                  id="submit-line-code"
+                  name="lineCode"
                   v-model="form.lineCode"
                   required
                   :disabled="!form.cityCode"
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                   @change="loadTargetLineData"
                 >
                   <option value="" disabled>选择线路</option>
@@ -95,11 +91,13 @@
             <!-- Step 2: Target Type & Target Entity -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">对象类型</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">对象类型</span>
                 <select
+                  id="submit-target-type"
+                  name="targetType"
                   v-model="form.targetType"
                   required
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                   @change="onTargetTypeChange"
                 >
                   <option value="station">车站 / 风井</option>
@@ -110,12 +108,14 @@
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">具体目标</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">具体目标</span>
                 <select
+                  id="submit-target-id"
+                  name="targetId"
                   v-model="form.targetId"
                   required
                   :disabled="targetOptions.length === 0"
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                 >
                   <option value="" disabled>选择具体位置</option>
                   <option v-for="opt in targetOptions" :key="opt.id" :value="opt.id">
@@ -128,16 +128,18 @@
             <!-- Step 3: Proposed Status & Progress -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">建议更新为</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">建议更新为</span>
                 <div class="flex items-center gap-2">
                   <span
                     class="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
                     :style="{ backgroundColor: getStatusColor(form.proposedStatus, store.theme) }"
                   />
                   <select
+                    id="submit-proposed-status"
+                    name="proposedStatus"
                     v-model="form.proposedStatus"
                     required
-                    class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                    class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                   >
                     <optgroup v-for="grp in LEGEND_STATUS_GROUPS" :key="grp.id" :label="grp.title">
                       <option v-for="st in grp.statuses" :key="st" :value="st">{{ st }}</option>
@@ -147,13 +149,15 @@
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">
                   工程进度（可选：{{ useProgress ? `${form.proposedProgress}%` : '未指定' }}）
                 </span>
                 <div class="flex items-center gap-2 h-[38px]">
-                  <input v-model="useProgress" type="checkbox" class="cursor-pointer" />
+                  <input id="submit-use-progress" name="useProgress" v-model="useProgress" type="checkbox" class="cursor-pointer" />
                   <input
                     v-if="useProgress"
+                    id="submit-progress-range"
+                    name="proposedProgress"
                     v-model.number="form.proposedProgress"
                     type="range"
                     min="0"
@@ -161,7 +165,7 @@
                     step="5"
                     class="flex-1 cursor-pointer"
                   />
-                  <span v-else class="text-xs text-[var(--fluent-text-secondary)]">勾选填写百分比</span>
+                  <span v-else class="text-xs text-[var(--m365-ink-muted)]">勾选填写百分比</span>
                 </div>
               </label>
             </div>
@@ -169,49 +173,57 @@
             <!-- Step 4: Date, Description, Source, Evidence -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">动态日期</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">动态日期</span>
                 <input
+                  id="submit-event-date"
+                  name="eventDate"
                   v-model="form.eventDate"
                   type="date"
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                 />
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">消息来源链接（可选）</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">消息来源链接（可选）</span>
                 <input
+                  id="submit-source-url"
+                  name="sourceUrl"
                   v-model="form.sourceUrl"
                   type="url"
                   placeholder="https://..."
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                 />
               </label>
             </div>
 
             <label class="block space-y-1">
-              <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">进度说明 *</span>
+              <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">进度说明 *</span>
               <textarea
+                id="submit-description"
+                name="description"
                 v-model="form.description"
                 required
                 rows="3"
                 placeholder="请简述施工进展、现场见闻或官方公告要点..."
-                class="w-full fluent-btn rounded-lg px-3 py-2 text-sm resize-y"
+                class="w-full fluent-input rounded-xl px-3 py-2 text-sm resize-y"
               />
             </label>
 
             <!-- Evidence Image Upload -->
             <div class="space-y-2">
-              <span class="text-xs font-medium text-[var(--fluent-text-secondary)] block">
+              <label for="submit-evidence-file" class="text-xs font-medium text-[var(--m365-ink-secondary)] block">
                 现场照片 / 公告截图凭证（可选，PNG/JPG/WebP ≤ 5MB）
-              </span>
+              </label>
               <div class="flex flex-wrap items-center gap-3">
                 <input
+                  id="submit-evidence-file"
+                  name="evidenceFile"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
-                  class="text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[var(--fluent-border-strong)] file:bg-[var(--fluent-surface-solid)] file:text-[var(--fluent-text-primary)] file:cursor-pointer"
+                  class="text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[var(--m365-card-border)] file:bg-[var(--m365-surface)] file:text-[var(--m365-heading)] file:cursor-pointer"
                   @change="handleImageSelect"
                 />
-                <span v-if="uploadingImage" class="text-xs text-[var(--fluent-text-secondary)]">上传中...</span>
+                <span v-if="uploadingImage" class="text-xs text-[var(--m365-ink-muted)]">上传中...</span>
                 <button
                   v-if="form.evidenceImageUrl"
                   type="button"
@@ -225,40 +237,55 @@
                 v-if="form.evidenceImageUrl"
                 :src="form.evidenceImageUrl"
                 alt="上传凭证预览"
-                class="max-h-36 rounded-lg border border-[var(--fluent-border)] object-contain"
+                class="max-h-36 rounded-lg border border-[var(--m365-card-border)] object-contain"
               />
             </div>
 
             <!-- Submitter Nickname & Contact -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">署名昵称</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">署名昵称</span>
                 <input
+                  id="submit-nickname"
+                  name="submitterNickname"
                   v-model="form.submitterNickname"
                   type="text"
                   maxlength="60"
                   placeholder="热心网友"
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                 />
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-medium text-[var(--fluent-text-secondary)]">联系方式（仅管理员可见，可选）</span>
+                <span class="text-xs font-medium text-[var(--m365-ink-secondary)]">联系方式（仅管理员可见，可选）</span>
                 <input
+                  id="submit-contact"
+                  name="contact"
                   v-model="form.contact"
                   type="text"
                   maxlength="120"
                   placeholder="微信号 / 邮箱"
-                  class="w-full fluent-btn rounded-lg px-3 py-2 text-sm"
+                  class="w-full fluent-input rounded-xl px-3 py-2 text-sm"
                 />
               </label>
+            </div>
+
+            <div class="max-w-md">
+              <LoginCaptchaField
+                ref="captchaFieldRef"
+                v-model="form.captchaCode"
+                input-id="submit-captcha"
+                endpoint="/api/submissions/captcha"
+                :disabled="submitting"
+                @update:captcha-id="form.captchaId = $event"
+              />
             </div>
 
             <div class="pt-2">
               <button
                 type="submit"
                 :disabled="submitting || uploadingImage"
-                class="fluent-btn-primary rounded-lg px-6 py-2.5 text-sm cursor-pointer disabled:opacity-60"
+                class="m365-btn-primary rounded-xl px-6 py-2.5 text-sm cursor-pointer disabled:opacity-60"
               >
                 {{ submitting ? '正在提交...' : '提交施工进度更新' }}
               </button>
@@ -267,9 +294,9 @@
         </section>
 
         <!-- Right: Public Submission Tracker -->
-        <section class="lg:col-span-5 fluent-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <section class="lg:col-span-5 fluent-layer-1 rounded-3xl p-5 sm:p-6 space-y-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-base font-semibold m-0">近期提交公示</h2>
+            <h2 class="text-base font-semibold text-[var(--m365-heading)] m-0">近期提交公示</h2>
             <button
               type="button"
               class="fluent-btn rounded-lg px-2.5 py-1 text-xs cursor-pointer"
@@ -279,7 +306,7 @@
             </button>
           </div>
 
-          <div v-if="publicSubmissions.length === 0" class="text-xs text-[var(--fluent-text-secondary)] py-6 text-center">
+          <div v-if="publicSubmissions.length === 0" class="text-xs text-[var(--m365-ink-muted)] py-6 text-center">
             暂无公开提交记录，欢迎提交第一条线路进展！
           </div>
 
@@ -287,10 +314,10 @@
             <article
               v-for="item in publicSubmissions"
               :key="item.id"
-              class="p-3.5 rounded-xl border border-[var(--fluent-border)] space-y-2 text-xs"
+              class="fluent-layer-2 p-3.5 rounded-2xl space-y-2 text-xs"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="font-semibold text-sm truncate">
+                <span class="font-semibold text-sm truncate text-[var(--m365-heading)]">
                   {{ item.cityName }} {{ item.lineName }} · {{ item.targetLabel }}
                 </span>
                 <span
@@ -321,14 +348,14 @@
                 >
                   {{ item.proposedStatus }}
                 </span>
-                <span v-if="item.proposedProgress !== null" class="text-[var(--fluent-text-secondary)]">
+                <span v-if="item.proposedProgress !== null" class="text-[var(--m365-ink-muted)]">
                   ({{ item.proposedProgress }}%)
                 </span>
               </div>
 
-              <p class="text-[var(--fluent-text-primary)] m-0 leading-relaxed">{{ item.description }}</p>
+              <p class="text-[var(--m365-heading)] m-0 leading-relaxed">{{ item.description }}</p>
 
-              <div class="flex items-center justify-between text-[11px] text-[var(--fluent-text-secondary)]">
+              <div class="flex items-center justify-between text-[11px] text-[var(--m365-ink-muted)]">
                 <span>{{ item.submitterNickname }} · {{ item.eventDate || item.createdAt.slice(0, 10) }}</span>
                 <a
                   v-if="item.sourceUrl"
@@ -343,7 +370,7 @@
 
               <div
                 v-if="item.reviewNote"
-                class="pt-1.5 border-t border-[var(--fluent-border)] text-[11px] text-[var(--fluent-text-secondary)]"
+                class="pt-1.5 border-t border-[var(--m365-hairline)] text-[11px] text-[var(--m365-ink-muted)]"
               >
                 审核备注：{{ item.reviewNote }}
               </div>
@@ -351,16 +378,21 @@
           </div>
         </section>
       </div>
-    </div>
+    </main>
+
+    <SiteFooter />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowLeft, Contrast, Moon, Sun } from 'lucide-vue-next';
+import { ArrowLeft } from 'lucide-vue-next';
 import { LEGEND_STATUS_GROUPS, getStatusColor, getStatusTextColor, type LineData } from '@subway/shared';
 import { useAppStore } from '../stores/app';
+import SiteHeader from '../components/layout/SiteHeader.vue';
+import SiteFooter from '../components/layout/SiteFooter.vue';
+import LoginCaptchaField from '../components/auth/LoginCaptchaField.vue';
 
 interface PublicSubmissionItem {
   id: number;
@@ -382,12 +414,6 @@ interface PublicSubmissionItem {
 const route = useRoute();
 const store = useAppStore();
 
-const themeLabel = computed(() => {
-  if (store.theme === 'dark') return '深色';
-  if (store.theme === 'high-contrast') return '高对比';
-  return '浅色';
-});
-
 const targetLineData = ref<LineData | null>(null);
 const publicSubmissions = ref<PublicSubmissionItem[]>([]);
 const useProgress = ref(false);
@@ -395,6 +421,7 @@ const uploadingImage = ref(false);
 const submitting = ref(false);
 const submitError = ref<string | null>(null);
 const submitSuccess = ref<{ id: number } | null>(null);
+const captchaFieldRef = ref<InstanceType<typeof LoginCaptchaField> | null>(null);
 
 const form = reactive({
   cityCode: '',
@@ -409,6 +436,8 @@ const form = reactive({
   evidenceImageUrl: '',
   submitterNickname: '热心网友',
   contact: '',
+  captchaId: '',
+  captchaCode: '',
 });
 
 const availableLines = computed(() => {
@@ -521,6 +550,10 @@ async function handleSubmit() {
     submitError.value = '请选择具体目标对象';
     return;
   }
+  if (!form.captchaId || !form.captchaCode.trim()) {
+    submitError.value = '请输入验证码';
+    return;
+  }
 
   submitting.value = true;
   try {
@@ -541,6 +574,8 @@ async function handleSubmit() {
         evidenceImageUrl: form.evidenceImageUrl || undefined,
         submitterNickname: form.submitterNickname || '热心网友',
         contact: form.contact || undefined,
+        captchaId: form.captchaId,
+        captchaCode: form.captchaCode.trim(),
       }),
     });
     const body = await res.json();
@@ -549,9 +584,11 @@ async function handleSubmit() {
     form.description = '';
     form.sourceUrl = '';
     form.evidenceImageUrl = '';
+    await captchaFieldRef.value?.refresh(true);
     await loadPublicSubmissions();
   } catch (err) {
     submitError.value = err instanceof Error ? err.message : '提交失败';
+    await captchaFieldRef.value?.refresh(true);
   } finally {
     submitting.value = false;
   }

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type {
+  AdminPermission,
+  AdminScopeType,
   CityWithLines,
   LineData,
   LineSummary,
@@ -23,6 +25,21 @@ export interface LineDetailPayload {
   milestones: Milestone[];
 }
 
+export interface AdminSessionUser {
+  id: number;
+  sessionId: number;
+  username: string;
+  displayName: string;
+  role: string;
+  roleName: string;
+  permissions: AdminPermission[];
+  scopeType: AdminScopeType;
+  allowedCities: string[] | null;
+  allowedLines: string[] | null;
+  mustChangePassword: boolean;
+  passwordChangedAt: string | null;
+}
+
 export const useAppStore = defineStore('app', () => {
   const theme = ref<ThemeMode>('light');
   const cities = ref<CityWithLines[]>([]);
@@ -31,6 +48,9 @@ export const useAppStore = defineStore('app', () => {
   const lineError = ref<string | null>(null);
   const selectedEntity = ref<SelectedEntity | null>(null);
   const activeStatusFilter = ref<string | null>(null);
+
+  const adminUser = ref<AdminSessionUser | null>(null);
+  const adminChecked = ref(false);
 
   function applyTheme(next: ThemeMode) {
     theme.value = next;
@@ -58,10 +78,43 @@ export const useAppStore = defineStore('app', () => {
     applyTheme(order[(idx + 1) % order.length]);
   }
 
-  async function fetchCities() {
+  async function fetchCities(force = false) {
+    if (!force && cities.value.length > 0) return;
     const res = await fetch('/api/cities');
     if (!res.ok) throw new Error('获取城市与线路列表失败');
     cities.value = (await res.json()) as CityWithLines[];
+  }
+
+  function setAdminUser(user: AdminSessionUser | null) {
+    adminUser.value = user;
+    adminChecked.value = true;
+  }
+
+  async function fetchCurrentAdmin(force = false) {
+    if (!force && adminChecked.value) return adminUser.value;
+    try {
+      const res = await fetch('/api/admin/me');
+      if (res.ok) {
+        const body = await res.json();
+        adminUser.value = body.authenticated ? (body.admin as AdminSessionUser) : null;
+      } else {
+        adminUser.value = null;
+      }
+    } catch {
+      adminUser.value = null;
+    } finally {
+      adminChecked.value = true;
+    }
+    return adminUser.value;
+  }
+
+  async function logoutAdmin() {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } finally {
+      adminUser.value = null;
+      adminChecked.value = true;
+    }
   }
 
   async function fetchLineDetail(cityCode: string, lineCode: string) {
@@ -93,10 +146,15 @@ export const useAppStore = defineStore('app', () => {
     lineError,
     selectedEntity,
     activeStatusFilter,
+    adminUser,
+    adminChecked,
     applyTheme,
     restoreTheme,
     cycleTheme,
     fetchCities,
+    setAdminUser,
+    fetchCurrentAdmin,
+    logoutAdmin,
     fetchLineDetail,
   };
 });

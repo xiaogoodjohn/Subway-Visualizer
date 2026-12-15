@@ -67,7 +67,7 @@ const tianjinLine9Data: LineDataInput = {
       name: '钢管公司',
       status: '运营中',
       platformType: 'island',
-      note: '高架岛式站台；西侧下行侧设存车避让配线；东侧为高架/地面过渡区段',
+      note: '高架岛式站台；西侧设中央单股存车折返线；东侧为高架/地面过渡区段',
     },
     {
       id: 'hujiayuan',
@@ -81,15 +81,16 @@ const tianjinLine9Data: LineDataInput = {
       name: '塘沽',
       status: '运营中',
       platformType: 'side',
-      note: '高架侧式站台；西侧设单渡线',
+      transferLines: ['B1线'],
+      note: '高架侧式站台；西侧设单渡线；换乘 B1线（在建）',
     },
     {
       id: 'taida',
       name: '泰达',
       status: '运营中',
       platformType: 'side',
-      transferLines: ['Z4号线'],
-      note: '高架侧式站台；换乘 Z4号线（泰达站Z4线在建/衔接节点）',
+      transferLines: ['Z4线'],
+      note: '高架侧式站台；换乘 Z4线（在建）',
     },
     {
       id: 'shiminguangchang',
@@ -151,10 +152,10 @@ const tianjinLine9Data: LineDataInput = {
     { id: 'ct_xinli', kind: 'center-track', stationId: 'xinli', side: 'east', order: 0, trackLayout: 'double-stub', length: 76, hasScissors: true, status: '运营中', note: '新立东侧双股出入段线（兼接正线渡线）连接新立停车场' },
 
     // 军粮城东侧：国铁/专用线联络线
-    { id: 'sid_junliangcheng_freight', kind: 'siding', stationId: 'junliangcheng', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', length: 54, label: '专用线（军粮城站/钢管公司方向）', targetLineName: '专用线', status: '运营中', note: '军粮城与钢管公司区间下行侧专用线联络道岔' },
+    { id: 'sid_junliangcheng_freight', kind: 'siding', stationId: 'junliangcheng', side: 'east', order: 0, fromTrack: 'down', direction: 'out-down', facing: 'toward-station', sidingType: 'connecting', length: 54, label: '专用线（军粮城站/钢管公司方向）', targetLineName: '专用线', status: '运营中', note: '军粮城与钢管公司区间下行侧专用线联络道岔' },
 
-    // 钢管公司西侧：下行外侧存车避让配线
-    { id: 'sid_gangguangongsi_west', kind: 'siding', stationId: 'gangguangongsi', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'siding', hasBufferStop: true, length: 48, label: '钢管公司存车线', status: '运营中', note: '西侧下行旁侧存车及折返安全配线' },
+    // 钢管公司西侧：中央单股存车折返线
+    { id: 'ct_gangguangongsi_west', kind: 'center-track', stationId: 'gangguangongsi', side: 'west', order: 0, trackLayout: 'single-stub', length: 56, status: '运营中', note: '钢管公司西侧中央单股存车线（西端另接下行正线）' },
 
     // 胡家园西侧：交叉渡线设在出入段线的咽喉内。
     { id: 'ct_hujiayuan_west', kind: 'center-track', stationId: 'hujiayuan', side: 'west', order: 0, trackLayout: 'double-stub', length: 80, hasScissors: true, status: '运营中', note: '胡家园站西侧双股出入段线及咽喉渡线' },

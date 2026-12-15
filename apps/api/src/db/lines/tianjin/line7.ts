@@ -69,13 +69,13 @@ const tianjinLine7Data: LineDataInput = {
     { id: 'ct_tiandaliulitai', kind: 'center-track', stationId: 'tiandaliulitai', side: 'west', order: 1, trackLayout: 'double-stub', hasScissors: true, length: 72, status: '运营中', note: '双股折返存车线' },
 
     // 鼓楼站前单渡线（南段临时折返节点）
-    { id: 'c_gulou_w', kind: 'crossover', stationId: 'gulou', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中', note: '南段终点站前单渡线' },
+    { id: 'c_gulou_w', kind: 'crossover', stationId: 'gulou', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '南段终点站前单渡线' },
 
     // 东北角西侧单渡线
     { id: 'c_dongbeijiao_w', kind: 'crossover', stationId: 'dongbeijiao', side: 'west', order: 0, crossoverType: 'up-down', status: '围护施工', note: '东北角西侧单渡线' },
 
-    // 喜峰道站后双股折返存车线（无剪刀渡）及尽头尾轨
-    { id: 'ct_xifengdao', kind: 'center-track', stationId: 'xifengdao', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: false, length: 72, status: '主体结构封顶', note: '喜峰道北端双股折返存车线' },
+    // 喜峰道站后双股折返存车线（含剪刀渡）及尽头尾轨
+    { id: 'ct_xifengdao', kind: 'center-track', stationId: 'xifengdao', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 72, status: '主体结构封顶', note: '喜峰道北端双股折返存车线' },
     { id: 'tail_xifengdao_east', kind: 'tail-track', stationId: 'xifengdao', side: 'east', order: 1, length: 100, trackCount: 2, hasBufferStop: true, status: '主体结构封顶', note: '喜峰道北端尽头折返尾轨' },
   ],
   depots: [

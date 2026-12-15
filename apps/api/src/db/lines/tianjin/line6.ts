@@ -122,8 +122,11 @@ const tianjinLine6Data: LineDataInput = {
     // 梅江会展中心西侧：单渡线
     { id: 'c_meijianghuizhanzhongxin', kind: 'crossover', stationId: 'meijianghuizhanzhongxin', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中' },
 
-    // 梅林路东侧：双股折返存车线（无剪刀渡，直接汇回正线）
-    { id: 'ct_meilinlu', kind: 'center-track', stationId: 'meilinlu', side: 'east', order: 0, trackLayout: 'double-stub-return', hasScissors: false, length: 76, status: '运营中', note: '梅林路双股折返存车线' },
+    // 梅林路东侧：双股折返存车线（含剪刀渡）
+    { id: 'ct_meilinlu', kind: 'center-track', stationId: 'meilinlu', side: 'east', order: 0, trackLayout: 'double-stub', hasScissors: true, length: 76, status: '运营中', note: '梅林路双股折返存车线' },
+
+    // 渌水道东侧：尽头尾轨
+    { id: 'tail_lushuidao_east', kind: 'tail-track', stationId: 'lushuidao', side: 'east', order: 0, length: 24, trackCount: 2, hasBufferStop: true, status: '运营中', note: '渌水道东端尽头尾轨' },
 
   ],
   depots: [

@@ -17,6 +17,7 @@ import {
   type LineData,
 } from '@subway/shared';
 import { db, sqlite } from '../db/index.js';
+import { compareLinesByDisplayOrder } from '../utils/line-order.js';
 import {
   adminAuditLogs,
   adminRoles,
@@ -50,10 +51,12 @@ import {
   verifyPassword,
   writeAuditLog,
 } from '../utils/auth.js';
+import { issueLoginCaptcha, verifyLoginCaptcha } from '../utils/captcha.js';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES = 15;
 const loginIpBucket = new Map<string, { count: number; resetAt: number }>();
+const captchaIpBucket = new Map<string, { count: number; resetAt: number }>();
 
 function checkLoginIpRate(ip: string): boolean {
   const now = Date.now();
@@ -67,9 +70,23 @@ function checkLoginIpRate(ip: string): boolean {
   return true;
 }
 
+function checkCaptchaIpRate(ip: string): boolean {
+  const now = Date.now();
+  const entry = captchaIpBucket.get(ip);
+  if (!entry || now > entry.resetAt) {
+    captchaIpBucket.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 60) return false;
+  entry.count++;
+  return true;
+}
+
 const LoginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),
+  captchaId: z.string().optional(),
+  captchaCode: z.string().optional(),
 });
 
 const ChangePasswordSchema = z.object({
@@ -271,6 +288,15 @@ function countActiveSuperAdmins(excludeId?: number): number {
 
 export async function registerAdminRoutes(app: FastifyInstance) {
   // Public Auth Routes
+  app.get('/api/admin/captcha', async (request, reply) => {
+    const ip = request.ip || 'unknown';
+    if (!checkCaptchaIpRate(ip)) {
+      return reply.code(429).send({ error: '获取验证码过于频繁，请稍后再试' });
+    }
+    reply.header('Cache-Control', 'no-store');
+    return issueLoginCaptcha();
+  });
+
   app.post('/api/admin/login', async (request, reply) => {
     const ip = request.ip || 'unknown';
     if (!checkLoginIpRate(ip)) {
@@ -280,6 +306,26 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     const parsed = LoginSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: '请输入用户名和密码' });
+    }
+
+    const captchaId = parsed.data.captchaId?.trim() ?? '';
+    const captchaCode = parsed.data.captchaCode?.trim() ?? '';
+    if (!captchaId || !captchaCode) {
+      return reply.code(400).send({ error: '请输入验证码', code: 'CAPTCHA_REQUIRED' });
+    }
+
+    const captchaResult = verifyLoginCaptcha(captchaId, captchaCode);
+    if (!captchaResult.ok) {
+      if (captchaResult.reason === 'expired') {
+        return reply.code(400).send({
+          error: '验证码已过期，请刷新后重试',
+          code: 'CAPTCHA_EXPIRED',
+        });
+      }
+      return reply.code(400).send({
+        error: '验证码错误，请重新输入',
+        code: 'CAPTCHA_INVALID',
+      });
     }
 
     const admin = db
@@ -552,6 +598,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         ...c,
         lines: allLines
           .filter((l) => l.cityCode === c.code && canAccessLineScope(admin, l.cityCode, l.code))
+          .sort(compareLinesByDisplayOrder)
           .map((l) => ({
             id: l.id,
             cityCode: l.cityCode,
@@ -645,6 +692,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         .orderBy(asc(lines.cityCode), asc(lines.id))
         .all()
         .filter((l) => canAccessLineScope(admin, l.cityCode, l.code))
+        .sort((a, b) => a.cityCode.localeCompare(b.cityCode) || compareLinesByDisplayOrder(a, b))
         .map((l) => ({
           id: l.id,
           cityCode: l.cityCode,

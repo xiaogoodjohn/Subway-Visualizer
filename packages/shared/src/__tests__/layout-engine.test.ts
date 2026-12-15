@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_CANONICAL_STATUSES,
   LineDataSchema,
   canAccessCity,
   canAccessCityScope,
@@ -24,8 +25,8 @@ function getLine(cityCode: string, lineCode: string) {
 }
 
 describe('Shared Layout Engine & Track Geometry Compiler', () => {
-  it('validates all 16 migrated seed lines via Zod schema', () => {
-    expect(SEED_LINES).toHaveLength(16);
+  it('validates all 21 migrated seed lines via Zod schema', () => {
+    expect(SEED_LINES).toHaveLength(21);
     for (const line of SEED_LINES) {
       const parsed = LineDataSchema.parse(line.data);
       const ir = compileLineLayout(parsed);
@@ -35,9 +36,9 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     }
   });
 
-  it('compiles all 13 Tianjin lines with valid references, zero station overlap, and complete facility/depot IR', () => {
+  it('compiles all 15 Tianjin lines with valid references, zero station overlap, and complete facility/depot IR', () => {
     const tianjinLines = SEED_LINES.filter((l) => l.cityCode === 'tianjin');
-    expect(tianjinLines).toHaveLength(13);
+    expect(tianjinLines).toHaveLength(15);
 
     for (const line of tianjinLines) {
       const data = LineDataSchema.parse(line.data);
@@ -246,17 +247,36 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(farLead.points[2].y).toBeLessThan(nearLead.points[2].y);
   });
 
-  it('compiles the Z4 operating boundary without guessing directional progress', () => {
+  it('compiles the Z4 operating boundary and south-section progress & trackwork accurately', () => {
     const data = getLine('tianjin', 'lineZ4');
     const ir = compileLineLayout(data);
 
     const upSeg = ir.tracks.find((t) => t.entityId === 't_dijiu_diwu_up');
     const downSeg = ir.tracks.find((t) => t.entityId === 't_dijiu_diwu_down');
-    expect(upSeg?.status).toBe('建设中');
-    expect(downSeg?.status).toBe('建设中');
-    expect(upSeg?.progress).toBeUndefined();
-    expect(downSeg?.progress).toBeUndefined();
+    expect(upSeg?.status).toBe('盾构施工中');
+    expect(downSeg?.status).toBe('盾构施工中');
+    expect(ir.tracks.find((t) => t.entityId === 't_diwu_disan_up')?.status).toBe('盾构施工中');
+    expect(ir.tracks.find((t) => t.entityId === 't_diwu_disan_down')?.status).toBe('已贯通');
+    expect(ir.tracks.find((t) => t.entityId === 't_disan_taida_up')?.status).toBe('未施工');
+    expect(ir.tracks.find((t) => t.entityId === 't_disan_taida_down')?.status).toBe('未施工');
+    expect(ir.tracks.find((t) => t.entityId === 'seg_binhaizhan_rongrenlu_up')?.status).toBe('未施工');
+    expect(ir.tracks.find((t) => t.entityId === 'seg_binhaizhan_rongrenlu_down')?.status).toBe('已贯通');
+    expect(ir.tracks.find((t) => t.entityId === 'seg_xinchengsan_xinchengwu_up')?.status).toBe('未施工');
+    expect(ir.tracks.find((t) => t.entityId === 'seg_xinchengsan_xinchengwu_down')?.status).toBe('盾构施工中');
     expect(ir.stations.filter((station) => station.status === '运营中').at(-1)?.id).toBe('beitang');
+    expect(ir.stations.find((station) => station.id === 'kejidaxue')?.status).toBe('主体结构封顶');
+    expect(ir.depots.find((depot) => depot.id === 'd_zhongbu')?.status).toBe('土方&主体施工');
+    expect(ir.tracks.some((t) => t.entityId === 'ct_rongrenlu' && t.id.includes('_out_'))).toBe(true);
+
+    // 北塘西侧双岛四线六股折返联络咽喉 + 滨海文化中心西侧双股折返线
+    const btTracks = ir.tracks.filter((t) => t.entityId === 'ct_beitang_w');
+    expect(btTracks.filter((t) => t.id.includes('_body_'))).toHaveLength(2);
+    expect(btTracks.filter((t) => t.id.includes('_sc_'))).toHaveLength(2);
+    expect(btTracks.filter((t) => t.id.includes('_outer_'))).toHaveLength(2);
+    expect(ir.bufferStops.filter((b) => b.id.startsWith('bs_ct_beitang_w_'))).toHaveLength(2);
+    const bhwTracks = ir.tracks.filter((t) => t.entityId === 'ct_binhaiwenhuazhongxin');
+    expect(bhwTracks.filter((t) => t.id.includes('_ret_'))).toHaveLength(2);
+    expect(bhwTracks.filter((t) => t.id.includes('_sc_'))).toHaveLength(2);
 
     // Every single crossover in Z4 emits track geometry
     const z4Crossovers = data.facilities.filter((f) => f.kind === 'crossover');
@@ -268,6 +288,53 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     // Ventilation shaft preserved
     const shaft = ir.stations.find((s) => s.id === 'dungoujing_1');
     expect(shaft?.type).toBe('ventilation_shaft');
+  });
+
+  it('compiles Tianjin B1 and Z2 stations, asymmetric rails, and depots accurately', () => {
+    const b1 = getLine('tianjin', 'lineB1');
+    const irB1 = compileLineLayout(b1);
+    expect(b1.stations).toHaveLength(20);
+    expect(irB1.stations.find((s) => s.id === 'qujianfengjing')?.type).toBe('ventilation_shaft');
+    expect(irB1.stations.find((s) => s.id === 'xinchengyi')?.status).toBe('围护施工');
+    expect(irB1.depots.find((d) => d.id === 'd_huanggang')?.status).toBe('主体结构封顶');
+
+    // B1 upRail='top': up (top rail) is 盾构施工中, down (bottom rail) is 未施工
+    const b1Up = irB1.tracks.find((t) => t.entityId === 'seg_wenhuajie_binhaizhan_up')!;
+    const b1Down = irB1.tracks.find((t) => t.entityId === 'seg_wenhuajie_binhaizhan_down')!;
+    expect(b1Up.status).toBe('盾构施工中');
+    expect(b1Down.status).toBe('未施工');
+    expect(b1Up.points[0].y).toBeLessThan(b1Down.points[0].y);
+
+    const z2 = getLine('tianjin', 'lineZ2');
+    const irZ2 = compileLineLayout(z2);
+    expect(z2.stations).toHaveLength(20);
+    expect(irZ2.stations.filter((s) => s.type === 'ventilation_shaft')).toHaveLength(4);
+    expect(irZ2.depots.find((d) => d.id === 'd_huashandao')?.status).toBe('围护施工');
+    expect(irZ2.tracks.filter((t) => t.entityId === 'd_huashandao').every((t) => (t.drawParts?.length ?? 0) === 2)).toBe(true);
+
+    // Z2 upRail='bottom': down (top rail) is 未施工, up (bottom rail) is 盾构施工中
+    const z2Top = irZ2.tracks.find((t) => t.entityId === 'seg_ninghailu_dungoujing_down')!;
+    const z2Bottom = irZ2.tracks.find((t) => t.entityId === 'seg_ninghailu_dungoujing_up')!;
+    expect(z2Top.status).toBe('未施工');
+    expect(z2Bottom.status).toBe('盾构施工中');
+    expect(z2Top.points[0].y).toBeLessThan(z2Bottom.points[0].y);
+
+    // Z2 北塘：双岛四线、东端交叉渡线、双股往 Z4线联络线、尽头折返尾轨
+    expect(irZ2.stations.find((s) => s.id === 'beitang')?.platformType).toBe('double-island-4');
+    const z2BtPortals = irZ2.portals.filter((p) => p.label === 'Z4线');
+    expect(z2BtPortals).toHaveLength(2);
+    expect(irZ2.tracks.filter((t) => t.entityId === 'c_beitang_e')).toHaveLength(2);
+    expect(irZ2.bufferStops.filter((b) => b.id.startsWith('bs_tail_beitang_e_'))).toHaveLength(2);
+
+    // 9 号线：塘沽换乘B1线、泰达换乘Z4线、军粮城专用线向西接轨、钢管公司西中央单股存车线
+    const l9 = getLine('tianjin', 'line9');
+    const ir9 = compileLineLayout(l9);
+    expect(ir9.stations.find((s) => s.id === 'tanggu')?.transferLines).toContain('B1线');
+    expect(ir9.stations.find((s) => s.id === 'taida')?.transferLines).toContain('Z4线');
+    const jlFreight = ir9.tracks.find((t) => t.entityId === 'sid_junliangcheng_freight')!;
+    expect(jlFreight.points[1].x).toBeLessThan(jlFreight.points[0].x);
+    expect(ir9.tracks.some((t) => t.entityId === 'ct_gangguangongsi_west' && t.id.endsWith('_body'))).toBe(true);
+    expect(ir9.bufferStops.some((b) => b.id === 'bs_ct_gangguangongsi_west')).toBe(true);
   });
 
   it('places audited turnouts, opposite-facing links and depot leads in the referenced intervals', () => {
@@ -306,7 +373,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(line8.bufferStops.some((stop) => stop.id.startsWith('bs_ct_haihejiaoyu_depot'))).toBe(false);
   });
 
-  it('checks the direction table and graph track positions for all 13 Tianjin lines', () => {
+  it('checks the direction table and graph track positions for all 15 Tianjin lines', () => {
     const directionTable = [
       ['line1', '双桥河', '刘园', 'bottom'],
       ['line2', '滨海国际机场', '曹庄', 'bottom'],
@@ -320,6 +387,8 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       ['line10', '屿东城', '于台', 'bottom'],
       ['line11', '东丽六经路', '文洁路', 'bottom'],
       ['jinjing', '团泊医学园', '京华东道', 'bottom'],
+      ['lineB1', '欣嘉园东', '新城一', 'top'],
+      ['lineZ2', '北塘', '金钟河大街', 'bottom'],
       ['lineZ4', '寨上', '滨海站', 'top'],
     ] as const;
     for (const [code, upName, downName, upRail] of directionTable) {
@@ -352,7 +421,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     for (const track of ir.tracks.filter((t) => t.entityKind === 'segment')) {
       const seg = ir.sourceData.segmentsById[track.entityId];
       // 成环区间被折成两端的环续接箭头，不按单一股道断言。
-      if (seg.source === 'chegongzhuang' && seg.target === 'xizhimen') continue;
+      if (seg.source === 'fuchengmen' && seg.target === 'chegongzhuang') continue;
       const y = ir.stationPositions[seg.source].y;
       expect(Math.sign(track.points[0].y - y), seg.id).toBe(seg.direction === 'up' ? -1 : 1);
     }
@@ -436,6 +505,133 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(ir.labels.some((l) => l.text === '宣和副线')).toBe(true);
   });
 
+  it('imports the audited Beijing under-construction lines with sourced trackwork only', () => {
+    const line22 = getLine('beijing', 'line22');
+    const ir22 = compileLineLayout(line22);
+    expect(line22.stations).toHaveLength(22);
+    expect(line22.segments).toHaveLength(42);
+    expect(line22.segments.every((s) => s.trackType === 'double')).toBe(true);
+    // 左侧行车：东行为下行、居图上股，故上行在图下股。
+    expect(line22.directions).toEqual({ up: 'dongdaqiao', down: 'pinggu', upRail: 'bottom' });
+    for (const track of ir22.tracks.filter((t) => t.entityKind === 'segment')) {
+      const seg = ir22.sourceData.segmentsById[track.entityId];
+      const y = ir22.stationPositions[seg.source].y;
+      expect(Math.sign(track.points[0].y - y), seg.id).toBe(seg.direction === 'up' ? 1 : -1);
+    }
+    // 七处越行/待避站按正线两侧越行线表达。
+    const loops = line22.facilities.filter((f) => f.kind === 'passing-loop');
+    expect(loops.map((f) => f.stationId).sort()).toEqual([
+      'furongxilu', 'ganluyuan', 'guanzhuang', 'guononggang', 'mafangwuliugang', 'qixinzhuang', 'yanjiao',
+    ]);
+    expect(loops.every((f) => f.sides === 'both')).toBe(true);
+    // 红庙站西初期折返渡线、潞源东东区间渡线、运河商务区站西折返线、平谷站前交叉渡线及站后双股尽头折返线。
+    const hmCrossover = ir22.tracks.filter((t) => t.entityId === 'c_hongmiao_w');
+    expect(hmCrossover).toHaveLength(1);
+    expect(hmCrossover[0].points.every((p) => p.x < ir22.stationPositions.hongmiao.x)).toBe(true);
+    const lydCrossover = ir22.tracks.filter((t) => t.entityId === 'c_luyuandong_e');
+    expect(lydCrossover).toHaveLength(1);
+    expect(lydCrossover[0].points.every((p) => p.x > ir22.stationPositions.luyuandong.x)).toBe(true);
+    const bzStub = ir22.tracks.filter((t) => t.entityId === 'ct_yunheshangwuqu_w');
+    expect(bzStub.filter((t) => t.id.includes('_body_'))).toHaveLength(2);
+    expect(bzStub.every((t) => t.points.every((p) => p.x < ir22.stationPositions.yunheshangwuqu.x))).toBe(true);
+    const pingguSc = ir22.tracks.filter((t) => t.entityId === 'c_pinggu_w');
+    expect(pingguSc).toHaveLength(2);
+    expect(pingguSc.every((t) => t.points.every((p) => p.x < ir22.stationPositions.pinggu.x))).toBe(true);
+    const pingguTail = ir22.tracks.filter((t) => t.entityId === 'tail_pinggu');
+    expect(pingguTail).toHaveLength(2);
+    expect(pingguTail.every((t) => t.points[0].x === ir22.stationPositions.pinggu.x)).toBe(true);
+    expect(pingguTail.every((t) => t.points.at(-1)!.x > ir22.stationPositions.pinggu.x)).toBe(true);
+    expect(ir22.bufferStops.filter((b) => b.id.startsWith('bs_tail_pinggu'))).toHaveLength(2);
+    expect(line22.depots.map((d) => d.id).sort()).toEqual(['d_pingfang', 'd_yanjiao']);
+    // 平房停车场出入场线自定福庄站后引出，落在定福庄—管庄区间（2021 年北京段环评）。
+    for (const lead of ir22.tracks.filter((t) => t.entityId === 'd_pingfang')) {
+      expect(lead.points[0].x).toBeGreaterThan(ir22.stationPositions.dingfuzhuang.x);
+      expect(lead.points[0].x).toBeLessThan(ir22.stationPositions.guanzhuang.x);
+    }
+    // 燕郊车辆综合维修基地引线落在潞源东—燕郊区间（燕郊站西侧，RDT/22 实证）。
+    const yjDepotLeads = ir22.tracks.filter((t) => t.entityId === 'd_yanjiao');
+    expect(yjDepotLeads).toHaveLength(2);
+    for (const lead of yjDepotLeads) {
+      expect(lead.points[0].x).toBeGreaterThan(ir22.stationPositions.luyuandong.x);
+      expect(lead.points[0].x).toBeLessThan(ir22.stationPositions.yanjiao.x);
+    }
+    const yjLoopMinX = Math.min(...ir22.tracks.filter((t) => t.entityId === 'pl_yanjiao').flatMap((t) => t.points.map((p) => p.x)));
+    const yjDepotBox = ir22.depots.find((d) => d.id === 'd_yanjiao')!;
+    expect(yjDepotBox.x + yjDepotBox.width).toBeLessThan(yjLoopMinX);
+    // 东大桥站后折返线位于车站西侧（沿朝阳门外大街向西，兼预留北线延伸）。
+    const ddqStub = ir22.tracks.filter((t) => t.entityId === 'ct_dongdaqiao_w');
+    expect(ddqStub.filter((t) => t.id.includes('_body_'))).toHaveLength(2);
+    expect(ddqStub.every((t) => t.points.every((p) => p.x < ir22.stationPositions.dongdaqiao.x))).toBe(true);
+
+    // 28 号线：9 座地下岛式车站，两端折返线及广渠东路车辆段双线出入段线来自 2020 环评，中间 7 站无臆造配线。
+    const line28 = getLine('beijing', 'line28');
+    const ir28 = compileLineLayout(line28);
+    expect(line28.stations).toHaveLength(9);
+    expect(line28.stations.every((s) => s.platformType === 'island')).toBe(true);
+    expect(line28.facilities.map((f) => `${f.stationId}:${f.side}:${f.kind}`).sort()).toEqual([
+      'dongdaqiao:west:crossover',
+      'dongdaqiao:west:tail-track',
+      'guangqudonglu:east:crossover',
+      'guangqudonglu:east:tail-track',
+    ]);
+    expect(line28.depots.map((d) => d.id)).toEqual(['d_guangqudonglu']);
+    expect(ir28.tracks.filter((t) => t.entityId === 'd_guangqudonglu')).toHaveLength(2);
+    expect(line28.stations.find((s) => s.id === 'guanghualu')?.status).toBe('主体结构封顶');
+    expect(line28.stations.find((s) => s.id === 'hexinqu')?.status).toBe('主体结构封顶');
+    expect(line28.depots.find((d) => d.id === 'd_guangqudonglu')?.status).toBe('已进场');
+
+    // M101 配线取自 2022 征求意见稿与 2023 正式版环评：两处终点折返、通州西/北京大剧院/体育中心两端渡线、通州会议中心配线及富豪村停车场。
+    const lineM101 = getLine('beijing', 'lineM101');
+    const irM101 = compileLineLayout(lineM101);
+    expect(lineM101.stations).toHaveLength(14);
+    expect(lineM101.facilities.map((f) => `${f.stationId}:${f.side}:${f.kind}`).sort()).toEqual([
+      'beijingdajuyuan:east:crossover',
+      'beijingdajuyuan:west:crossover',
+      'shangwuyuan:west:crossover',
+      'shangwuyuan:west:tail-track',
+      'tiyuzhongxin:east:center-track',
+      'tiyuzhongxin:east:crossover',
+      'tiyuzhongxin:west:crossover',
+      'tongzhouhuiyizhongxin:east:center-track',
+      'tongzhouhuiyizhongxin:west:crossover',
+      'tongzhouxi:east:crossover',
+      'tongzhouxi:west:crossover',
+      'zhangjiawandong:east:crossover',
+      'zhangjiawandong:east:tail-track',
+    ]);
+    expect(lineM101.depots.map((d) => d.id)).toEqual(['d_fuhaochun']);
+    for (const lead of irM101.tracks.filter((t) => t.entityId === 'd_fuhaochun')) {
+      expect(lead.points[0].x).toBeLessThan(irM101.stationPositions.shangwuyuan.x);
+    }
+    expect(lineM101.stations.find((s) => s.id === 'tongzhouxi')?.platformType).toBe('double-island-4');
+    expect(lineM101.stations.find((s) => s.id === 'tiyuzhongxin')?.platformType).toBe('double-island-3');
+    expect(lineM101.stations.find((s) => s.id === 'xingzhengbangongxiqu')?.platformType).toBe('side');
+    expect(lineM101.stations.find((s) => s.id === 'zhangjiawan')?.status).toBe('主体结构封顶');
+    expect(lineM101.stations.find((s) => s.id === 'tongshunlu')?.status).toBe('土方&主体施工');
+
+    for (const code of ['line22', 'line28', 'lineM101']) {
+      const data = getLine('beijing', code);
+      const ir = compileLineLayout(data);
+      expect(ir.stations.length).toBe(data.stations.length);
+      for (const st of data.stations) {
+        expect(ALL_CANONICAL_STATUSES, `${code}/${st.id}`).toContain(st.status);
+      }
+      // 站间距自适应，配线不得压到相邻车站。
+      const xs = ir.stations.map((s) => s.x).sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i++) {
+        expect(xs[i] - xs[i - 1], code).toBeGreaterThanOrEqual(112);
+      }
+      // 车辆段框不得与任何车站节点重叠。
+      for (const depot of ir.depots) {
+        for (const st of ir.stations) {
+          const overlapsX = depot.x < st.x + 14 && depot.x + depot.width > st.x - 14;
+          const overlapsY = depot.y < st.y + 14 && depot.y + depot.height > st.y - 14;
+          expect(overlapsX && overlapsY, `${code}/${depot.id}/${st.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
   it('routes depot throat crossovers between the lead rails rather than across the main rails', () => {
     for (const [code, facilityId, depotId] of [
       ['line3', 'c_gaoxinqu', 'd_huayuan'],
@@ -446,6 +642,8 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       ['line9', 'ct_hujiayuan_west', 'd_hujiayuan'],
       ['line10', 'c_yutai_w', 'd_liyuantou'],
       ['line11', 'c_dongliliujinglu_e', 'd_qijinglu'],
+      ['lineB1', 'ct_huanggang_leads', 'd_huanggang'],
+      ['lineZ2', 'ct_huashandao_leads', 'd_huashandao'],
       ['lineZ4', 'ct_hangu_leads', 'd_hangu'],
     ]) {
       const ir = compileLineLayout(getLine('tianjin', code));
@@ -577,7 +775,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     const bj2 = getLine('beijing', 'line2');
     const ir2 = compileLineLayout(bj2);
     expect(ir2.portals.filter((p) => p.portalType === 'loop-wrap')).toHaveLength(2);
-    const wrapTrack = ir2.tracks.find((t) => t.entityId === 'seg_chegongzhuang_xizhimen_up');
+    const wrapTrack = ir2.tracks.find((t) => t.entityId === 'seg_fuchengmen_chegongzhuang_up');
     expect(wrapTrack).toBeUndefined();
   });
 
