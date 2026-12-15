@@ -293,11 +293,11 @@
                   </div>
                   <div class="flex items-center gap-2 min-w-0">
                     <span
-                      v-if="distinctLineLogoUrl(item)"
+                      v-if="lineLogoUrl(item.logoUrl, item.cityLogoUrl)"
                       class="inline-flex items-center px-2 py-0.5 rounded-full bg-white/95 border border-black/10 shadow-2xs shrink-0"
                     >
                       <img
-                        :src="distinctLineLogoUrl(item)!"
+                        :src="lineLogoUrl(item.logoUrl, item.cityLogoUrl)!"
                         :alt="`${item.name} 运营方图标`"
                         class="h-4 w-auto object-contain"
                       />
@@ -534,7 +534,7 @@ import SiteHeader from '../components/layout/SiteHeader.vue';
 import SiteFooter from '../components/layout/SiteFooter.vue';
 import CityLineCascadingMenu from '../components/layout/CityLineCascadingMenu.vue';
 import { milestoneSourceLabel } from '../utils/milestoneSource';
-import { sanitizeAssetUrl } from '../utils/safeUrl';
+import { lineLogoUrl } from '../utils/lineLogo';
 
 interface OverviewLine {
   id: number;
@@ -730,13 +730,6 @@ const displayedMilestones = computed<MilestoneItem[]>(() => {
   }
   return overview.value.milestonesByCity?.[milestoneCity.value] ?? [];
 });
-
-function distinctLineLogoUrl(item: FlatOverviewLine): string | null {
-  const lineLogo = sanitizeAssetUrl(item.logoUrl);
-  if (!lineLogo) return null;
-  const cityLogo = sanitizeAssetUrl(item.cityLogoUrl);
-  return lineLogo !== cityLogo ? lineLogo : null;
-}
 
 function lineBadgeBg(color: string): string {
   if (store.theme === 'high-contrast') return 'transparent';
