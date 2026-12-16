@@ -85,6 +85,7 @@ export const StationSchema = z.object({
   status: z.string().min(1),
   type: StationTypeSchema.default('station'),
   platformType: PlatformTypeSchema.default('island'),
+  sidePlatformsInactive: z.boolean().optional(),
   stackedUpperRail: z.enum(['top', 'bottom']).optional(),
   stackedFloorLabels: z.tuple([z.string().min(1), z.string().min(1)]).optional(),
   hide: z.boolean().default(false),
@@ -200,6 +201,7 @@ export const BalloonLoopFacilitySchema = FacilityBaseSchema.extend({
 export const PassingLoopFacilitySchema = FacilityBaseSchema.extend({
   kind: z.literal('passing-loop'),
   sides: z.enum(['both', 'up-only', 'down-only']).default('both'),
+  position: z.enum(['outer', 'inner']).optional(),
   length: z.number().positive().default(72),
 });
 
@@ -221,6 +223,7 @@ export const DepotAnchorSchema = z.discriminatedUnion('type', [
     straddleStation: z.boolean().optional(),
     straddleCrossoverId: z.string().min(1).optional(),
     tapCrossoverIds: z.tuple([z.string().min(1), z.string().min(1)]).optional(),
+    customLeadTrackIds: z.array(z.string().min(1)).min(1).max(3).optional(),
     ySide: z.enum(['up', 'down']).default('up'),
     leadLength: z.number().positive().default(56),
     yDistance: z.number().min(28).default(74),
@@ -276,7 +279,7 @@ export const LineDataSchema = z.object({
       const id = items[i].id;
       if (seen.has(id)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: [pathName, i, 'id'],
           message: `Duplicate id "${id}" in ${pathName}`,
         });
@@ -289,6 +292,38 @@ export const LineDataSchema = z.object({
   checkUnique(data.facilities, 'facilities');
   checkUnique(data.depots, 'depots');
   checkUnique(data.customTracks, 'customTracks');
+
+  const customTracks = new Map(data.customTracks.map((track) => [track.id, track]));
+  const visibleStations = new Set(data.stations.filter((station) => !station.hide && station.type !== 'virtual_end').map((station) => station.id));
+  const assignedLeads = new Set<string>();
+  data.depots.forEach(({ anchor }, depotIndex) => {
+    if (anchor.type !== 'station' || !anchor.customLeadTrackIds) return;
+    let firstEnd: CustomTrack['points'][number] | undefined;
+    const endOffsets = new Set<number>();
+    anchor.customLeadTrackIds.forEach((id, leadIndex) => {
+      const issue = (message: string) => ctx.addIssue({
+        code: 'custom',
+        path: ['depots', depotIndex, 'anchor', 'customLeadTrackIds', leadIndex],
+        message,
+      });
+      const track = customTracks.get(id);
+      if (!track || !visibleStations.has(anchor.stationId) || track.points.some((p) => !visibleStations.has(p.stationId))) {
+        issue(`Depot lead "${id}" must reference an existing custom track and visible stations`);
+        return;
+      }
+      if (assignedLeads.has(id)) issue(`Depot lead "${id}" is assigned more than once`);
+      assignedLeads.add(id);
+      if (track.bufferStopAt === 'end' || track.bufferStopAt === 'both') {
+        issue(`Depot lead "${id}" must not end at a buffer stop`);
+      }
+      const end = track.points[track.points.length - 1];
+      firstEnd ??= end;
+      if (end.stationId !== firstEnd.stationId || end.trackSlot !== firstEnd.trackSlot || endOffsets.has(end.dx)) {
+        issue(`Depot lead "${id}" must end at a distinct point on the same depot edge`);
+      }
+      endOffsets.add(end.dx);
+    });
+  });
 });
 
 export type Station = z.infer<typeof StationSchema>;

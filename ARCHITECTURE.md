@@ -91,6 +91,10 @@
 
 `facility-end` 的 `nonConnectingCrossing` 用于出入段线与正线交越但**没有道岔接轨**的场景。编译器只在实际相交时生成 `IRTrack.drawParts`；`points` 仍是完整的交互轨迹。主图与 SVG／PNG 导出共用 [trackSvg.ts](./apps/web/src/utils/trackSvg.ts)，避免导出时丢失断口。
 
+同一车场的引线若来自不同股道或咽喉，可在 `station` 锚点中通过 `customLeadTrackIds` 引用 1–3 条 `customTracks`，替代模板引线。各轨末点须使用同一车站和 `trackSlot`、不同 `dx`，接到由 `ySide` 决定的同一车场框边。引线上 `hasBridgeGap: true` 只切开穿越水平正线的中间位置，保留用于表示接轨的端点。
+
+`passing-loop.position: 'inner'` 用于附加股道在两股正线之间的车站；双岛四线的两座站台随股道内移。`island-2side-3` 车站的 `sidePlatformsInactive` 仅影响两座侧站台，不改变正线和出入场线状态。
+
 ### 4. 唯一状态字典（[statuses.ts](./packages/shared/src/statuses.ts)）
 - 统一管理规范状态及历史别名（如 `已开通` → `运营中`）。`建设中` 是独立状态，用于已开工但具体阶段未核实的情况。
 - 每个状态有 **Light / Dark / High-Contrast** 三套颜色、实/虚线规则和权重。`computeLineStats` 产出的是按状态估算的数值，不是官方施工百分比。

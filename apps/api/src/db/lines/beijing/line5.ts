@@ -1,456 +1,385 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 5号线：宋家庄—天通苑北，23 座车站。
-// 站序按官网 lineStations 接口；上行开往 tiantongyuanbei，下行开往 songjiazhuang。
-// 右侧行车，面对画布左→右站序，上行正线位于图下股，upRail = 'bottom'。
+function terminalLeads(stationId: string, dir: -1 | 1) {
+  return ([-1, 1] as const).map((slot) => ({
+    id: `${stationId}_depot_${slot < 0 ? 'top' : 'bottom'}`,
+    status: '运营中',
+    points: [
+      { stationId, dx: dir * 108, trackSlot: slot },
+      { stationId, dx: dir * (slot < 0 ? 155 : 175), trackSlot: -5.7 },
+    ],
+  }));
+}
+
+// 北京地铁 5号线（北京地铁运营）：宋家庄—天通苑北，全长约 27.6 公里，共 23 座车站，右侧行车。
+// 站序自南向北（宋家庄 → 天通苑北）；官方上行：天通苑北方向（up: 'tiantongyuanbei'），下行：宋家庄方向（down: 'songjiazhuang'）。
+// 证据：官网立水桥站「站台开往宋家庄方向9门（下行）」（◎，见 BEIJING-DIRECTION-AUDIT.md）。
+// 面对画布左→右站序（南→北），上行（北行）居图下股，upRail = 'bottom'。
+// 配线对照 .cankao/MTR2.8.0.pdf；跨线交越与联络分开。两端正线经剪刀顺接车场，不另设车挡。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "tiantongyuanbei",
-  "down": "songjiazhuang",
-  "upRail": "bottom"
-},
+  topology: 'linear',
+  directions: { up: 'tiantongyuanbei', down: 'songjiazhuang', upRail: 'bottom' },
   stations: [
-  {
-    "id": "songjiazhuang",
-    "name": "宋家庄",
-    "status": "运营中",
-    "platformType": "island-2side-3",
-    "transferLines": [
-      "10号线",
-      "亦庄线"
-    ],
-    "note": "地下一岛一侧式站台；与10号线、亦庄线换乘"
-  },
-  {
-    "id": "liujiayao",
-    "name": "刘家窑",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下岛式站台"
-  },
-  {
-    "id": "puhuangyu",
-    "name": "蒲黄榆",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "14号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 14号线"
-  },
-  {
-    "id": "tiantandongmen",
-    "name": "天坛东门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下岛式站台"
-  },
-  {
-    "id": "ciqikou",
-    "name": "磁器口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "7号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 7号线"
-  },
-  {
-    "id": "chongwenmen",
-    "name": "崇文门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "2号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 2号线"
-  },
-  {
-    "id": "dongdan",
-    "name": "东单",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "1号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 1号线"
-  },
-  {
-    "id": "dengshikou",
-    "name": "灯市口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下岛式站台"
-  },
-  {
-    "id": "dongsi",
-    "name": "东四",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "6号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 6号线"
-  },
-  {
-    "id": "zhangzizhonglu",
-    "name": "张自忠路",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下岛式站台"
-  },
-  {
-    "id": "beixinqiao",
-    "name": "北新桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "首都机场线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 首都机场线"
-  },
-  {
-    "id": "yonghegong",
-    "name": "雍和宫",
-    "status": "运营中",
-    "platformType": "stacked",
-    "stackedUpperRail": "bottom",
-    "stackedFloorLabels": ["B3较高层", "B3较低层"],
-    "transferLines": [
-      "2号线"
-    ],
-    "note": "地下三层错层岛式站台；较高层东侧站台上行往天通苑北，较低层西侧站台下行往宋家庄，高差约1米"
-  },
-  {
-    "id": "hepinglibeijie",
-    "name": "和平里北街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下岛式站台"
-  },
-  {
-    "id": "hepingxiqiao",
-    "name": "和平西桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "12号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 12号线"
-  },
-  {
-    "id": "huixinxijienankou",
-    "name": "惠新西街南口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2007-10-07 开通；地下岛式站台；换乘 10号线"
-  },
-  {
-    "id": "huixinxijiebeikou",
-    "name": "惠新西街北口",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2007-10-07 开通；地下侧式站台"
-  },
-  {
-    "id": "datunludong",
-    "name": "大屯路东",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "15号线"
-    ],
-    "note": "2007-10-07 开通；高架侧式站台；换乘 15号线"
-  },
-  {
-    "id": "beiyuanlubei",
-    "name": "北苑路北",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2007-10-07 开通；高架侧式站台"
-  },
-  {
-    "id": "lishuiqiaonan",
-    "name": "立水桥南",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2007-10-07 开通；高架侧式站台"
-  },
-  {
-    "id": "lishuiqiao",
-    "name": "立水桥",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "13号线"
-    ],
-    "note": "地面侧式站台；与13号线换乘，市郊铁路东北环线出站换乘"
-  },
-  {
-    "id": "tiantongyuannan",
-    "name": "天通苑南",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2007-10-07 开通；高架侧式站台"
-  },
-  {
-    "id": "tiantongyuan",
-    "name": "天通苑",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "18号线"
-    ],
-    "note": "2007-10-07 开通；高架侧式站台；换乘 18号线"
-  },
-  {
-    "id": "tiantongyuanbei",
-    "name": "天通苑北",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "高架侧式站台；北端终点，太平庄车辆段接轨"
-  }
-],
+    {
+      id: 'songjiazhuang',
+      name: '宋家庄',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['10号线', '亦庄线'],
+      note: '2007-10-07 开通；5号线按两座侧式站台使用（其中一侧为岛式结构的一侧），换乘10号线、亦庄线；站南一组交叉渡线，正线双股顺接停车场',
+    },
+    { id: 'liujiayao', name: '刘家窑', status: '运营中', platformType: 'island', note: '2007-10-07 开通；地下岛式站台' },
+    {
+      id: 'puhuangyu',
+      name: '蒲黄榆',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['14号线'],
+      note: '2007-10-07 开通；地下岛式站台；2015-12-26 起换乘 14号线',
+    },
+    { id: 'tiantandongmen', name: '天坛东门', status: '运营中', platformType: 'island', note: '2007-10-07 开通；地下岛式站台；站南设中央存车线' },
+    {
+      id: 'ciqikou',
+      name: '磁器口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['7号线'],
+      note: '2007-10-07 开通；地下岛式站台；2014-12-28 起换乘 7号线；站南设 5/7 联络线，接 7号线往环球度假区方向正线',
+    },
+    {
+      id: 'chongwenmen',
+      name: '崇文门',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['2号线'],
+      note: '2007-10-07 开通；地下岛式站台；换乘 2号线',
+    },
+    {
+      id: 'dongdan',
+      name: '东单',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['1号线'],
+      note: '2007-10-07 开通；地下岛式站台；换乘1号线；站南有1/5联络线及邻接单渡线',
+    },
+    { id: 'dengshikou', name: '灯市口', status: '运营中', platformType: 'island', note: '2007-10-07 开通；地下岛式站台' },
+    {
+      id: 'dongsi',
+      name: '东四',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['6号线'],
+      note: '2007-10-07 开通；地下岛式站台；2012-12-30 起换乘 6号线',
+    },
+    { id: 'zhangzizhonglu', name: '张自忠路', status: '运营中', platformType: 'island', note: '2007-10-07 开通；地下岛式站台' },
+    {
+      id: 'beixinqiao',
+      name: '北新桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['首都机场线'],
+      note: '2007-10-07 开通；地下岛式站台；2021-12-31 起换乘首都机场线',
+    },
+    {
+      id: 'yonghegong',
+      name: '雍和宫',
+      status: '运营中',
+      platformType: 'stacked',
+      stackedUpperRail: 'bottom',
+      stackedFloorLabels: ['B3较高层', 'B3较低层'],
+      transferLines: ['2号线'],
+      note: '2007-10-07 开通；地下三层错层岛式站台（MTR 注「5号线为错层岛式站台」）：较高层东侧站台上行往天通苑北、较低层西侧站台下行往宋家庄，高差约 1 米；换乘 2号线',
+    },
+    { id: 'hepinglibeijie', name: '和平里北街', status: '运营中', platformType: 'island', note: '2007-10-07 开通；地下岛式站台；站北设中央存车线' },
+    {
+      id: 'hepingxiqiao',
+      name: '和平西桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['12号线'],
+      note: '2007-10-07 开通；地下岛式站台；2024-12-15 起换乘 12号线',
+    },
+    {
+      id: 'huixinxijienankou',
+      name: '惠新西街南口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2007-10-07 开通；地下岛式站台；2008-07-19 起换乘10号线；站南有5/10联络线及邻接单渡线',
+    },
+    { id: 'huixinxijiebeikou', name: '惠新西街北口', status: '运营中', platformType: 'side', note: '2007-10-07 开通；地下侧式站台' },
+    {
+      id: 'datunludong',
+      name: '大屯路东',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['15号线'],
+      note: '2007-10-07 开通；高架侧式站台；2014-12-28 起换乘15号线；站北上行股外侧单股两端回接，另设单渡线；与15号线交越无接轨',
+    },
+    { id: 'beiyuanlubei', name: '北苑路北', status: '运营中', platformType: 'side', note: '2007-10-07 开通；高架侧式站台' },
+    { id: 'lishuiqiaonan', name: '立水桥南', status: '运营中', platformType: 'side', note: '2007-10-07 开通；高架侧式站台' },
+    {
+      id: 'lishuiqiao',
+      name: '立水桥',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['13号线'],
+      note: '2007-10-07 开通；地面侧式站台；换乘13号线；站北有5/13联络线及邻接单渡线',
+    },
+    { id: 'tiantongyuannan', name: '天通苑南', status: '运营中', platformType: 'side', note: '2007-10-07 开通；高架侧式站台' },
+    {
+      id: 'tiantongyuan',
+      name: '天通苑',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['18号线'],
+      note: '2007-10-07 开通；高架侧式站台；2025-12-27 起换乘 18号线（太平庄站）',
+    },
+    {
+      id: 'tiantongyuanbei',
+      name: '天通苑北',
+      status: '运营中',
+      platformType: 'side',
+      note: '2007-10-07 开通；高架侧式站台；站北交叉渡线，两股正线向外顺接太平庄车辆段',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "songjiazhuang",
-  "liujiayao",
-  "运营中",
-  100
-],
-      [
-  "liujiayao",
-  "puhuangyu",
-  "运营中",
-  100
-],
-      [
-  "puhuangyu",
-  "tiantandongmen",
-  "运营中",
-  100
-],
-      [
-  "tiantandongmen",
-  "ciqikou",
-  "运营中",
-  100
-],
-      [
-  "ciqikou",
-  "chongwenmen",
-  "运营中",
-  100
-],
-      [
-  "chongwenmen",
-  "dongdan",
-  "运营中",
-  100
-],
-      [
-  "dongdan",
-  "dengshikou",
-  "运营中",
-  100
-],
-      [
-  "dengshikou",
-  "dongsi",
-  "运营中",
-  100
-],
-      [
-  "dongsi",
-  "zhangzizhonglu",
-  "运营中",
-  100
-],
-      [
-  "zhangzizhonglu",
-  "beixinqiao",
-  "运营中",
-  100
-],
-      [
-  "beixinqiao",
-  "yonghegong",
-  "运营中",
-  100
-],
-      [
-  "yonghegong",
-  "hepinglibeijie",
-  "运营中",
-  100
-],
-      [
-  "hepinglibeijie",
-  "hepingxiqiao",
-  "运营中",
-  100
-],
-      [
-  "hepingxiqiao",
-  "huixinxijienankou",
-  "运营中",
-  100
-],
-      [
-  "huixinxijienankou",
-  "huixinxijiebeikou",
-  "运营中",
-  100
-],
-      [
-  "huixinxijiebeikou",
-  "datunludong",
-  "运营中",
-  100
-],
-      [
-  "datunludong",
-  "beiyuanlubei",
-  "运营中",
-  100
-],
-      [
-  "beiyuanlubei",
-  "lishuiqiaonan",
-  "运营中",
-  100
-],
-      [
-  "lishuiqiaonan",
-  "lishuiqiao",
-  "运营中",
-  100
-],
-      [
-  "lishuiqiao",
-  "tiantongyuannan",
-  "运营中",
-  100
-],
-      [
-  "tiantongyuannan",
-  "tiantongyuan",
-  "运营中",
-  100
-],
-      [
-  "tiantongyuan",
-  "tiantongyuanbei",
-  "运营中",
-  100
-],
+      ['songjiazhuang', 'liujiayao', '运营中', 100],
+      ['liujiayao', 'puhuangyu', '运营中', 100],
+      ['puhuangyu', 'tiantandongmen', '运营中', 100],
+      ['tiantandongmen', 'ciqikou', '运营中', 100],
+      ['ciqikou', 'chongwenmen', '运营中', 100],
+      ['chongwenmen', 'dongdan', '运营中', 100],
+      ['dongdan', 'dengshikou', '运营中', 100],
+      ['dengshikou', 'dongsi', '运营中', 100],
+      ['dongsi', 'zhangzizhonglu', '运营中', 100],
+      ['zhangzizhonglu', 'beixinqiao', '运营中', 100],
+      ['beixinqiao', 'yonghegong', '运营中', 100],
+      ['yonghegong', 'hepinglibeijie', '运营中', 100],
+      ['hepinglibeijie', 'hepingxiqiao', '运营中', 100],
+      ['hepingxiqiao', 'huixinxijienankou', '运营中', 100],
+      ['huixinxijienankou', 'huixinxijiebeikou', '运营中', 100],
+      ['huixinxijiebeikou', 'datunludong', '运营中', 100],
+      ['datunludong', 'beiyuanlubei', '运营中', 100],
+      ['beiyuanlubei', 'lishuiqiaonan', '运营中', 100],
+      ['lishuiqiaonan', 'lishuiqiao', '运营中', 100],
+      ['lishuiqiao', 'tiantongyuannan', '运营中', 100],
+      ['tiantongyuannan', 'tiantongyuan', '运营中', 100],
+      ['tiantongyuan', 'tiantongyuanbei', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_songjiazhuang_w",
-    "kind": "crossover",
-    "stationId": "songjiazhuang",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors",
-    "note": "宋家庄站南交叉渡线"
-  },
-  {
-    "id": "fac_tail_songjiazhuang_w",
-    "kind": "tail-track",
-    "stationId": "songjiazhuang",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_tiantongyuanbei_e",
-    "kind": "crossover",
-    "stationId": "tiantongyuanbei",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors",
-    "note": "天通苑北站北交叉渡线"
-  },
-  {
-    "id": "fac_tail_tiantongyuanbei_e",
-    "kind": "tail-track",
-    "stationId": "tiantongyuanbei",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 宋家庄站后只有一组正线剪刀。
+    {
+      id: 'fac_c_songjiazhuang_w',
+      kind: 'crossover',
+      stationId: 'songjiazhuang',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '宋家庄站南交叉渡线（站后折返）',
+    },
+    {
+      id: 'fac_tail_songjiazhuang_w',
+      kind: 'tail-track',
+      stationId: 'songjiazhuang',
+      side: 'west',
+      trackCount: 2,
+      length: 72,
+      extendPastFacilities: false,
+      hasBufferStop: false,
+      status: '运营中',
+      note: '宋家庄站南两股正线延长，外端顺接停车场引线，无独立车挡',
+    },
+    { id: 'ct_tiantandongmen_w', kind: 'center-track', stationId: 'tiantandongmen', side: 'west', trackLayout: 'single-stub', length: 66, note: '天坛东门站南中央存车线，近端接两股，南端车挡前另回接图下股' },
+    // 2. 磁器口站南（west）：5/7 联络线
+    {
+      id: 'sid_ciqikou_7',
+      kind: 'siding',
+      stationId: 'ciqikou',
+      side: 'west',
+      order: 0,
+      fromTrack: 'down',
+      direction: 'out-down',
+      facing: 'toward-station',
+      sidingType: 'connecting',
+      length: 48,
+      label: '5/7联络线',
+      targetLineName: '7号线',
+      status: '运营中',
+      note: '磁器口站南自5号线上行（图下股）朝站方向引出，接7号线往环球度假区方向的正线',
+    },
+    // 东单站南（west）：图上股引出，南侧单渡线回接图下股。
+    {
+      id: 'sid_dongdan_1',
+      kind: 'siding',
+      stationId: 'dongdan',
+      side: 'west',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'toward-station',
+      sidingType: 'connecting',
+      length: 48,
+      label: '1/5联络线',
+      targetLineName: '1号线',
+      status: '运营中',
+      note: '东单站南自图上股朝站方向引出，接1号线图下股',
+    },
+    { id: 'c_dongdan_w', kind: 'crossover', stationId: 'dongdan', side: 'west', order: 1, crossoverType: 'down-up' },
+    { id: 'ct_hepinglibeijie_e', kind: 'center-track', stationId: 'hepinglibeijie', side: 'east', trackLayout: 'single-stub', length: 66, note: '和平里北街站北中央存车线，近端接两股，北端车挡前另回接图上股' },
+    // 惠新西街南口站南（west）：图下股引出，南侧单渡线回接图上股。
+    {
+      id: 'sid_huixinxijienankou_10',
+      kind: 'siding',
+      stationId: 'huixinxijienankou',
+      side: 'west',
+      order: 0,
+      fromTrack: 'down',
+      direction: 'out-down',
+      facing: 'toward-station',
+      sidingType: 'connecting',
+      length: 48,
+      label: '5/10联络线',
+      targetLineName: '10号线',
+      status: '运营中',
+      note: '惠新西街南口站南自图下股朝站方向引出，接10号线图下股',
+    },
+    { id: 'c_huixinxijienankou_w', kind: 'crossover', stationId: 'huixinxijienankou', side: 'west', order: 1, crossoverType: 'up-down' },
+    { id: 'c_datunludong_e', kind: 'crossover', stationId: 'datunludong', side: 'east', crossoverType: 'up-down' },
+    // 立水桥站北（east）：图上股引出，北侧单渡线回接图下股。
+    {
+      id: 'sid_lishuiqiao_13',
+      kind: 'siding',
+      stationId: 'lishuiqiao',
+      side: 'east',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'toward-station',
+      sidingType: 'connecting',
+      length: 52,
+      label: '5/13联络线',
+      targetLineName: '13号线',
+      status: '运营中',
+      note: '立水桥站北自图上股朝站方向引出，向西接13号线',
+    },
+    { id: 'c_lishuiqiao_e', kind: 'crossover', stationId: 'lishuiqiao', side: 'east', order: 1, crossoverType: 'up-down' },
+    {
+      id: 'fac_c_tiantongyuanbei_e',
+      kind: 'crossover',
+      stationId: 'tiantongyuanbei',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '天通苑北站后（北端）交叉渡线',
+    },
+    {
+      id: 'lead_tiantongyuanbei_e', kind: 'tail-track', stationId: 'tiantongyuanbei', side: 'east',
+      trackCount: 2, length: 72, extendPastFacilities: false, hasBufferStop: false, note: '天通苑北正线延长至太平庄车辆段引线',
+    },
+  ],
   depots: [
-  {
-    "id": "d_songjiazhuang",
-    "name": "宋家庄停车场",
-    "status": "运营中",
-    "note": "宋家庄站南侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "songjiazhuang",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "down",
-      "yDistance": 90
-    }
-  },
-  {
-    "id": "d_taipingzhuang",
-    "name": "太平庄车辆段",
-    "status": "运营中",
-    "note": "天通苑北站北侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "tiantongyuanbei",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_songjiazhuang',
+      name: '宋家庄停车场',
+      status: '运营中',
+      note: '宋家庄站后两根正线分别顺接出入场线；与10号线车场共址不代表正线直接互通',
+      anchor: {
+        type: 'station',
+        stationId: 'songjiazhuang',
+        side: 'west',
+        leadType: 'double',
+        customLeadTrackIds: ['songjiazhuang_depot_top', 'songjiazhuang_depot_bottom'],
+        ySide: 'up',
+        leadLength: 56,
+        yDistance: 90,
+      },
+    },
+    {
+      id: 'd_taipingzhuang',
+      name: '太平庄车辆段',
+      status: '运营中',
+      note: '位于天通苑北站西北侧，双线出入段线自站后交叉渡线北侧咽喉引出向西 looping 入段（MTR 图面可核）',
+      anchor: {
+        type: 'station',
+        stationId: 'tiantongyuanbei',
+        side: 'east',
+        leadType: 'double',
+        customLeadTrackIds: ['tiantongyuanbei_depot_top', 'tiantongyuanbei_depot_bottom'],
+        ySide: 'up',
+        leadLength: 56,
+        yDistance: 90,
+      },
+    },
+  ],
+  customTracks: [
+    ...terminalLeads('songjiazhuang', -1),
+    ...terminalLeads('tiantongyuanbei', 1),
+    {
+      id: 'return_tiantandongmen', status: '运营中',
+      points: [{ stationId: 'tiantandongmen', dx: -109, trackSlot: 0 }, { stationId: 'tiantandongmen', dx: -119, trackSlot: 1 }],
+    },
+    {
+      id: 'return_hepinglibeijie', status: '运营中',
+      points: [{ stationId: 'hepinglibeijie', dx: 109, trackSlot: 0 }, { stationId: 'hepinglibeijie', dx: 119, trackSlot: -1 }],
+    },
+    {
+      id: 'datunludong_outside', status: '运营中', note: '大屯路东站北上行正线外侧单股，两端仅回接上行正线',
+      points: [
+        { stationId: 'datunludong', dx: 32, trackSlot: 1 },
+        { stationId: 'datunludong', dx: 45, trackSlot: 2.3 },
+        { stationId: 'datunludong', dx: 96, trackSlot: 2.3 },
+        { stationId: 'datunludong', dx: 109, trackSlot: 1 },
+      ],
+    },
+  ],
 };
 
 export const beijingLine5: SeedLine = {
   cityCode: 'beijing',
-  code: "line5",
-  name: "5号线",
-  lineColor: "#AA0061",
+  code: 'line5',
+  name: '5号线',
+  lineColor: '#AA0061',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2007-10-07",
-    "title": "5号线开通试运营",
-    "description": "宋家庄至天通苑北段23座车站开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://m.bjnews.com.cn/detail/155089333614168.html"
-  }
-],
+    {
+      eventDate: '2007-10-07',
+      title: '5号线开通试运营',
+      description: '宋家庄至天通苑北段 23 座车站开通试运营。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/155089333614168.html',
+    },
+    {
+      eventDate: '2014-12-28',
+      title: '磁器口站接入7号线换乘',
+      description: '随 7号线一期开通，磁器口站实现与 7号线换乘。',
+      targetType: 'station',
+      targetId: 'ciqikou',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/155148624314682.html',
+    },
+    {
+      eventDate: '2024-12-15',
+      title: '和平西桥站接入12号线换乘',
+      description: '随 12号线一期开通，和平西桥站实现与 12号线换乘。',
+      targetType: 'station',
+      targetId: 'hepingxiqiao',
+      sourceUrl: 'https://xinwen.bjd.com.cn/content/s675f85a8d5deebfff5b61701.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '天通苑站接入18号线换乘',
+      description: '18号线太平庄站启用，与5号线天通苑站实现换乘。',
+      targetType: 'station',
+      targetId: 'tiantongyuan',
+      sourceUrl: 'https://zh.wikipedia.org/wiki/天通苑站',
+    },
+  ],
 };

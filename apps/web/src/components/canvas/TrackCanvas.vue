@@ -116,9 +116,9 @@
           <g v-for="bs in ir.bufferStops" :key="bs.id">
             <line
               :x1="bs.x"
-              :y1="bs.y - 5"
+              :y1="bs.y - (bs.halfHeight ?? 5)"
               :x2="bs.x"
-              :y2="bs.y + 5"
+              :y2="bs.y + (bs.halfHeight ?? 5)"
               :stroke="getStatusColor(bs.status, theme)"
               stroke-width="2.5"
               stroke-linecap="square"
@@ -384,10 +384,10 @@
                 :height="pf.height"
                 :rx="pf.rx ?? 2"
                 :fill="getStatusColor(st.status, theme)"
-                :fill-opacity="pf.layer === 'stacked-lower' ? 0.24 : 1"
-                :stroke="pf.layer === 'stacked-lower' ? getStatusColor(st.status, theme) : 'var(--fluent-station-stroke)'"
-                :stroke-width="pf.layer === 'stacked-lower' ? (isHovered('station', st.id) ? 2.1 : 1.5) : ((theme === 'high-contrast' ? 2.4 : 1.6) + (isHovered('station', st.id) ? 0.8 : 0))"
-                :stroke-dasharray="pf.layer === 'stacked-lower' ? '3.5 2' : undefined"
+                :fill-opacity="pf.layer === 'inactive' ? 0.12 : pf.layer === 'stacked-lower' ? 0.24 : 1"
+                :stroke="pf.layer === 'inactive' ? getStatusColor('废弃', theme) : pf.layer === 'stacked-lower' ? getStatusColor(st.status, theme) : 'var(--fluent-station-stroke)'"
+                :stroke-width="pf.strokeWidth ?? (pf.layer === 'stacked-lower' ? (isHovered('station', st.id) ? 2.1 : 1.5) : ((theme === 'high-contrast' ? 2.4 : 1.6) + (isHovered('station', st.id) ? 0.8 : 0)))"
+                :stroke-dasharray="pf.layer === 'stacked-lower' || pf.layer === 'inactive' ? '3.5 2' : undefined"
               />
               <template v-if="st.platformType === 'stacked'">
                 <text

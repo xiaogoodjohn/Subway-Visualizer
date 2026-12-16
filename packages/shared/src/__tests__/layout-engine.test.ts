@@ -807,7 +807,8 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         const source = new URL(milestone.sourceUrl!);
         expect(['http:', 'https:']).toContain(source.protocol);
         expect(source.hostname.length).toBeGreaterThan(0);
-        expect(['baike.baidu.com', 'zh.wikipedia.org']).not.toContain(source.hostname);
+        if (source.hostname === 'zh.wikipedia.org') expect(source.pathname).toMatch(/^\/wiki\/[^/]+$/);
+        if (source.hostname === 'baike.baidu.com') expect(source.pathname).toMatch(/^\/item\/[^/]+(?:\/\d+)?$/);
         expect(milestone.title.length).toBeLessThanOrEqual(36);
         expect(milestone.eventDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         if (milestone.targetType !== 'line') {
@@ -1492,7 +1493,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         lineColor: '#B58500',
         stations: 36,
         directions: { up: 'luyang', down: 'jinanqiao', upRail: 'bottom' as const },
-        depots: ['d_wulu', 'd_dongxiaoying'],
+        depots: ['d_wulu', 'd_wuliqiao', 'd_dongxiaoying'],
       },
     ];
     for (const spec of specs) {
@@ -1521,6 +1522,103 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(yonghegong.platformType).toBe('stacked');
     expect(yonghegong.stackedUpperRail).toBe('bottom');
     expect(yonghegong.stackedFloorLabels).toEqual(['B3较高层', 'B3较低层']);
+
+    const l5f = (id: string) => line5.facilities.find((f) => f.id === id);
+    for (const [id, side, crossoverType] of [
+      ['c_dongdan_w', 'west', 'down-up'],
+      ['c_huixinxijienankou_w', 'west', 'up-down'],
+      ['c_datunludong_e', 'east', 'up-down'],
+      ['c_lishuiqiao_e', 'east', 'up-down'],
+    ] as const) {
+      expect(l5f(id)).toMatchObject({ kind: 'crossover', side, crossoverType });
+    }
+    for (const [id, targetLineName, side, fromTrack] of [
+      ['sid_lishuiqiao_13', '13号线', 'east', 'up'],
+      ['sid_huixinxijienankou_10', '10号线', 'west', 'down'],
+      ['sid_dongdan_1', '1号线', 'west', 'up'],
+      ['sid_ciqikou_7', '7号线', 'west', 'down'],
+    ] as const) {
+      expect(l5f(id)).toMatchObject({ kind: 'siding', targetLineName, side, fromTrack, facing: 'toward-station' });
+    }
+    const ir5 = compileLineLayout(line5);
+    expect(ir5.portals.map((p) => p.label).sort()).toEqual(['10号线', '13号线', '1号线', '7号线']);
+    expect(line5.stations.find((s) => s.id === 'datunludong')?.transferLines).toContain('15号线');
+    const datun = ir5.tracks.find((track) => track.id === 'ct_datunludong_outside')!;
+    const datunY = ir5.stationPositions.datunludong.y;
+    expect(datun.points.map((p) => p.y - datunY)).toEqual([10, 23, 23, 10]);
+    for (const [depot, tail, station] of [
+      ['d_taipingzhuang', 'lead_tiantongyuanbei_e', 'tiantongyuanbei'],
+      ['d_songjiazhuang', 'fac_tail_songjiazhuang_w', 'songjiazhuang'],
+    ] as const) {
+      expect(line5.facilities.filter((f) => f.kind === 'crossover' && f.stationId === station)).toHaveLength(1);
+      const railEnds = ir5.tracks.filter((track) => track.entityId === tail).map((track) => track.points.at(-1));
+      expect(ir5.tracks.filter((track) => track.entityId === depot).map((track) => track.points[0])).toEqual(railEnds);
+      expect(ir5.bufferStops.some((stop) => stop.id.startsWith(`bs_${tail}`))).toBe(false);
+    }
+    for (const station of ['tiantandongmen', 'hepinglibeijie']) {
+      const body = ir5.tracks.find((track) => track.id.match(new RegExp(`^fac_ct_${station}_[we]_body$`)))!;
+      const { x, y } = ir5.tracks.find((track) => track.id === `ct_return_${station}`)!.points[0];
+      expect(x).toBeGreaterThan(Math.min(body.points[0].x, body.points[1].x));
+      expect(x).toBeLessThan(Math.max(body.points[0].x, body.points[1].x));
+      expect(y).toBe(body.points[0].y);
+    }
+
+    // line6 中间存车线/渡线朝向/越行/车辆段三处接轨（MTR2.8.0 矢量逐站核对）
+    const l6f = (id: string) => line6.facilities.find((f) => f.id === id)!;
+    for (const id of ['ct_pingguoyuan_w', 'ct_chegongzhuangxi_w', 'ct_chaoyangmen_w'] as const) {
+      const c = l6f(id);
+      expect(c.kind).toBe('center-track');
+      if (c.kind === 'center-track') {
+        expect(c.trackLayout).toBe('single-stub');
+        expect(c.side).toBe('west');
+      }
+    }
+    const l6qn = l6f('ct_qingnianlu_e');
+    expect(l6qn.kind).toBe('center-track');
+    if (l6qn.kind === 'center-track') {
+      expect(l6qn.trackLayout).toBe('double-stub');
+      expect(l6qn.hasScissors).toBe(true);
+      expect(l6qn.hasReturnScissors).toBeUndefined();
+    }
+    for (const [id, type, side] of [
+      ['c_pinganli_w', 'up-down', 'west'],
+      ['c_jintailu_e', 'down-up', 'east'],
+      ['c_dalianpo_e', 'up-down', 'east'],
+      ['c_haojiafu_w', 'up-down', 'west'],
+      ['c_lucheng_w', 'down-up', 'west'],
+      ['c_liaogongzhuang_e', 'down-up', 'east'],
+      ['c_jinanqiao_e', 'down-up', 'east'],
+    ] as const) {
+      const c = l6f(id);
+      expect(c.kind).toBe('crossover');
+      if (c.kind === 'crossover') {
+        expect(c.crossoverType).toBe(type);
+        expect(c.side).toBe(side);
+      }
+    }
+    const ir6 = compileLineLayout(line6);
+    const wuluju = ir6.stations.find((station) => station.id === 'haidianwuluju');
+    expect(wuluju?.platforms.map((platform) => platform.layer)).toEqual(['inactive', undefined, 'inactive']);
+    expect(wuluju?.hasPassingLoop).toBe(false);
+    for (const station of ['changying', 'tongyunmen']) {
+      const y = ir6.stationPositions[station].y;
+      const loops = ir6.tracks.filter((track) => track.entityId === `fac_pass_${station}`);
+      expect(loops.map((track) => track.points.map((p) => p.y - y))).toEqual([[-10, -3, -3, -10], [10, 3, 3, 10]]);
+      const platforms = ir6.stations.find((st) => st.id === station)!.platforms;
+      expect(platforms.map(({ y, height, strokeWidth }) => [y, height, strokeWidth])).toEqual([[-7, 2, 1], [5, 2, 1]]);
+    }
+    for (const [depotId, drawPartCounts] of [
+      ['d_wulu', [1, 3]],
+      ['d_wuliqiao', [2, 2, 1]],
+      ['d_dongxiaoying', [2, 2]],
+    ] as const) {
+      expect(ir6.tracks.filter((track) => track.entityId === depotId).map((track) => track.drawParts?.length ?? 1))
+        .toEqual(drawPartCounts);
+    }
+    expect(ir6.bufferStops.filter((stop) => stop.id.startsWith('bs_ct_qingnianlu_e'))).toHaveLength(2);
+    expect(ir6.bufferStops.some((stop) => stop.id.startsWith('bs_c_lucheng_throat'))).toBe(false);
+    expect(SEED_LINES.find((seed) => seed.cityCode === 'beijing' && seed.code === 'line6')?.milestones)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ targetId: 'tongyunmen', eventDate: '2026-06-30' })]));
   });
 
   it('imports Beijing batch 2 lines with audited directions, colors, and depot anchors', () => {
@@ -1570,6 +1668,95 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     }
   });
 
+  it('uses custom depot leads as selectable depot tracks without creating template connections', () => {
+    const source = {
+      stations: [
+        { id: 'a', name: 'A', status: '运营中' },
+        { id: 'b', name: 'B', status: '运营中' },
+      ],
+      segments: [
+        { id: 'ab', source: 'a', target: 'b', direction: 'up', status: '运营中' },
+        { id: 'ba', source: 'b', target: 'a', direction: 'down', status: '运营中' },
+      ],
+      depots: [{
+        id: 'yard',
+        name: 'Depot',
+        status: '运营中',
+        anchor: { type: 'station', stationId: 'a', side: 'east', ySide: 'up', customLeadTrackIds: ['near', 'over'] },
+      }],
+      customTracks: [
+        {
+          id: 'near', status: '运营中',
+          points: [{ stationId: 'a', dx: 36, trackSlot: -1 }, { stationId: 'a', dx: 68, trackSlot: -6 }],
+        },
+        {
+          id: 'over', status: '运营中', hasBridgeGap: true,
+          points: [{ stationId: 'a', dx: 45, trackSlot: 2.8 }, { stationId: 'a', dx: 97, trackSlot: -6 }],
+        },
+      ],
+    } satisfies import('../schema.js').LineDataInput;
+    const data = LineDataSchema.parse(source);
+    const ir = compileLineLayout(data);
+    const leads = ir.tracks.filter((track) => track.entityKind === 'depot');
+    expect(leads.map((track) => [track.id, track.entityId])).toEqual([['ct_near', 'yard'], ['ct_over', 'yard']]);
+    expect(leads[0].drawParts).toBeUndefined();
+    expect(leads[1].drawParts).toHaveLength(3);
+    const box = ir.depots[0];
+    for (const lead of leads) {
+      const end = lead.points.at(-1)!;
+      expect(end.y).toBe(box.y + box.height);
+      expect(end.x).toBeGreaterThan(box.x);
+      expect(end.x).toBeLessThan(box.x + box.width);
+    }
+
+    data.customTracks[1].points.at(-1)!.trackSlot = -5;
+    expect(LineDataSchema.safeParse(data).success).toBe(false);
+    data.customTracks[1].points.at(-1)!.trackSlot = -6;
+    data.customTracks.pop();
+    expect(LineDataSchema.safeParse(data).success).toBe(false);
+  });
+
+  it('connects Beijing line 7 depots to their three-track stations and separates the four aligned Universal Resort stops', () => {
+    const data = getLine('beijing', 'line7');
+    const ir = compileLineLayout(data);
+    for (const [station, depot, crossingParts] of [
+      ['shuanghe', 'd_jiaohuachang', [1, 2]],
+      ['gaoloujin', 'd_zhangjiawan', [3, 4]],
+    ] as const) {
+      expect(data.stations.find((s) => s.id === station)?.platformType).toBe('double-island-3');
+      expect(data.depots.find((d) => d.id === depot)?.anchor).toMatchObject({ stationId: station, side: 'east' });
+      const leads = ir.tracks.filter((track) => track.entityId === depot);
+      expect(leads.map((track) => track.drawParts?.length ?? 1).sort()).toEqual(crossingParts);
+      const center = ir.tracks.find((track) => track.id === `fac_ctr_${station}_body`)!;
+      const centerLead = leads.find((track) => track.id.endsWith('_center'))!;
+      expect(center.points[0]).toEqual(centerLead.points[0]);
+    }
+    expect(ir.portals.map((p) => p.label).sort()).toEqual(['1号线', '5号线', '8号线', '9号线', '9号线']);
+    const terminal = ir.stationPositions.huanqiudujiaqu;
+    const stops = ir.bufferStops.filter((stop) => stop.x > terminal.x).sort((a, b) => a.y - b.y);
+    expect(stops).toHaveLength(4);
+    expect(new Set(stops.map((stop) => stop.x)).size).toBe(1);
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1];
+      const b = stops[i];
+      expect(b.y - (b.halfHeight ?? 5) - (a.y + (a.halfHeight ?? 5))).toBeGreaterThan(2.5);
+    }
+  });
+
+  it('separates Beijing line 8 depot approaches from the Changping and main-line connections', () => {
+    const ir = compileLineLayout(getLine('beijing', 'line8'));
+    expect(ir.portals.filter((portal) => portal.label === '昌平线').map((portal) => portal.entityId))
+      .toEqual(['sid_zhuxinzhuang_changping']);
+    const pingxifu = ir.tracks.filter((track) => track.entityId === 'd_pingxifu');
+    expect(pingxifu.map((track) => track.drawParts?.length ?? 1)).toEqual([1, 2, 2]);
+    expect(ir.tracks.filter((track) => track.entityId === 'd_yinghai')).toHaveLength(2);
+    const yinghai = ir.stationPositions.yinghai;
+    const terminalStops = ir.bufferStops.filter((stop) => stop.x > yinghai.x);
+    expect(terminalStops.map((stop) => stop.y - yinghai.y).sort((a, b) => a - b)).toEqual([-10, 10]);
+    expect(ir.portals.filter((portal) => portal.label === '10号线')).toHaveLength(3);
+    expect(ir.portals.some((portal) => portal.entityId === 'sid_zhushikou_line7')).toBe(true);
+  });
+
   it('imports Beijing batch 3 lines with loop topology and audited depot anchors', () => {
     const specs = [
       {
@@ -1612,6 +1799,33 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         expect(ir.portals.filter((p) => p.portalType === 'loop-wrap')).toHaveLength(2);
       }
     }
+  });
+
+  it('keeps Beijing line 10 wrap rails continuous through the Bagou crossover and draws each depot approach separately', () => {
+    const data = getLine('beijing', 'line10');
+    const ir = compileLineLayout(data);
+    const bagou = ir.tracks.filter((track) => track.entityId === 'c_bagou_w');
+    expect(bagou).toHaveLength(2);
+    const westRails = ir.tracks.filter((track) => track.id.startsWith('loop_stub_west_'));
+    expect(westRails).toHaveLength(2);
+    for (const track of bagou) {
+      for (const point of [track.points[0], track.points.at(-1)!]) {
+        expect(westRails.some((rail) => rail.points[0].y === point.y && rail.points[0].x < point.x && point.x < rail.points[1].x)).toBe(true);
+      }
+    }
+    expect(data.stations.find((station) => station.id === 'songjiazhuang')?.platformType).toBe('double-island-3');
+    for (const [depot, parts] of [['d_wanliu', [1, 3]], ['d_songjiazhuang10', [2, 2]], ['d_wulu10', [2, 2]]] as const) {
+      const leads = ir.tracks.filter((track) => track.entityId === depot);
+      expect(leads.map((track) => track.drawParts?.length ?? 1)).toEqual(parts);
+    }
+    const songjiazhuangApproach = ir.tracks.find((track) => track.id === 'ct_songjiazhuang_track3_to_depot')!;
+    const songjiazhuangLead = ir.tracks.find((track) => track.id === 'ct_songjiazhuang_lead')!;
+    expect(songjiazhuangLead.points).toContainEqual(songjiazhuangApproach.points.at(-1));
+    const milestones = SEED_LINES.find((line) => line.cityCode === 'beijing' && line.code === 'line10')!.milestones;
+    expect(milestones.map((record) => record.eventDate)).toEqual(['2008-07-19', '2012-12-30', '2013-05-05']);
+    expect(milestones.find((record) => record.title.includes('成环'))?.eventDate).toBe('2013-05-05');
+    expect(data.stations.filter((station) => station.note?.startsWith('2013-05-05')).map((station) => station.id))
+      .toEqual(['jiaomendong', 'fengtaizhan', 'niwa']);
   });
 
   it('imports Beijing batch 4 lines with audited directions and depot anchors', () => {

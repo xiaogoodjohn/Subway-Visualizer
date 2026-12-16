@@ -1,632 +1,754 @@
-import { LineDataSchema, type LineDataInput } from '@subway/shared';
+import { LineDataSchema, type CustomTrack, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 8号线：朱辛庄—瀛海，35 座车站。
-// 站序按官网 lineStations 接口；上行开往 zhuxinzhuang，下行开往 yinghai。
-// 右侧行车，面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+function storageTracks(stationId: string, side: 'west' | 'east', nearRail: -1 | 1, stationName: string): CustomTrack[] {
+  const dir = side === 'west' ? -1 : 1;
+  const farRail = -nearRail;
+  const point = (reach: number, trackSlot: number) => ({ stationId, dx: dir * reach, trackSlot });
+  const id = `storage_${stationId}_${side}`;
+  const label = `${stationName}${side === 'west' ? '站北' : '站南'}单股中央停车线`;
+
+  // The farther rail reaches the storage track twice; the short stub remains past the second turnout.
+  return [
+    { id, status: '运营中', hasBridgeGap: false, note: label, bufferStopAt: 'end',
+      points: [point(34, nearRail), point(52, 0), point(104, 0)] },
+    { id: `${id}_near_branch`, status: '运营中', hasBridgeGap: false, note: `${label}近端第二道岔`,
+      points: [point(46, farRail), point(64, 0)] },
+    { id: `${id}_far_branch`, status: '运营中', hasBridgeGap: false, note: `${label}远端道岔`,
+      points: [point(88, 0), point(106, farRail)] },
+  ];
+}
+
+// 北京地铁 8号线（北京地铁运营）：朱辛庄—瀛海，35 座车站，右侧行车。
+// 站序按官网 lineStations 接口（朱辛庄→瀛海）；方向经 BEIJING-DIRECTION-AUDIT 审计锁定（◎官方一手）：
+// 上行开往 zhuxinzhuang（朱辛庄），下行开往 yinghai（瀛海）；面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+// 配线依据 .cankao/MTR2.8.0.pdf 矢量股道及局部目视；图面西到东对应站序朱辛庄到瀛海。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "zhuxinzhuang",
-  "down": "yinghai",
-  "upRail": "top"
-},
+  topology: 'linear',
+  directions: { up: 'zhuxinzhuang', down: 'yinghai', upRail: 'top' },
   stations: [
-  {
-    "id": "zhuxinzhuang",
-    "name": "朱辛庄",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "昌平线"
-    ],
-    "note": "高架双岛四线站台，与昌平线换乘；北端终点"
-  },
-  {
-    "id": "yuzhilu",
-    "name": "育知路",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2013-12-28 开通；地下侧式站台"
-  },
-  {
-    "id": "pingxifu",
-    "name": "平西府",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "地下侧式站台；平西府车辆段接轨"
-  },
-  {
-    "id": "huilongguandongdajie",
-    "name": "回龙观东大街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "18号线"
-    ],
-    "note": "2011-12-31 开通；地下岛式站台；换乘 18号线"
-  },
-  {
-    "id": "huoying",
-    "name": "霍营",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "13号线"
-    ],
-    "note": "2011-12-31 开通；地下岛式站台；换乘 13号线"
-  },
-  {
-    "id": "yuxin",
-    "name": "育新",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "xixiaokou",
-    "name": "西小口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "yongtaizhuang",
-    "name": "永泰庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "lincuiqiao",
-    "name": "林萃桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "senlingongyuannanmen",
-    "name": "森林公园南门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2008-07-19 开通；地下岛式站台"
-  },
-  {
-    "id": "aolinpikegongyuan",
-    "name": "奥林匹克公园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "15号线"
-    ],
-    "note": "2008-07-19 开通；地下岛式站台；换乘 15号线"
-  },
-  {
-    "id": "aotizhongxin",
-    "name": "奥体中心",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2008-10-09 开通；地下岛式站台"
-  },
-  {
-    "id": "beitucheng",
-    "name": "北土城",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2008-07-19 开通；地下岛式站台；换乘 10号线"
-  },
-  {
-    "id": "anhuaqiao",
-    "name": "安华桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "12号线"
-    ],
-    "note": "2012-12-30 开通；地下岛式站台；换乘 12号线"
-  },
-  {
-    "id": "andelibeijie",
-    "name": "安德里北街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2015-12-26 开通；地下岛式站台"
-  },
-  {
-    "id": "guloudajie",
-    "name": "鼓楼大街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "2号线"
-    ],
-    "note": "2012-12-30 开通；地下岛式站台；换乘 2号线"
-  },
-  {
-    "id": "shenshahai",
-    "name": "什刹海",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2013-12-28 开通；地下岛式站台"
-  },
-  {
-    "id": "nanluoguxiang",
-    "name": "南锣鼓巷",
-    "status": "运营中",
-    "platformType": "stacked",
-    "transferLines": [
-      "6号线"
-    ],
-    "note": "地下叠落侧式站台；B3上层上行往朱辛庄，B4下层下行往瀛海；与6号线同层换乘",
-    "stackedUpperRail": "top",
-    "stackedFloorLabels": [
-      "B3",
-      "B4"
-    ]
-  },
-  {
-    "id": "zhongguomeishuguan",
-    "name": "中国美术馆",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "地下分离岛式站台"
-  },
-  {
-    "id": "jinyuhutong",
-    "name": "金鱼胡同",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2021-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "wangfujing",
-    "name": "王府井",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "1号线"
-    ],
-    "note": "2021-12-31 开通；地下岛式站台；换乘 1号线"
-  },
-  {
-    "id": "qianmen",
-    "name": "前门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "2号线"
-    ],
-    "note": "2021-12-31 开通；地下岛式站台；换乘 2号线"
-  },
-  {
-    "id": "zhushikou",
-    "name": "珠市口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "7号线"
-    ],
-    "note": "2018-12-30 开通；地下岛式站台；换乘 7号线"
-  },
-  {
-    "id": "tianqiao",
-    "name": "天桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "yongdingmenwai",
-    "name": "永定门外",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "14号线"
-    ],
-    "note": "2018-12-30 开通；地下岛式站台；换乘 14号线"
-  },
-  {
-    "id": "muxiyuan",
-    "name": "木樨园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "haihutun",
-    "name": "海户屯",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "dahongmen",
-    "name": "大红门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2025-11-08开通，与10号线换乘"
-  },
-  {
-    "id": "dahongmennan",
-    "name": "大红门南",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "heyi",
-    "name": "和义",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "donggaodi",
-    "name": "东高地",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "huojianwanyuan",
-    "name": "火箭万源",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "wufutang",
-    "name": "五福堂",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "demao",
-    "name": "德茂",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2018-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "yinghai",
-    "name": "瀛海",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "南端终点，瀛海车辆段接轨"
-  }
-],
-  segments: [
-    ...buildDoubleSegments([
-      [
-  "zhuxinzhuang",
-  "yuzhilu",
-  "运营中",
-  100
-],
-      [
-  "yuzhilu",
-  "pingxifu",
-  "运营中",
-  100
-],
-      [
-  "pingxifu",
-  "huilongguandongdajie",
-  "运营中",
-  100
-],
-      [
-  "huilongguandongdajie",
-  "huoying",
-  "运营中",
-  100
-],
-      [
-  "huoying",
-  "yuxin",
-  "运营中",
-  100
-],
-      [
-  "yuxin",
-  "xixiaokou",
-  "运营中",
-  100
-],
-      [
-  "xixiaokou",
-  "yongtaizhuang",
-  "运营中",
-  100
-],
-      [
-  "yongtaizhuang",
-  "lincuiqiao",
-  "运营中",
-  100
-],
-      [
-  "lincuiqiao",
-  "senlingongyuannanmen",
-  "运营中",
-  100
-],
-      [
-  "senlingongyuannanmen",
-  "aolinpikegongyuan",
-  "运营中",
-  100
-],
-      [
-  "aolinpikegongyuan",
-  "aotizhongxin",
-  "运营中",
-  100
-],
-      [
-  "aotizhongxin",
-  "beitucheng",
-  "运营中",
-  100
-],
-      [
-  "beitucheng",
-  "anhuaqiao",
-  "运营中",
-  100
-],
-      [
-  "anhuaqiao",
-  "andelibeijie",
-  "运营中",
-  100
-],
-      [
-  "andelibeijie",
-  "guloudajie",
-  "运营中",
-  100
-],
-      [
-  "guloudajie",
-  "shenshahai",
-  "运营中",
-  100
-],
-      [
-  "shenshahai",
-  "nanluoguxiang",
-  "运营中",
-  100
-],
-      [
-  "nanluoguxiang",
-  "zhongguomeishuguan",
-  "运营中",
-  100
-],
-      [
-  "zhongguomeishuguan",
-  "jinyuhutong",
-  "运营中",
-  100
-],
-      [
-  "jinyuhutong",
-  "wangfujing",
-  "运营中",
-  100
-],
-      [
-  "wangfujing",
-  "qianmen",
-  "运营中",
-  100
-],
-      [
-  "qianmen",
-  "zhushikou",
-  "运营中",
-  100
-],
-      [
-  "zhushikou",
-  "tianqiao",
-  "运营中",
-  100
-],
-      [
-  "tianqiao",
-  "yongdingmenwai",
-  "运营中",
-  100
-],
-      [
-  "yongdingmenwai",
-  "muxiyuan",
-  "运营中",
-  100
-],
-      [
-  "muxiyuan",
-  "haihutun",
-  "运营中",
-  100
-],
-      [
-  "haihutun",
-  "dahongmen",
-  "运营中",
-  100
-],
-      [
-  "dahongmen",
-  "dahongmennan",
-  "运营中",
-  100
-],
-      [
-  "dahongmennan",
-  "heyi",
-  "运营中",
-  100
-],
-      [
-  "heyi",
-  "donggaodi",
-  "运营中",
-  100
-],
-      [
-  "donggaodi",
-  "huojianwanyuan",
-  "运营中",
-  100
-],
-      [
-  "huojianwanyuan",
-  "wufutang",
-  "运营中",
-  100
-],
-      [
-  "wufutang",
-  "demao",
-  "运营中",
-  100
-],
-      [
-  "demao",
-  "yinghai",
-  "运营中",
-  100
-],
-    ]),
+    {
+      id: 'zhuxinzhuang',
+      name: '朱辛庄',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['昌平线'],
+      note: '高架双岛四线站台，与昌平线换乘；北端终点，2013-12-28 随昌八联络线工程开通；站前后均有交叉渡线，北端一股车挡、另一股接昌平线咽喉',
+    },
+    {
+      id: 'yuzhilu',
+      name: '育知路',
+      status: '运营中',
+      platformType: 'side',
+      note: '2013-12-28 开通；地下侧式站台；配线保留待核',
+    },
+    {
+      id: 'pingxifu',
+      name: '平西府',
+      status: '运营中',
+      platformType: 'side',
+      note: '2013-12-28 开通；地下侧式站台；回龙观东大街侧设单渡线及平西府车辆段单股出入段线，入段引线上有安全线车挡',
+    },
+    {
+      id: 'huilongguandongdajie',
+      name: '回龙观东大街',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['18号线'],
+      note: '2011-12-31 开通；地下岛式站台；换乘 18号线；站北双股正线属昌八联络线工程，双股出入段线含交叉渡线并另接平西府车辆段；站南单渡线',
+    },
+    {
+      id: 'huoying',
+      name: '霍营',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['13号线'],
+      note: '2011-12-31 开通；地下岛式站台；换乘 13号线；配线保留待核',
+    },
+    {
+      id: 'yuxin',
+      name: '育新',
+      status: '运营中',
+      platformType: 'island',
+      note: '2011-12-31 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'xixiaokou',
+      name: '西小口',
+      status: '运营中',
+      platformType: 'island',
+      note: '2011-12-31 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'yongtaizhuang',
+      name: '永泰庄',
+      status: '运营中',
+      platformType: 'island',
+      note: '2011-12-31 开通；地下岛式站台；站北单股中央停车线，近端接两股正线，远端设车挡并回接下行股',
+    },
+    {
+      id: 'lincuiqiao',
+      name: '林萃桥',
+      status: '运营中',
+      platformType: 'island',
+      note: '2011-12-31 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'senlingongyuannanmen',
+      name: '森林公园南门',
+      status: '运营中',
+      platformType: 'island',
+      note: '2008-07-19 随奥运支线开通；地下岛式站台；站北双股折返停车线带剪刀渡线，远端各有短回接和车挡；奥运支线初期折返用',
+    },
+    {
+      id: 'aolinpikegongyuan',
+      name: '奥林匹克公园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['15号线'],
+      note: '2008-07-19 随奥运支线开通；地下岛式站台；换乘 15号线；配线保留待核',
+    },
+    {
+      id: 'aotizhongxin',
+      name: '奥体中心',
+      status: '运营中',
+      platformType: 'island',
+      note: '2008-10-09 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'beitucheng',
+      name: '北土城',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2008-07-19 随奥运支线开通；地下岛式站台；站南北均有单渡线，站北两股联络线通往10号线安贞门侧',
+    },
+    {
+      id: 'anhuaqiao',
+      name: '安华桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['12号线'],
+      note: '2012-12-30 开通；地下岛式站台；换乘 12号线；配线保留待核',
+    },
+    {
+      id: 'andelibeijie',
+      name: '安德里北街',
+      status: '运营中',
+      platformType: 'island',
+      note: '2015-12-26 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'guloudajie',
+      name: '鼓楼大街',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['2号线'],
+      note: '2012-12-30 开通；地下岛式站台；换乘 2号线；站南单渡线',
+    },
+    {
+      id: 'shenshahai',
+      name: '什刹海',
+      status: '运营中',
+      platformType: 'island',
+      note: '2013-12-28 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'nanluoguxiang',
+      name: '南锣鼓巷',
+      status: '运营中',
+      platformType: 'stacked',
+      transferLines: ['6号线'],
+      note: '地下叠落侧式站台；B3上层上行往朱辛庄，B4下层下行往瀛海；与6号线同层换乘',
+      stackedUpperRail: 'top',
+      stackedFloorLabels: ['B3', 'B4'],
+    },
+    {
+      id: 'zhongguomeishuguan',
+      name: '中国美术馆',
+      status: '运营中',
+      platformType: 'side',
+      note: '地下分离岛式站台；2018-12-30 开通；站北单渡线，站南设一列位中央停车线，近端接两股正线，远端设车挡并回接上行股',
+    },
+    {
+      id: 'jinyuhutong',
+      name: '金鱼胡同',
+      status: '运营中',
+      platformType: 'island',
+      note: '2021-12-31 开通；地下岛式站台；北侧区间停车线见中国美术馆南咽喉',
+    },
+    {
+      id: 'wangfujing',
+      name: '王府井',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['1号线'],
+      note: '2021-12-31 开通；地下岛式站台；换乘 1号线',
+    },
+    {
+      id: 'qianmen',
+      name: '前门',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['2号线'],
+      note: '2021-12-31 开通；地下岛式站台；换乘 2号线',
+    },
+    {
+      id: 'zhushikou',
+      name: '珠市口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['7号线'],
+      note: '2018-12-30 开通；地下岛式站台；站南设单股中央停车线及7/8联络线',
+    },
+    {
+      id: 'tianqiao',
+      name: '天桥',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台',
+    },
+    {
+      id: 'yongdingmenwai',
+      name: '永定门外',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['14号线'],
+      note: '2018-12-30 开通；地下岛式站台；换乘 14号线；配线保留待核',
+    },
+    {
+      id: 'muxiyuan',
+      name: '木樨园',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'haihutun',
+      name: '海户屯',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；站南单渡线，往大红门区间另设8/10联络线',
+    },
+    {
+      id: 'dahongmen',
+      name: '大红门',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2025-11-08 开通，与10号线换乘；站北区间联络线接10号线大红门西侧',
+    },
+    {
+      id: 'dahongmennan',
+      name: '大红门南',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'heyi',
+      name: '和义',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；站南设单股中央停车线，近端接两股正线，远端设车挡并回接上行股；另有废弃预留联络线',
+    },
+    {
+      id: 'donggaodi',
+      name: '东高地',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'huojianwanyuan',
+      name: '火箭万源',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；配线保留待核',
+    },
+    {
+      id: 'wufutang',
+      name: '五福堂',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；地下岛式站台；站南单渡线',
+    },
+    {
+      id: 'demao',
+      name: '德茂',
+      status: '运营中',
+      platformType: 'island',
+      note: '2018-12-30 开通；高架岛式站台；配线保留待核',
+    },
+    {
+      id: 'yinghai',
+      name: '瀛海',
+      status: '运营中',
+      platformType: 'island',
+      note: '南端终点，2018-12-30 开通；站北单渡线；站南正线端部各设短车挡，中央双股出入段线带交叉渡线并接瀛海车辆段',
+    },
   ],
+  segments: buildDoubleSegments([
+    ['zhuxinzhuang', 'yuzhilu', '运营中', 100],
+    ['yuzhilu', 'pingxifu', '运营中', 100],
+    ['pingxifu', 'huilongguandongdajie', '运营中', 100],
+    ['huilongguandongdajie', 'huoying', '运营中', 100],
+    ['huoying', 'yuxin', '运营中', 100],
+    ['yuxin', 'xixiaokou', '运营中', 100],
+    ['xixiaokou', 'yongtaizhuang', '运营中', 100],
+    ['yongtaizhuang', 'lincuiqiao', '运营中', 100],
+    ['lincuiqiao', 'senlingongyuannanmen', '运营中', 100],
+    ['senlingongyuannanmen', 'aolinpikegongyuan', '运营中', 100],
+    ['aolinpikegongyuan', 'aotizhongxin', '运营中', 100],
+    ['aotizhongxin', 'beitucheng', '运营中', 100],
+    ['beitucheng', 'anhuaqiao', '运营中', 100],
+    ['anhuaqiao', 'andelibeijie', '运营中', 100],
+    ['andelibeijie', 'guloudajie', '运营中', 100],
+    ['guloudajie', 'shenshahai', '运营中', 100],
+    ['shenshahai', 'nanluoguxiang', '运营中', 100],
+    ['nanluoguxiang', 'zhongguomeishuguan', '运营中', 100],
+    ['zhongguomeishuguan', 'jinyuhutong', '运营中', 100],
+    ['jinyuhutong', 'wangfujing', '运营中', 100],
+    ['wangfujing', 'qianmen', '运营中', 100],
+    ['qianmen', 'zhushikou', '运营中', 100],
+    ['zhushikou', 'tianqiao', '运营中', 100],
+    ['tianqiao', 'yongdingmenwai', '运营中', 100],
+    ['yongdingmenwai', 'muxiyuan', '运营中', 100],
+    ['muxiyuan', 'haihutun', '运营中', 100],
+    ['haihutun', 'dahongmen', '运营中', 100],
+    ['dahongmen', 'dahongmennan', '运营中', 100],
+    ['dahongmennan', 'heyi', '运营中', 100],
+    ['heyi', 'donggaodi', '运营中', 100],
+    ['donggaodi', 'huojianwanyuan', '运营中', 100],
+    ['huojianwanyuan', 'wufutang', '运营中', 100],
+    ['wufutang', 'demao', '运营中', 100],
+    ['demao', 'yinghai', '运营中', 100],
+  ]),
   facilities: [
-  {
-    "id": "fac_c_zhuxinzhuang_w",
-    "kind": "crossover",
-    "stationId": "zhuxinzhuang",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_zhuxinzhuang_w",
-    "kind": "tail-track",
-    "stationId": "zhuxinzhuang",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_yinghai_e",
-    "kind": "crossover",
-    "stationId": "yinghai",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_yinghai_e",
-    "kind": "tail-track",
-    "stationId": "yinghai",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // Both terminal mains extend past the station-side scissors, but only the lower rail stops.
+    {
+      id: 'fac_c_zhuxinzhuang_w',
+      kind: 'crossover',
+      stationId: 'zhuxinzhuang',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '朱辛庄站北咽喉交叉渡线',
+    },
+    {
+      id: 'fac_tail_zhuxinzhuang_w',
+      kind: 'tail-track',
+      stationId: 'zhuxinzhuang',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 28,
+      extendPastFacilities: false,
+      hasBufferStop: false,
+      status: '运营中',
+      note: '朱辛庄站北剪刀渡线外双股正线延伸',
+    },
+    {
+      id: 'sid_zhuxinzhuang_changping',
+      kind: 'siding',
+      stationId: 'zhuxinzhuang',
+      side: 'west',
+      order: 2,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '昌平线',
+      length: 22,
+      status: '运营中',
+      note: '朱辛庄站北上行股通往昌平线咽喉及朱辛庄停车场（定泗路停车场）',
+    },
+    {
+      id: 'fac_c_zhuxinzhuang_e',
+      kind: 'crossover',
+      stationId: 'zhuxinzhuang',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '朱辛庄站南咽喉交叉渡线',
+    },
+    {
+      id: 'c_pingxifu_e',
+      kind: 'crossover',
+      stationId: 'pingxifu',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '平西府站东单渡线',
+    },
+    {
+      id: 'c_huilongguandongdajie_e',
+      kind: 'crossover',
+      stationId: 'huilongguandongdajie',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '回龙观东大街站南单渡线',
+    },
+    {
+      id: 'ct_senlingongyuannanmen_w',
+      kind: 'center-track',
+      stationId: 'senlingongyuannanmen',
+      side: 'west',
+      order: 0,
+      trackLayout: 'double-stub',
+      hasScissors: true,
+      length: 72,
+      status: '运营中',
+      note: '森林公园南门站北双股折返停车线（含咽喉交叉渡线），奥运支线初期折返用',
+    },
+    {
+      id: 'c_beitucheng_w',
+      kind: 'crossover',
+      stationId: 'beitucheng',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '北土城站北单渡线',
+    },
+    {
+      id: 'sid_beitucheng_line10_near',
+      kind: 'siding',
+      stationId: 'beitucheng',
+      side: 'west',
+      order: 1,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '10号线',
+      length: 22,
+      status: '运营中',
+      note: '北土城站北双股8/10联络线近端股，由图上股跨越10号线两股正线，接安贞门站外侧3号股道',
+    },
+    {
+      id: 'sid_beitucheng_line10_far',
+      kind: 'siding',
+      stationId: 'beitucheng',
+      side: 'west',
+      order: 2,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '10号线',
+      length: 22,
+      status: '运营中',
+      note: '北土城站北双股8/10联络线远端股，由图上股接10号线安贞门西侧另一股正线',
+    },
+    {
+      id: 'c_beitucheng_e',
+      kind: 'crossover',
+      stationId: 'beitucheng',
+      side: 'east',
+      order: 0,
+      crossoverType: 'up-down',
+      status: '运营中',
+      note: '北土城站南单渡线',
+    },
+    {
+      id: 'c_guloudajie_e',
+      kind: 'crossover',
+      stationId: 'guloudajie',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '鼓楼大街站南单渡线',
+    },
+    {
+      id: 'c_zhongguomeishuguan_w',
+      kind: 'crossover',
+      stationId: 'zhongguomeishuguan',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '中国美术馆站北单渡线',
+    },
+    {
+      id: 'sid_zhushikou_line7',
+      kind: 'siding',
+      stationId: 'zhushikou',
+      side: 'east',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '7号线',
+      length: 25,
+      status: '运营中',
+      note: '珠市口站南8/7联络线，接8号线上行股与7号线珠市口东咽喉',
+    },
+    {
+      id: 'c_haihutun_e',
+      kind: 'crossover',
+      stationId: 'haihutun',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '海户屯站南单渡线',
+    },
+    {
+      id: 'sid_dahongmen_line10',
+      kind: 'siding',
+      stationId: 'dahongmen',
+      side: 'west',
+      order: 0,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '10号线',
+      length: 25,
+      status: '运营中',
+      note: '大红门站北、海户屯站南区间8/10联络线，自8号线下行股接10号线大红门西侧',
+    },
+    {
+      id: 'c_wufutang_e',
+      kind: 'crossover',
+      stationId: 'wufutang',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '五福堂站南单渡线',
+    },
+    {
+      id: 'c_yinghai_w',
+      kind: 'crossover',
+      stationId: 'yinghai',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '瀛海站北单渡线',
+    },
+    {
+      id: 'ct_yinghai_e_depot',
+      kind: 'center-track',
+      stationId: 'yinghai',
+      side: 'east',
+      order: 0,
+      trackLayout: 'double-stub',
+      hasScissors: true,
+      length: 44,
+      status: '运营中',
+      note: '瀛海站南双股中央出入段线，交叉渡线位于出入段线上',
+    },
+    {
+      id: 'fac_tail_yinghai_e',
+      kind: 'tail-track',
+      stationId: 'yinghai',
+      side: 'east',
+      order: 1,
+      trackCount: 2,
+      length: 26,
+      extendPastFacilities: false,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '瀛海站后两股正线短端，各设车挡',
+    },
+  ],
   depots: [
-  {
-    "id": "d_pingxifu",
-    "name": "平西府车辆段",
-    "status": "运营中",
-    "note": "平西府站东侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "pingxifu",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  },
-  {
-    "id": "d_yinghai",
-    "name": "瀛海车辆段",
-    "status": "运营中",
-    "note": "瀛海站南侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "yinghai",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "down",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_pingxifu',
+      name: '平西府车辆段',
+      status: '运营中',
+      note: '平西府站东单股引线（带安全线）与回龙观东大街站北双股引线（带交叉渡线）接入同一车辆段',
+      anchor: {
+        type: 'station',
+        stationId: 'huilongguandongdajie',
+        side: 'west',
+        customLeadTrackIds: ['lead_pingxifu_single', 'lead_huilongguandongdajie_up', 'lead_huilongguandongdajie_down'],
+        ySide: 'up',
+      },
+    },
+    {
+      id: 'd_yinghai',
+      name: '瀛海车辆段',
+      status: '运营中',
+      note: '由瀛海站南中央双股引线接入，出入段线与两股正线短端分开',
+      anchor: {
+        type: 'facility-end',
+        facilityId: 'ct_yinghai_e_depot',
+        ySide: 'up',
+        yDistance: 74,
+      },
+    },
+  ],
+  customTracks: [
+    {
+      id: 'tail_zhuxinzhuang_down_stop',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '朱辛庄站北下行股车挡',
+      points: [
+        { stationId: 'zhuxinzhuang', dx: -64, trackSlot: 1 },
+        { stationId: 'zhuxinzhuang', dx: -100, trackSlot: 1 },
+      ],
+    },
+    {
+      id: 'lead_pingxifu_single',
+      status: '运营中',
+      note: '平西府站东上行股单线接车辆段',
+      points: [
+        { stationId: 'pingxifu', dx: 70, trackSlot: -1 },
+        { stationId: 'pingxifu', dx: 125, trackSlot: -6.5 },
+      ],
+    },
+    {
+      id: 'lead_pingxifu_safety',
+      status: '运营中',
+      bufferStopAt: 'start',
+      note: '平西府单股出入段线上的安全线',
+      points: [
+        { stationId: 'pingxifu', dx: 73, trackSlot: -3 },
+        { stationId: 'pingxifu', dx: 90, trackSlot: -3 },
+      ],
+    },
+    {
+      id: 'lead_huilongguandongdajie_up',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '回龙观东大街站北上行出入段线，在向车辆段引出时立交跨越正线',
+      points: [
+        { stationId: 'huilongguandongdajie', dx: -36, trackSlot: -1 },
+        { stationId: 'huilongguandongdajie', dx: -54, trackSlot: -0.35 },
+        { stationId: 'huilongguandongdajie', dx: -82, trackSlot: -0.35 },
+        { stationId: 'pingxifu', dx: 183, trackSlot: -4.4 },
+        { stationId: 'pingxifu', dx: 161, trackSlot: -6.5 },
+      ],
+    },
+    {
+      id: 'lead_huilongguandongdajie_down',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '回龙观东大街站北下行出入段线，在向车辆段引出时立交跨越正线',
+      points: [
+        { stationId: 'huilongguandongdajie', dx: -36, trackSlot: 1 },
+        { stationId: 'huilongguandongdajie', dx: -54, trackSlot: 0.35 },
+        { stationId: 'huilongguandongdajie', dx: -82, trackSlot: 0.35 },
+        { stationId: 'pingxifu', dx: 183, trackSlot: -3.7 },
+        { stationId: 'pingxifu', dx: 151, trackSlot: -6.5 },
+      ],
+    },
+    ...([-1, 1] as const).map((rail) => ({
+      id: `c_huilongguandongdajie_depot_${rail < 0 ? 'up' : 'down'}`,
+      status: '运营中',
+      note: '回龙观东大街站北出入段线内的交叉渡线',
+      points: [
+        { stationId: 'huilongguandongdajie', dx: -58, trackSlot: rail * 0.35 },
+        { stationId: 'huilongguandongdajie', dx: -72, trackSlot: -rail * 0.35 },
+      ],
+    })),
+    ...storageTracks('yongtaizhuang', 'west', -1, '永泰庄'),
+    // The clips show two far-end turnouts before the stops, not a pure stub or a through road.
+    ...([-1, 1] as const).map((rail) => ({
+      id: `ret_senlingongyuannanmen_${rail < 0 ? 'up' : 'down'}`,
+      status: '运营中',
+      note: '森林公园南门站北双股停车线远端回接正线',
+      points: [
+        { stationId: 'senlingongyuannanmen', dx: -110, trackSlot: rail * 0.35 },
+        { stationId: 'senlingongyuannanmen', dx: -126, trackSlot: rail },
+      ],
+    })),
+    {
+      id: 'sid_senlingongyuannanmen_abandoned',
+      status: '废弃',
+      style: 'abandoned',
+      bufferStopAt: 'end',
+      note: '森林公园南门站北已废弃的预留联络线',
+      points: [
+        { stationId: 'senlingongyuannanmen', dx: -96, trackSlot: 1 },
+        { stationId: 'senlingongyuannanmen', dx: -105, trackSlot: 1.9 },
+        { stationId: 'senlingongyuannanmen', dx: -114, trackSlot: 1.9 },
+      ],
+    },
+    ...storageTracks('zhongguomeishuguan', 'east', 1, '中国美术馆'),
+    ...storageTracks('zhushikou', 'east', 1, '珠市口'),
+    ...storageTracks('heyi', 'east', 1, '和义'),
+    {
+      id: 'sid_heyi_abandoned',
+      status: '废弃',
+      style: 'abandoned',
+      bufferStopAt: 'end',
+      note: '和义站南已废弃的预留联络线',
+      points: [
+        { stationId: 'heyi', dx: 55, trackSlot: 1 },
+        { stationId: 'heyi', dx: 46, trackSlot: 1.9 },
+        { stationId: 'heyi', dx: 38, trackSlot: 1.9 },
+      ],
+    },
+  ],
 };
 
 export const beijingLine8: SeedLine = {
   cityCode: 'beijing',
-  code: "line8",
-  name: "8号线",
-  lineColor: "#009B77",
+  code: 'line8',
+  name: '8号线',
+  lineColor: '#009B77',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2021-12-31",
-    "title": "8号线三期北段开通",
-    "description": "金鱼胡同至前门段开通，8号线地下中轴线贯通运营。",
-    "targetType": "line",
-    "sourceUrl": "https://m.bjnews.com.cn/detail/164090491714141.html"
-  },
-  {
-    "eventDate": "2025-11-08",
-    "title": "8号线大红门站开通换乘",
-    "description": "大红门站启用，实现与10号线换乘。",
-    "targetType": "station",
-    "targetId": "dahongmen",
-    "sourceUrl": "https://m.bjnews.com.cn/detail/1762571860129059.html"
-  }
-],
+    {
+      eventDate: '2008-07-19',
+      title: '8号线奥运支线开通试运营',
+      description: '奥运支线（森林公园南门—北土城）与10号线一期、首都机场线同日举行开通试运营仪式。',
+      targetType: 'line',
+      sourceUrl: 'https://epaper.gmw.cn/gmrb/html/2008-07/20/nw.D110000gmrb_20080720_5-01.htm',
+    },
+    {
+      eventDate: '2011-12-31',
+      title: '8号线二期北段开通试运营',
+      description: '回龙观东大街—森林公园南门段开通，与奥运支线贯通运营。',
+      targetType: 'line',
+      sourceUrl: 'https://jtw.beijing.gov.cn/xxgk/dtxx/201111/t20111130_337554.html',
+    },
+    {
+      eventDate: '2012-12-30',
+      title: '8号线二期南段开通至鼓楼大街',
+      description: '北土城—鼓楼大街段开通运营，鼓楼大街站实现与2号线换乘。',
+      targetType: 'line',
+      sourceUrl: 'https://www.chinanews.com/gn/2012/11-01/4294271.shtml',
+    },
+    {
+      eventDate: '2013-12-28',
+      title: '8号线北延朱辛庄及南延南锣鼓巷开通',
+      description: '昌八联络线（朱辛庄—回龙观东大街）与鼓楼大街—南锣鼓巷段同日开通。',
+      targetType: 'line',
+      sourceUrl: 'https://finance.people.com.cn/n/2013/1228/c1004-23965209.html',
+    },
+    {
+      eventDate: '2018-12-30',
+      title: '8号线三期南段珠市口至瀛海开通',
+      description: '珠市口—瀛海段（含四期）开通试运营；北段末端中国美术馆站同日开通。',
+      targetType: 'line',
+      sourceUrl: 'https://jtw.beijing.gov.cn/xxgk/xwfbh/201912/t20191209_1007609.html',
+    },
+    {
+      eventDate: '2021-12-31',
+      title: '8号线三期北段开通',
+      description: '金鱼胡同至前门段开通，8号线地下中轴线贯通运营。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/164090491714141.html',
+    },
+    {
+      eventDate: '2025-11-08',
+      title: '8号线大红门站开通换乘',
+      description: '大红门站启用，实现与10号线换乘。',
+      targetType: 'station',
+      targetId: 'dahongmen',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1762571860129059.html',
+    },
+  ],
 };

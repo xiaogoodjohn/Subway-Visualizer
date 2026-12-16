@@ -144,8 +144,9 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
 
   // Buffer stops
   for (const bs of ir.bufferStops) {
+    const halfHeight = bs.halfHeight ?? 5;
     parts.push(
-      `<line x1="${bs.x}" y1="${bs.y - 5}" x2="${bs.x}" y2="${bs.y + 5}" stroke="${getStatusColor(bs.status, opts.theme)}" stroke-width="2.5" stroke-linecap="square" />`,
+      `<line x1="${bs.x}" y1="${bs.y - halfHeight}" x2="${bs.x}" y2="${bs.y + halfHeight}" stroke="${getStatusColor(bs.status, opts.theme)}" stroke-width="2.5" stroke-linecap="square" />`,
     );
   }
 
@@ -210,10 +211,11 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
     } else {
       for (const pf of st.platforms) {
         const isLower = pf.layer === 'stacked-lower';
-        const opacityAttr = isLower ? ' fill-opacity="0.24"' : '';
-        const strokeAttr = isLower ? color : palette.stationStroke;
-        const swAttr = isLower ? 1.5 : stationStrokeW;
-        const dashAttr = isLower ? ' stroke-dasharray="3.5 2"' : '';
+        const inactive = pf.layer === 'inactive';
+        const opacityAttr = inactive ? ' fill-opacity="0.12"' : isLower ? ' fill-opacity="0.24"' : '';
+        const strokeAttr = inactive ? getStatusColor('废弃', opts.theme) : isLower ? color : palette.stationStroke;
+        const swAttr = pf.strokeWidth ?? (isLower ? 1.5 : stationStrokeW);
+        const dashAttr = isLower || inactive ? ' stroke-dasharray="3.5 2"' : '';
         parts.push(
           `<rect x="${pf.x}" y="${pf.y}" width="${pf.width}" height="${pf.height}" rx="${pf.rx ?? 2}" fill="${color}"${opacityAttr} stroke="${strokeAttr}" stroke-width="${swAttr}"${dashAttr} />`,
         );

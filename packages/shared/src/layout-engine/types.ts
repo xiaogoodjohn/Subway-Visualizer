@@ -43,6 +43,7 @@ export interface IRBufferStop {
   id: string;
   x: number;
   y: number;
+  halfHeight?: number;
   dir: 1 | -1; // 1 = facing east (bar on right), -1 = facing west (bar on left)
   status: string;
 }
@@ -53,7 +54,8 @@ export interface IRPlatformRect {
   width: number;
   height: number;
   rx?: number;
-  layer?: 'normal' | 'stacked-upper' | 'stacked-lower';
+  strokeWidth?: number;
+  layer?: 'normal' | 'stacked-upper' | 'stacked-lower' | 'inactive';
 }
 
 export interface IRStationNode {

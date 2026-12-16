@@ -204,6 +204,10 @@
                     <option value="bottom">叠落上层在图下股（上股为下层）</option>
                   </select>
                 </div>
+                <label v-else-if="st.platformType === 'island-2side-3'" class="flex items-center gap-1 text-[11px]">
+                  <input v-model="st.sidePlatformsInactive" type="checkbox" />
+                  两侧站台停用
+                </label>
                 <input v-model="st.note" placeholder="备注 / 换乘说明" class="w-full fluent-btn rounded px-2 py-1 text-[11px]" />
               </div>
             </div>
@@ -562,14 +566,26 @@ function removeStation(id: string) {
   const removedFacilityIds = new Set(
     draftData.value.facilities.filter((f) => f.stationId === id).map((f) => f.id),
   );
+  const affectedTracks = new Set(draftData.value.customTracks
+    .filter((track) => track.points.some((point) => point.stationId === id))
+    .map((track) => track.id));
+  const removedDepotLeads = new Set<string>();
   draftData.value.stations = draftData.value.stations.filter((s) => s.id !== id);
   draftData.value.segments = draftData.value.segments.filter((s) => s.source !== id && s.target !== id);
   draftData.value.facilities = draftData.value.facilities.filter((f) => f.stationId !== id);
   draftData.value.depots = draftData.value.depots.filter((d) => {
-    if (d.anchor.type === 'station') return d.anchor.stationId !== id;
+    if (d.anchor.type === 'station') {
+      const leads = d.anchor.customLeadTrackIds ?? [];
+      if (d.anchor.stationId === id || leads.some((lead) => affectedTracks.has(lead))) {
+        for (const lead of leads) removedDepotLeads.add(lead);
+        return false;
+      }
+      return true;
+    }
     return !removedFacilityIds.has(d.anchor.facilityId);
   });
   draftData.value.customTracks = draftData.value.customTracks
+    .filter((ct) => !removedDepotLeads.has(ct.id))
     .map((ct) => ({ ...ct, points: ct.points.filter((p) => p.stationId !== id) }))
     .filter((ct) => ct.points.length >= 2);
   if (draftData.value.directions) {

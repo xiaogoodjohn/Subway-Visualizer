@@ -198,6 +198,10 @@
             class="fluent-btn rounded px-2 py-1 text-[11px]"
             @input="f.length = Math.max(40, parseNum(($event.target as HTMLInputElement).value, 72))"
           />
+          <select v-model="f.position" aria-label="越行股道位置" class="fluent-btn rounded px-2 py-1 text-[11px] col-span-2">
+            <option :value="undefined">正线外侧</option>
+            <option value="inner">正线之间</option>
+          </select>
         </div>
 
         <div v-else-if="f.kind === 'balloon-loop'" class="grid grid-cols-2 gap-1.5">
@@ -246,15 +250,16 @@
           <select v-model="d.anchor.stationId" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
             <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
-          <select v-model="d.anchor.side" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+          <select v-if="!d.anchor.customLeadTrackIds" v-model="d.anchor.side" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
             <option value="west">西侧</option>
             <option value="east">东侧</option>
           </select>
-          <select v-model="d.anchor.leadType" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
+          <select v-if="!d.anchor.customLeadTrackIds" v-model="d.anchor.leadType" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
             <option value="single">单线接轨</option>
             <option value="double">双线接轨</option>
             <option value="eight-way">八字接轨</option>
           </select>
+          <span v-else class="col-span-2 self-center text-[11px]">自定义引线（{{ d.anchor.customLeadTrackIds.length }} 股）</span>
           <select v-model="d.anchor.ySide" class="fluent-btn rounded px-1.5 py-1 text-[11px]">
             <option value="up">上方</option>
             <option value="down">下方</option>
@@ -276,14 +281,14 @@
           </label>
         </div>
         <label
-          v-if="d.anchor.type === 'station' && d.anchor.leadType === 'eight-way'"
+          v-if="d.anchor.type === 'station' && !d.anchor.customLeadTrackIds && d.anchor.leadType === 'eight-way'"
           class="flex items-center gap-1 text-[11px]"
         >
           <input v-model="d.anchor.straddleStation" type="checkbox" />
           站台两侧分别接轨
         </label>
         <label
-          v-if="d.anchor.type === 'station' && d.anchor.leadType === 'double'"
+          v-if="d.anchor.type === 'station' && !d.anchor.customLeadTrackIds && d.anchor.leadType === 'double'"
           class="flex flex-wrap items-center gap-1 text-[11px]"
         >
           渡线两端分别接轨
@@ -426,6 +431,12 @@ function addDepot() {
 
 function removeDepot(id: string) {
   const idx = props.data.depots.findIndex((d) => d.id === id);
-  if (idx !== -1) props.data.depots.splice(idx, 1);
+  if (idx === -1) return;
+  const { anchor } = props.data.depots[idx];
+  if (anchor.type === 'station' && anchor.customLeadTrackIds) {
+    const leads = new Set(anchor.customLeadTrackIds);
+    props.data.customTracks = props.data.customTracks.filter((track) => !leads.has(track.id));
+  }
+  props.data.depots.splice(idx, 1);
 }
 </script>
