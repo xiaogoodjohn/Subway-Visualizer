@@ -7,7 +7,7 @@
     />
 
     <!-- Top Header -->
-    <header class="fluent-acrylic-bar z-30 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+    <header class="fluent-acrylic-bar z-40 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <router-link
           to="/"

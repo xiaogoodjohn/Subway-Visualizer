@@ -28,10 +28,25 @@
         <router-link to="/account" class="hover:text-[var(--m365-heading)] no-underline text-inherit">
           账号与权限
         </router-link>
-        <router-link to="/admin" class="hover:text-[var(--m365-heading)] no-underline text-inherit">
+        <router-link
+          v-if="store.canAccessAdmin"
+          to="/admin"
+          class="hover:text-[var(--m365-heading)] no-underline text-inherit"
+        >
           后台维护
         </router-link>
       </div>
     </div>
   </footer>
 </template>
+
+<script setup lang="ts">
+import { onMounted } from 'vue';
+import { useAppStore } from '../../stores/app';
+
+const store = useAppStore();
+
+onMounted(() => {
+  void store.fetchCurrentAdmin();
+});
+</script>

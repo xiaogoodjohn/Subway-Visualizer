@@ -23,7 +23,12 @@
         <span class="hidden lg:block h-4 w-px bg-[var(--m365-hairline)]" aria-hidden="true" />
 
         <nav class="hidden lg:flex items-center gap-6 ml-1 text-[13px]" aria-label="主导航">
-          <CityLineCascadingMenu variant="nav" :cities="store.cities" label="线路目录" />
+          <CityLineCascadingMenu
+            variant="nav"
+            :cities="store.cities"
+            label="线路目录"
+            show-directory-link
+          />
 
           <router-link
             to="/about"
@@ -50,6 +55,7 @@
           </router-link>
 
           <router-link
+            v-if="store.canAccessAdmin"
             to="/admin"
             class="no-underline transition-colors whitespace-nowrap"
             :class="navLinkClass('/admin')"
@@ -160,6 +166,7 @@
           {{ store.adminUser ? `账号 (@${store.adminUser.username})` : '登录 / 账号管理' }}
         </router-link>
         <router-link
+          v-if="store.canAccessAdmin"
           to="/admin"
           class="fluent-btn rounded-xl px-3 py-2 text-xs font-medium no-underline text-center"
           @click="mobileMenuOpen = false"
@@ -170,8 +177,17 @@
 
       <!-- Two-Level City -> Secondary Line Accordion -->
       <div class="space-y-2 pt-2 border-t border-[var(--m365-hairline)]">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--m365-ink-muted)]">
-          线路目录
+        <div class="flex items-center justify-between">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--m365-ink-muted)]">
+            线路目录
+          </div>
+          <router-link
+            to="/lines"
+            class="text-xs font-medium text-[var(--fluent-accent)] no-underline hover:underline"
+            @click="mobileMenuOpen = false"
+          >
+            全部线路 →
+          </router-link>
         </div>
         <div
           v-for="city in store.cities"

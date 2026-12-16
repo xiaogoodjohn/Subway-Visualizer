@@ -260,6 +260,7 @@
 
           <div class="flex flex-wrap items-center gap-2.5 shrink-0">
             <router-link
+              v-if="store.canAccessAdmin"
               to="/admin"
               class="m365-btn-primary rounded-xl px-4 py-2 text-xs sm:text-sm no-underline inline-flex items-center gap-1.5"
             >

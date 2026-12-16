@@ -92,7 +92,7 @@ export async function registerSubmissionRoutes(
     }
     const parsed = UploadImageSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: '无效的图片上传请求', details: parsed.error.flatten() });
+      return reply.code(400).send({ error: '无效的图片上传请求', details: parsed.error.issues });
     }
 
     const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(
@@ -134,7 +134,7 @@ export async function registerSubmissionRoutes(
 
     const parsed = SubmissionRequestSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: '提交内容格式有误', details: parsed.error.flatten() });
+      return reply.code(400).send({ error: '提交内容格式有误', details: parsed.error.issues });
     }
 
     const captchaId = parsed.data.captchaId?.trim() ?? '';

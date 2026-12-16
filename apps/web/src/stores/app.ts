@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type {
   AdminPermission,
   AdminScopeType,
@@ -9,6 +9,19 @@ import type {
   Milestone,
   ThemeMode,
 } from '@subway/shared';
+
+const ADMIN_WORKSPACE_PERMISSIONS: readonly AdminPermission[] = [
+  'cities:read',
+  'cities:write',
+  'cities:delete',
+  'lines:write',
+  'lines:delete',
+  'tracks:edit',
+  'submissions:read',
+  'admins:manage',
+  'roles:manage',
+  'audit:read',
+];
 
 export interface SelectedEntity {
   entityKind: 'station' | 'segment' | 'facility' | 'depot' | 'custom-track';
@@ -51,6 +64,11 @@ export const useAppStore = defineStore('app', () => {
 
   const adminUser = ref<AdminSessionUser | null>(null);
   const adminChecked = ref(false);
+  const canAccessAdmin = computed(() => {
+    const user = adminUser.value;
+    if (!user) return false;
+    return user.permissions.some((perm) => ADMIN_WORKSPACE_PERMISSIONS.includes(perm));
+  });
 
   function safeSetStorage(key: string, value: string) {
     try {
@@ -101,6 +119,8 @@ export const useAppStore = defineStore('app', () => {
     cities.value = (await res.json()) as CityWithLines[];
   }
 
+  let currentAdminPromise: Promise<AdminSessionUser | null> | null = null;
+
   function setAdminUser(user: AdminSessionUser | null) {
     adminUser.value = user;
     adminChecked.value = true;
@@ -108,20 +128,25 @@ export const useAppStore = defineStore('app', () => {
 
   async function fetchCurrentAdmin(force = false) {
     if (!force && adminChecked.value) return adminUser.value;
-    try {
-      const res = await fetch('/api/admin/me');
-      if (res.ok) {
-        const body = await res.json();
-        adminUser.value = body.authenticated ? (body.admin as AdminSessionUser) : null;
-      } else {
+    if (!force && currentAdminPromise) return currentAdminPromise;
+    currentAdminPromise = (async () => {
+      try {
+        const res = await fetch('/api/admin/me');
+        if (res.ok) {
+          const body = await res.json();
+          adminUser.value = body.authenticated ? (body.admin as AdminSessionUser) : null;
+        } else {
+          adminUser.value = null;
+        }
+      } catch {
         adminUser.value = null;
+      } finally {
+        adminChecked.value = true;
+        currentAdminPromise = null;
       }
-    } catch {
-      adminUser.value = null;
-    } finally {
-      adminChecked.value = true;
-    }
-    return adminUser.value;
+      return adminUser.value;
+    })();
+    return currentAdminPromise;
   }
 
   async function logoutAdmin() {
@@ -180,6 +205,7 @@ export const useAppStore = defineStore('app', () => {
     activeStatusFilter,
     adminUser,
     adminChecked,
+    canAccessAdmin,
     applyTheme,
     restoreTheme,
     cycleTheme,

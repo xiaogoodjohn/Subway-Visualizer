@@ -2,6 +2,7 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root {
+  color-scheme: light;
   --fluent-bg: #f3f3f3;
   --fluent-bg-canvas: #f8fafc;
   --fluent-surface: rgba(255, 255, 255, 0.84);
@@ -79,6 +80,7 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --fluent-bg: #181818;
   --fluent-bg-canvas: #141414;
   --fluent-surface: rgba(32, 32, 32, 0.88);
@@ -153,6 +155,7 @@
 }
 
 :root[data-theme='high-contrast'] {
+  color-scheme: dark;
   --fluent-bg: #000000;
   --fluent-bg-canvas: #000000;
   --fluent-surface: #000000;
@@ -319,6 +322,15 @@ select option {
 ::-webkit-scrollbar-thumb {
   background: var(--fluent-border-strong);
   border-radius: 9999px;
+}
+
+/* Firefox has no ::-webkit-scrollbar; match the thin themed look via standard
+   properties. Scoped to Firefox so Chromium keeps its custom scrollbars above. */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--fluent-border-strong) transparent;
+  }
 }
 
 /* Fluent 2 Material & Elevation Utilities */

@@ -137,12 +137,14 @@
             </h2>
           </div>
 
-          <CityLineCascadingMenu
-            variant="button"
-            :cities="store.cities"
-            label="选择城市和线路"
-            align="right"
-          />
+          <router-link
+            to="/lines"
+            class="fluent-btn rounded-xl px-4 py-2 text-xs sm:text-[13px] font-medium inline-flex items-center gap-2 no-underline shrink-0 self-start md:self-auto"
+          >
+            <LayoutGrid class="w-4 h-4 text-[var(--fluent-accent)] shrink-0" />
+            <span>查看全部线路目录</span>
+            <ChevronRight class="w-3.5 h-3.5 opacity-75 shrink-0" />
+          </router-link>
         </div>
 
         <!-- Clean Pill Bar + Status Filter + SearchBox -->
@@ -152,22 +154,6 @@
             role="tablist"
             aria-label="按城市筛选线路"
           >
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="selectedCity === 'all'"
-              class="rounded-full px-4 py-2 text-xs sm:text-[13px] font-medium cursor-pointer border-0 inline-flex items-center gap-1.5 shrink-0 transition-colors"
-              :class="
-                selectedCity === 'all'
-                  ? 'bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)]'
-                  : 'bg-[var(--m365-pill-inactive)] text-[var(--m365-ink-secondary)] hover:text-[var(--m365-heading)]'
-              "
-              @click="selectCityTab('all')"
-            >
-              <span>全部城市</span>
-              <span class="tabular-nums opacity-75">{{ overview?.lineCount ?? 0 }}</span>
-            </button>
-
             <button
               v-for="city in overview?.cities ?? []"
               :key="city.code"
@@ -417,24 +403,6 @@
         aria-label="按城市查看工程动态"
       >
         <button
-          type="button"
-          role="tab"
-          :aria-selected="milestoneCity === 'all'"
-          class="rounded-full px-4 py-2 text-xs sm:text-[13px] font-medium cursor-pointer border-0 inline-flex items-center gap-1.5 shrink-0 transition-colors"
-          :class="
-            milestoneCity === 'all'
-              ? 'bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)]'
-              : 'bg-[var(--m365-pill-inactive)] text-[var(--m365-ink-secondary)] hover:text-[var(--m365-heading)]'
-          "
-          @click="milestoneCity = 'all'"
-        >
-          <span>全部城市</span>
-          <span class="tabular-nums opacity-75">
-            {{ overview.milestoneCount ?? overview.recentMilestones.length }}
-          </span>
-        </button>
-
-        <button
           v-for="city in overview.cities"
           :key="`ms_tab_${city.code}`"
           type="button"
@@ -528,11 +496,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { LineSummary, StatusSummary } from '@subway/shared';
-import { ChevronRight, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next';
+import { ChevronRight, ExternalLink, LayoutGrid, RefreshCw, Search, X } from 'lucide-vue-next';
 import { useAppStore } from '../stores/app';
 import SiteHeader from '../components/layout/SiteHeader.vue';
 import SiteFooter from '../components/layout/SiteFooter.vue';
-import CityLineCascadingMenu from '../components/layout/CityLineCascadingMenu.vue';
 import { milestoneSourceLabel } from '../utils/milestoneSource';
 import { lineLogoUrl } from '../utils/lineLogo';
 
@@ -598,11 +565,11 @@ const overview = ref<OverviewResponse | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
 
-const selectedCity = ref<string>('all');
+const selectedCity = ref<string>('');
 const statusFilter = ref<StatusFilter>('all');
 const searchQuery = ref('');
 const showAllLines = ref(false);
-const milestoneCity = ref<string>('all');
+const milestoneCity = ref<string>('');
 
 const activeSection = ref<SectionId>('cities');
 
@@ -663,58 +630,45 @@ interface FlatOverviewLine extends OverviewLine {
   cityLogoUrl?: string | null;
 }
 
-const allFilteredLines = computed<FlatOverviewLine[]>(() => {
+const activeCityLines = computed<FlatOverviewLine[]>(() => {
   const cities = overview.value?.cities ?? [];
+  const city = cities.find((c) => c.code === selectedCity.value) ?? cities[0];
+  if (!city) return [];
+  return city.lines.map((line) => ({
+    ...line,
+    cityName: city.name,
+    cityLogoUrl: city.logoUrl,
+  }));
+});
+
+const allFilteredLines = computed<FlatOverviewLine[]>(() => {
   const q = searchQuery.value.toLowerCase();
-
-  const matchingByCity = cities
-    .filter((c) => selectedCity.value === 'all' || c.code === selectedCity.value)
-    .map((city) => {
-      const cityMatched = q.length > 0 && city.name.toLowerCase().includes(q);
-      return city.lines
-        .filter((line) => {
-          if (statusFilter.value === 'operating' && line.statusSummary.operatingStations <= 0) {
-            return false;
-          }
-          if (statusFilter.value === 'building' && line.statusSummary.completionPercent >= 100) {
-            return false;
-          }
-          if (!q || cityMatched) return true;
-          return line.name.toLowerCase().includes(q) || line.code.toLowerCase().includes(q);
-        })
-        .map((line) => ({
-          ...line,
-          cityName: city.name,
-          cityLogoUrl: city.logoUrl,
-        }));
-    });
-
-  if (selectedCity.value === 'all' && !q && statusFilter.value === 'all' && !showAllLines.value) {
-    const primaryGroups = matchingByCity.filter((arr) => arr[0]?.cityCode !== 'demo');
-    const groupsToUse = primaryGroups.length ? primaryGroups : matchingByCity;
-    const featured: FlatOverviewLine[] = [];
-    const maxLen = Math.max(0, ...groupsToUse.map((arr) => arr.length));
-    for (let i = 0; i < maxLen && featured.length < 6; i++) {
-      for (const arr of groupsToUse) {
-        if (arr[i] && featured.length < 6) {
-          featured.push(arr[i]);
-        }
-      }
+  const matched = activeCityLines.value.filter((line) => {
+    if (statusFilter.value === 'operating' && line.statusSummary.operatingStations <= 0) {
+      return false;
     }
-    return featured;
+    if (statusFilter.value === 'building' && line.statusSummary.completionPercent >= 100) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      line.cityName.toLowerCase().includes(q) ||
+      line.name.toLowerCase().includes(q) ||
+      line.code.toLowerCase().includes(q)
+    );
+  });
+
+  if (!q && statusFilter.value === 'all' && !showAllLines.value) {
+    return matched.slice(0, 6);
   }
 
-  return matchingByCity.flat();
+  return matched;
 });
 
-const totalLinesCountInScope = computed(() => {
-  const cities = overview.value?.cities ?? [];
-  return cities.reduce((sum, c) => sum + c.lines.length, 0);
-});
+const totalLinesCountInScope = computed(() => activeCityLines.value.length);
 
 const canToggleExpandAll = computed(() => {
   return (
-    selectedCity.value === 'all' &&
     statusFilter.value === 'all' &&
     !searchQuery.value &&
     totalLinesCountInScope.value > 6
@@ -725,10 +679,10 @@ const displayedLines = computed(() => allFilteredLines.value);
 
 const displayedMilestones = computed<MilestoneItem[]>(() => {
   if (!overview.value) return [];
-  if (milestoneCity.value === 'all') {
-    return overview.value.recentMilestones ?? [];
-  }
-  return overview.value.milestonesByCity?.[milestoneCity.value] ?? [];
+  const cities = overview.value.cities ?? [];
+  const cityCode = milestoneCity.value || cities[0]?.code || '';
+  if (!cityCode) return [];
+  return overview.value.milestonesByCity?.[cityCode] ?? [];
 });
 
 function lineBadgeBg(color: string): string {
@@ -750,8 +704,8 @@ function lineStatusLabel(summary: StatusSummary): string {
 }
 
 function selectCityTab(cityCode: string) {
-  selectedCity.value = cityCode;
-  if (cityCode !== 'all') {
+  if (selectedCity.value !== cityCode) {
+    selectedCity.value = cityCode;
     showAllLines.value = false;
   }
 }
@@ -762,7 +716,6 @@ function scrollToSection(id: SectionId) {
 }
 
 function resetFilters() {
-  selectedCity.value = 'all';
   statusFilter.value = 'all';
   searchQuery.value = '';
   showAllLines.value = false;
@@ -776,7 +729,20 @@ async function loadOverview() {
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    overview.value = (await res.json()) as OverviewResponse;
+    const data = (await res.json()) as OverviewResponse;
+    overview.value = data;
+    const cities = data.cities ?? [];
+    if (cities.length > 0) {
+      if (!selectedCity.value || !cities.some((c) => c.code === selectedCity.value)) {
+        selectedCity.value = cities[0].code;
+      }
+      if (!milestoneCity.value || !cities.some((c) => c.code === milestoneCity.value)) {
+        const firstWithMilestones = cities.find(
+          (c) => (data.milestoneCountByCity?.[c.code] ?? data.milestonesByCity?.[c.code]?.length ?? 0) > 0,
+        );
+        milestoneCity.value = (firstWithMilestones ?? cities[0]).code;
+      }
+    }
   } catch {
     loadError.value = true;
   } finally {

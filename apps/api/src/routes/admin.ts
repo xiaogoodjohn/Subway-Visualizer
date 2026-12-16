@@ -751,7 +751,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         }
         const parsed = CityCreateSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '城市参数无效', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '城市参数无效', details: parsed.error.issues });
         }
         const existing = db.select().from(cities).where(eq(cities.code, parsed.data.code)).get();
         if (existing) {
@@ -787,7 +787,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!assertCityAccess(request, reply, request.params.code)) return;
         const parsed = CityUpdateSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '城市参数无效', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '城市参数无效', details: parsed.error.issues });
         }
         const existing = db.select().from(cities).where(eq(cities.code, request.params.code)).get();
         if (!existing) {
@@ -924,7 +924,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       async (request, reply) => {
         const parsed = LineCreateSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '线路参数无效', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '线路参数无效', details: parsed.error.issues });
         }
         const { cityCode, code, name, lineColor, topology, logoUrl, backgroundUrl, published, data } =
           parsed.data;
@@ -1027,7 +1027,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!assertLineAccess(request, reply, request.params.city, request.params.line)) return;
         const parsed = LineMetaUpdateSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '线路元信息无效', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '线路元信息无效', details: parsed.error.issues });
         }
         const existing = db
           .select()
@@ -1148,7 +1148,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!assertLineAccess(request, reply, request.params.city, request.params.line)) return;
         const parsed = LineDataSaveSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '配线数据校验失败', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '配线数据校验失败', details: parsed.error.issues });
         }
 
         const lineRow = db
@@ -1326,7 +1326,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         if (!assertLineAccess(request, reply, request.params.city, request.params.line)) return;
         const parsed = MilestoneCreateSchema.safeParse(request.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: '里程碑参数无效', details: parsed.error.flatten() });
+          return reply.code(400).send({ error: '里程碑参数无效', details: parsed.error.issues });
         }
         const lineRow = db
           .select()

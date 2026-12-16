@@ -189,6 +189,23 @@
       </div>
 
       <!-- Authenticated Workspace -->
+      <div
+        v-else-if="!store.canAccessAdmin"
+        class="m365-card rounded-3xl p-8 text-center space-y-3"
+      >
+        <h2 class="text-base font-semibold text-[var(--m365-heading)] m-0">
+          当前账号暂无后台维护权限
+        </h2>
+        <p class="text-xs text-[var(--m365-ink-muted)] m-0">
+          如需维护城市线路、配线图或审核投稿，请联系超级管理员为您分配相应角色权限。
+        </p>
+        <div class="pt-1">
+          <router-link to="/account" class="fluent-btn rounded-xl px-4 py-2 text-xs no-underline inline-block">
+            返回账号中心
+          </router-link>
+        </div>
+      </div>
+
       <template v-else>
         <!-- Fluent 2 Pivot Tabs -->
         <nav

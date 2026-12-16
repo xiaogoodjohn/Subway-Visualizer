@@ -30,39 +30,59 @@
       :class="align === 'right' ? 'right-0' : 'left-0'"
     >
       <!-- Level 1: Cities List -->
-      <div class="w-44 shrink-0 border-r border-[var(--m365-hairline)] p-2 overflow-y-auto space-y-1">
-        <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--m365-ink-muted)]">
-          选择城市
+      <div class="w-44 shrink-0 border-r border-[var(--m365-hairline)] p-2 flex flex-col justify-between">
+        <div class="overflow-y-auto space-y-1">
+          <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--m365-ink-muted)]">
+            选择城市
+          </div>
+          <button
+            v-for="c in cities"
+            :key="c.code"
+            type="button"
+            role="menuitem"
+            class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center justify-between gap-2 cursor-pointer border-0 transition-colors"
+            :class="
+              activeCityCode === c.code
+                ? 'bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)]'
+                : 'bg-transparent text-[var(--m365-heading)] hover:bg-[var(--fluent-subtle-hover)]'
+            "
+            @mouseenter="activeCityCode = c.code"
+            @focus="activeCityCode = c.code"
+            @click="activeCityCode = c.code"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <img
+                v-if="c.logoUrl"
+                :src="c.logoUrl"
+                :alt="c.name"
+                class="w-4 h-4 rounded-full bg-white object-contain border border-black/10 shrink-0"
+              />
+              <span class="truncate">{{ c.name }}</span>
+            </span>
+            <span class="flex items-center gap-1 shrink-0 opacity-75 text-[11px] tabular-nums">
+              <span>{{ c.lines.length }}</span>
+              <ChevronRight class="w-3.5 h-3.5" />
+            </span>
+          </button>
         </div>
-        <button
-          v-for="c in cities"
-          :key="c.code"
-          type="button"
-          role="menuitem"
-          class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center justify-between gap-2 cursor-pointer border-0 transition-colors"
-          :class="
-            activeCityCode === c.code
-              ? 'bg-[var(--m365-ink)] text-[var(--m365-ink-inverse)]'
-              : 'bg-transparent text-[var(--m365-heading)] hover:bg-[var(--fluent-subtle-hover)]'
-          "
-          @mouseenter="activeCityCode = c.code"
-          @focus="activeCityCode = c.code"
-          @click="activeCityCode = c.code"
+
+        <div
+          v-if="showDirectoryLink"
+          class="pt-2 mt-2 border-t border-[var(--m365-hairline)] shrink-0"
         >
-          <span class="flex items-center gap-2 min-w-0">
-            <img
-              v-if="c.logoUrl"
-              :src="c.logoUrl"
-              :alt="c.name"
-              class="w-4 h-4 rounded-full bg-white object-contain border border-black/10 shrink-0"
-            />
-            <span class="truncate">{{ c.name }}</span>
-          </span>
-          <span class="flex items-center gap-1 shrink-0 opacity-75 text-[11px] tabular-nums">
-            <span>{{ c.lines.length }}</span>
-            <ChevronRight class="w-3.5 h-3.5" />
-          </span>
-        </button>
+          <router-link
+            to="/lines"
+            role="menuitem"
+            class="w-full px-2.5 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 no-underline text-[var(--m365-heading)] hover:bg-[var(--fluent-subtle-hover)] transition-colors"
+            @click="open = false"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <LayoutGrid class="w-3.5 h-3.5 text-[var(--fluent-accent)] shrink-0" />
+              <span class="truncate">全部线路</span>
+            </span>
+            <ChevronRight class="w-3.5 h-3.5 opacity-75 shrink-0" />
+          </router-link>
+        </div>
       </div>
 
       <!-- Level 2: Secondary Submenu (Lines for Active City) -->
@@ -156,6 +176,19 @@
             </span>
           </button>
         </div>
+        <div v-if="showDirectoryLink" class="pt-1.5 border-t border-[var(--m365-hairline)]">
+          <router-link
+            to="/lines"
+            class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-xs font-medium no-underline border border-[var(--m365-card-border)] bg-[var(--m365-surface)] text-[var(--m365-heading)] hover:bg-[var(--fluent-subtle-hover)]"
+            @click="open = false"
+          >
+            <span class="flex items-center gap-2">
+              <LayoutGrid class="w-4 h-4 text-[var(--fluent-accent)] shrink-0" />
+              <span>全部线路</span>
+            </span>
+            <ChevronRight class="w-4 h-4 opacity-75" />
+          </router-link>
+        </div>
       </template>
 
       <!-- Step 2: Secondary Lines for Selected City -->
@@ -201,7 +234,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { ChevronDown, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-vue-next';
 import type { CityWithLines } from '@subway/shared';
 
 const props = withDefaults(
@@ -213,6 +246,7 @@ const props = withDefaults(
     label?: string;
     align?: 'left' | 'right';
     navigate?: boolean;
+    showDirectoryLink?: boolean;
   }>(),
   {
     variant: 'nav',
@@ -221,6 +255,7 @@ const props = withDefaults(
     label: '城市线路',
     align: 'left',
     navigate: true,
+    showDirectoryLink: false,
   },
 );
 

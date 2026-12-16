@@ -569,6 +569,7 @@ const tooltipState = ref({
 
 let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let lastViewportSize: { width: number; height: number } | null = null;
 let gestureStartTransform: ZoomTransform | null = null;
 let suppressNextCanvasClick = false;
 let latestTargetTransform: ZoomTransform = zoomIdentity;
@@ -937,6 +938,23 @@ onMounted(() => {
 
   if (containerRef.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
+      const el = containerRef.value;
+      if (el) {
+        const width = el.clientWidth;
+        const height = getVisibleHeight();
+        // Keep the world point at the visible viewport center fixed across resizes,
+        // so shrinking the window never pushes the fitted line out of view.
+        if (lastViewportSize && (width !== lastViewportSize.width || height !== lastViewportSize.height)) {
+          const t = latestTargetTransform;
+          applyTransform(
+            zoomIdentity
+              .translate(t.x + (width - lastViewportSize.width) / 2, t.y + (height - lastViewportSize.height) / 2)
+              .scale(t.k),
+            false,
+          );
+        }
+        lastViewportSize = { width, height };
+      }
       emitViewport();
     });
     resizeObserver.observe(containerRef.value);
