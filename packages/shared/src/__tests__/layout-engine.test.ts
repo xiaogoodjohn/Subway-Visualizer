@@ -32,8 +32,8 @@ function getLine(cityCode: string, lineCode: string) {
 }
 
 describe('Shared Layout Engine & Track Geometry Compiler', () => {
-  it('validates all 25 migrated seed lines via Zod schema', () => {
-    expect(SEED_LINES).toHaveLength(25);
+  it('validates all 47 migrated seed lines via Zod schema', () => {
+    expect(SEED_LINES).toHaveLength(47);
     for (const line of SEED_LINES) {
       const parsed = LineDataSchema.parse(line.data);
       const ir = compileLineLayout(parsed);
@@ -828,6 +828,8 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
   it('compiles Beijing Line 1 (with Batong & Branch) and Beijing Line 2 loop portals', () => {
     const bj1 = getLine('beijing', 'line1');
     const ir1 = compileLineLayout(bj1);
+    expect(bj1.directions).toEqual({ up: 'huanqiu', down: 'pingguoyuan', upRail: 'bottom' });
+    expect(bj1.customTracks.some((ct) => ct.id === 'ct_bj1_lefthand_swap' && ct.hasBridgeGap)).toBe(true);
     expect(ir1.stations).toHaveLength(47);
     const branchSt = ir1.stations.find((s) => s.id === 'qinglonghudong');
     const mainSt = ir1.stations.find((s) => s.id === 'gucheng');
@@ -1469,7 +1471,325 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     }
   });
 
-  it('prevents text, portal, depot, and station bounding-box overlaps across all 25 seed lines', () => {
+  it('imports Beijing batch 1 lines with audited directions, colors, and depot anchors', () => {
+    const specs = [
+      {
+        code: 'line3',
+        lineColor: '#C8102E',
+        stations: 10,
+        directions: { up: 'dongbabei', down: 'dongsishitiao', upRail: 'bottom' as const },
+        depots: ['d_dongba'],
+      },
+      {
+        code: 'line5',
+        lineColor: '#AA0061',
+        stations: 23,
+        directions: { up: 'tiantongyuanbei', down: 'songjiazhuang', upRail: 'bottom' as const },
+        depots: ['d_songjiazhuang', 'd_taipingzhuang'],
+      },
+      {
+        code: 'line6',
+        lineColor: '#B58500',
+        stations: 36,
+        directions: { up: 'luyang', down: 'jinanqiao', upRail: 'bottom' as const },
+        depots: ['d_wulu', 'd_dongxiaoying'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+      for (const station of data.stations) {
+        for (const token of station.transferLines ?? []) {
+          expect(resolveTransferLineColor(token, 'light', 'beijing')).toMatch(/^#[0-9A-Fa-f]{6}$/);
+        }
+      }
+    }
+    const line6 = getLine('beijing', 'line6');
+    const nanluoguxiang = line6.stations.find((s) => s.id === 'nanluoguxiang')!;
+    expect(nanluoguxiang.platformType).toBe('stacked');
+    expect(nanluoguxiang.stackedUpperRail).toBe('top');
+    expect(nanluoguxiang.stackedFloorLabels).toEqual(['B2', 'B3']);
+    const line5 = getLine('beijing', 'line5');
+    const yonghegong = line5.stations.find((s) => s.id === 'yonghegong')!;
+    expect(yonghegong.platformType).toBe('stacked');
+    expect(yonghegong.stackedUpperRail).toBe('bottom');
+    expect(yonghegong.stackedFloorLabels).toEqual(['B3较高层', 'B3较低层']);
+  });
+
+  it('imports Beijing batch 2 lines with audited directions, colors, and depot anchors', () => {
+    const specs = [
+      {
+        code: 'line7',
+        lineColor: '#FFC56E',
+        stations: 30,
+        directions: { up: 'huanqiudujiaqu', down: 'beijingxizhan', upRail: 'bottom' as const },
+        depots: ['d_jiaohuachang', 'd_zhangjiawan'],
+      },
+      {
+        code: 'line8',
+        lineColor: '#009B77',
+        stations: 35,
+        directions: { up: 'zhuxinzhuang', down: 'yinghai', upRail: 'top' as const },
+        depots: ['d_pingxifu', 'd_yinghai'],
+      },
+      {
+        code: 'line9',
+        lineColor: '#97D700',
+        stations: 13,
+        directions: { up: 'guojiatushuguan', down: 'guogongzhuang', upRail: 'bottom' as const },
+        depots: ['d_guogongzhuang'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+    }
+    const line8 = getLine('beijing', 'line8');
+    const nanluoguxiang = line8.stations.find((s) => s.id === 'nanluoguxiang')!;
+    expect(nanluoguxiang.platformType).toBe('stacked');
+    expect(nanluoguxiang.stackedFloorLabels).toEqual(['B3', 'B4']);
+    const line9 = getLine('beijing', 'line9');
+    const guogongzhuangTail = line9.facilities.find((f) => f.id === 'fac_tail_guogongzhuang_w')!;
+    expect(guogongzhuangTail.kind).toBe('tail-track');
+    if (guogongzhuangTail.kind === 'tail-track') {
+      expect(guogongzhuangTail.targetLineName).toBe('房山线');
+    }
+  });
+
+  it('imports Beijing batch 3 lines with loop topology and audited depot anchors', () => {
+    const specs = [
+      {
+        code: 'line10',
+        lineColor: '#0092BC',
+        stations: 45,
+        topology: 'loop' as const,
+        directions: { up: 'bagou', down: 'huoqiying', upRail: 'top' as const },
+        depots: ['d_wanliu', 'd_songjiazhuang10', 'd_wulu10'],
+      },
+      {
+        code: 'line11',
+        lineColor: '#ED796B',
+        stations: 4,
+        topology: 'linear' as const,
+        directions: { up: 'xinshougang', down: 'moshikou', upRail: 'bottom' as const },
+        depots: [],
+      },
+      {
+        code: 'line12',
+        lineColor: '#9C5F22',
+        stations: 20,
+        topology: 'linear' as const,
+        directions: { up: 'dongbabei', down: 'sijiqingqiao', upRail: 'bottom' as const },
+        depots: ['d_tiancun', 'd_dongba12'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.topology).toBe(spec.topology);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+      if (spec.topology === 'loop') {
+        expect(ir.portals.filter((p) => p.portalType === 'loop-wrap')).toHaveLength(2);
+      }
+    }
+  });
+
+  it('imports Beijing batch 4 lines with audited directions and depot anchors', () => {
+    const specs = [
+      {
+        code: 'line13',
+        lineColor: '#F4DA40',
+        stations: 17,
+        directions: { up: 'xizhimen', down: 'dongzhimen', upRail: 'top' as const },
+        depots: ['d_huilongguan'],
+      },
+      {
+        code: 'line15',
+        lineColor: '#653279',
+        stations: 20,
+        directions: { up: 'fengbo', down: 'qinghuadongluxikou', upRail: 'top' as const },
+        depots: ['d_maquanying', 'd_fengbo'],
+      },
+      {
+        code: 'line18',
+        lineColor: '#5753A2',
+        stations: 11,
+        directions: { up: 'malianwa', down: 'tiantongyuandong', upRail: 'top' as const },
+        depots: ['d_xiaoxinzhuang'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+    }
+  });
+
+  it('imports Beijing batch 5 lines with audited directions and depot anchors', () => {
+    const specs = [
+      {
+        code: 'line19',
+        lineColor: '#D3A6C8',
+        stations: 10,
+        directions: { up: 'mudanyuan', down: 'xingong', upRail: 'top' as const },
+        depots: ['d_xingong'],
+      },
+      {
+        code: 'lineChangping',
+        lineColor: '#D986BA',
+        stations: 20,
+        directions: { up: 'changpingxishankou', down: 'jimenqiao', upRail: 'top' as const },
+        depots: ['d_shisanling', 'd_dingsilu'],
+      },
+      {
+        code: 'lineFangshan',
+        lineColor: '#D86018',
+        stations: 16,
+        directions: { up: 'dongguantounan', down: 'yancundong', upRail: 'top' as const },
+        depots: ['d_yancun'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+    }
+    const changping = getLine('beijing', 'lineChangping');
+    const qinghexiaoyingqiao = changping.stations.find((s) => s.id === 'qinghexiaoyingqiao')!;
+    expect(qinghexiaoyingqiao.platformType).toBe('stacked');
+    expect(qinghexiaoyingqiao.stackedFloorLabels).toEqual(['B3', 'B4']);
+  });
+
+  it('imports Beijing batch 6 lines with audited directions and depot anchors', () => {
+    const specs = [
+      {
+        code: 'lineYanfang',
+        lineColor: '#D86018',
+        stations: 9,
+        directions: { up: 'yancundong', down: 'yanshan', upRail: 'bottom' as const },
+        depots: ['d_yancunbei'],
+      },
+      {
+        code: 'lineYizhuang',
+        lineColor: '#D0006F',
+        stations: 14,
+        directions: { up: 'songjiazhuang', down: 'yizhuanghuochezhan', upRail: 'top' as const },
+        depots: ['d_taihu', 'd_songjiazhuang_yizhuang'],
+      },
+      {
+        code: 'lineS1',
+        lineColor: '#A45A2A',
+        stations: 8,
+        directions: { up: 'pingguoyuan', down: 'shichang', upRail: 'bottom' as const },
+        depots: ['d_shimenying'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+    }
+  });
+
+  it('imports Beijing batch 7 and 8 lines with branch topology and deferred stations', () => {
+    const specs = [
+      {
+        code: 'lineXijiao',
+        lineColor: '#E20621',
+        stations: 6,
+        topology: 'linear' as const,
+        directions: { up: 'bagou', down: 'xiangshan', upRail: 'bottom' as const },
+        depots: ['d_bagou'],
+      },
+      {
+        code: 'lineCapitalAirport',
+        lineColor: '#A192B2',
+        stations: 6,
+        topology: 'branch' as const,
+        directions: { up: 'beixinqiao', down: '2haozhanlou', upRail: 'top' as const },
+        depots: ['d_tianzhu'],
+      },
+      {
+        code: 'lineDaxingAirport',
+        lineColor: '#004A9C',
+        stations: 3,
+        topology: 'linear' as const,
+        directions: { up: 'caoqiao', down: 'daxingjichang', upRail: 'bottom' as const },
+        depots: ['d_cigezhuang', 'd_daxingjichang'],
+      },
+      {
+        code: 'lineT1',
+        lineColor: '#E6081B',
+        stations: 15,
+        topology: 'linear' as const,
+        directions: { up: 'dinghaiyuan', down: 'quzhuang', upRail: 'top' as const },
+        depots: ['d_laoguanli'],
+      },
+    ];
+    for (const spec of specs) {
+      const seed = SEED_LINES.find((l) => l.cityCode === 'beijing' && l.code === spec.code);
+      expect(seed, `Missing beijing/${spec.code}`).toBeDefined();
+      expect(seed!.lineColor).toBe(spec.lineColor);
+      const data = LineDataSchema.parse(seed!.data);
+      expect(data.stations).toHaveLength(spec.stations);
+      expect(data.topology).toBe(spec.topology);
+      expect(data.directions).toEqual(spec.directions);
+      expect(data.depots.map((d) => d.id)).toEqual(spec.depots);
+      const ir = compileLineLayout(data);
+      expect(ir.depots).toHaveLength(spec.depots.length);
+    }
+    const capital = getLine('beijing', 'lineCapitalAirport');
+    const terminal2 = capital.stations.find((s) => s.id === '2haozhanlou')!;
+    expect(terminal2.yLevel).toBe(1);
+    expect(terminal2.branchId).toBe('airport');
+    const wangjingnan = capital.stations.find((s) => s.id === 'wangjingnan')!;
+    expect(wangjingnan.status).toBe('暂缓开通');
+    const t1 = getLine('beijing', 'lineT1');
+    const laoguanli = t1.stations.find((s) => s.id === 'laoguanli')!;
+    expect(laoguanli.status).toBe('暂缓开通');
+    const lastSegment = t1.segments[t1.segments.length - 1];
+    expect(lastSegment.status).toBe('未施工');
+  });
+
+  it('prevents text, portal, depot, and station bounding-box overlaps across all 47 seed lines', () => {
     const estWidth = (str: string, fs: number) => {
       let w = 0;
       for (const ch of str) {

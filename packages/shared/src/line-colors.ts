@@ -50,6 +50,7 @@ export const CITY_LINE_COLORS: Record<string, Record<string, string>> = {
     '昌平线': '#D986BA',
     '房山线': '#D86018',
     '亦庄线': '#D0006F',
+    '亦庄T1线': '#E6081B',
     '燕房线': '#D86018',
     '首都机场线': '#A192B2',
     '大兴机场线': '#004A9C',

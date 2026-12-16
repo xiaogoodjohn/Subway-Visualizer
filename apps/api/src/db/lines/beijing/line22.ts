@@ -1,8 +1,9 @@
 import { type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 22 号线（平谷线）为市域快线，采用左侧行车（维基车站表「开门方向：左侧」）。
-// 站序自西向东；东行为下行居图上股，西行为上行居图下股，故 upRail = 'bottom'（上行为图下股）。
+// 22 号线（平谷线）为市域快线。左侧行车为维基管庄站楼层表与站线配置图交叉推定，
+// 「岛式站台左侧开门」不能推出左侧行车；运营方口径未公布，方向与 upRail 仍待证。
+// 站序自西向东；暂按东行下行居图上股、西行上行居图下股，upRail = 'bottom'。
 const beijingLine22Data: LineDataInput = {
   topology: 'linear',
   directions: { up: 'dongdaqiao', down: 'pinggu', upRail: 'bottom' },

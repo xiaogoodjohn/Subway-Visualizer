@@ -58,7 +58,7 @@ describe('Subway API Integration Tests', () => {
     const overview = await app.inject({ method: 'GET', url: '/api/overview' });
     expect(overview.statusCode).toBe(200);
     expect(overview.json().cityCount).toBe(3);
-    expect(overview.json().lineCount).toBe(25);
+    expect(overview.json().lineCount).toBe(47);
     expect(overview.json().totalStations).toBeGreaterThan(200);
     expect(overview.json().cities).toHaveLength(3);
     expect(typeof overview.json().milestoneCount).toBe('number');

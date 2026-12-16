@@ -1,7 +1,8 @@
 import { type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 28 号线（原 CBD 线）一期：东大桥—广渠东路，8.877 公里 9 站，均地下岛式，左侧行车（upRail = 'bottom'）。
+// 28 号线（原 CBD 线）一期：东大桥—广渠东路，8.877 公里 9 站，均地下岛式。
+// 行车方向按左侧行车推定（资料未明示），upRail = 'bottom' 待运营方口径证实。
 // 据 2020 年环评表 2-1-1（单一长交路）、表 2-1-4（起点—东大桥 818m 矿山法区间、出入段线 550m 明挖矩形单层双跨）
 // 与 22 号线环评（东大桥站后沿朝外大街向西敷设）：补齐两端折返配线及双线出入段线，中间 7 站不臆造未披露道岔。
 const beijingLine28Data: LineDataInput = {

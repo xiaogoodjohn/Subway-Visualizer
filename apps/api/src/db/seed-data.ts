@@ -292,6 +292,9 @@ const tianjinLineZ4Data: LineDataInput = {
 
 const beijingLine1Data: LineDataInput = {
   topology: 'branch',
+  // 方向依据 BEIJING-DIRECTION-AUDIT：上行往环球度假区、下行往苹果园。
+  // 主线右侧行车，上行往环球度假区居图下股；花庄—环球度假区左侧行车立体换边由 ct_bj1_lefthand_swap 表达。
+  directions: { up: 'huanqiu', down: 'pingguoyuan', upRail: 'bottom' },
   stations: [
     // 1号线支线（yLevel: 1，预计2027年6月具备开通条件）
     { id: 'qinglonghudong', name: '青龙湖东', status: '主体结构封顶', branchId: 'branch-west', yLevel: 1, note: '1号线支线西端起点，预计2027年6月开通' },

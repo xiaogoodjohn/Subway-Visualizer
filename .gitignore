@@ -17,3 +17,6 @@ apps/api/uploads/*
 Thumbs.db
 legacy/
 
+# 调研/读图/浏览器验收中间产物
+tmp/
+
