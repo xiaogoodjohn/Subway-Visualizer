@@ -4,7 +4,6 @@ import {
   parseTransferLineToken,
   resolveTransferLineColor,
   type CompiledLineIR,
-  type Point2D,
   type ThemeMode,
 } from '@subway/shared';
 import { trackSvgPath } from './trackSvg';
@@ -72,10 +71,6 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function ptsAttr(pts: Point2D[]): string {
-  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-}
-
 export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions): string {
   const palette = getThemePalette(opts.theme);
   const pad = 40;
@@ -114,13 +109,14 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
   for (const tr of ir.tracks) {
     const color = getStatusColor(tr.status, opts.theme);
     const dash = getTrackDashArray(tr.status, tr.style);
+    const pathD = trackSvgPath(tr);
     if (tr.isMainLine) {
       parts.push(
-        `<polyline points="${ptsAttr(tr.points)}" fill="none" stroke="${palette.baseRail}" stroke-width="${tr.width + 2}" stroke-linecap="round" stroke-linejoin="round" />`,
+        `<path d="${pathD}" fill="none" stroke="${palette.baseRail}" stroke-width="${tr.width + 2}" stroke-linecap="round" stroke-linejoin="round" />`,
       );
     }
     parts.push(
-      `<path d="${trackSvgPath(tr)}" fill="none" stroke="${color}" stroke-width="${tr.width}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`,
+      `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="${tr.width}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`,
     );
   }
 
@@ -198,9 +194,13 @@ export function buildStandaloneSvg(ir: CompiledLineIR, opts: ExportTrackOptions)
       }
     }
     if (st.platformType === 'double-island-4' && !st.hasPassingLoop) {
+      const wStart = st.railCapWest ? `${-st.halfWidth},-26` : `${-st.halfWidth - 12},-10 L ${-st.halfWidth},-26`;
+      const eEnd = st.railCapEast ? '' : ` L ${st.halfWidth + 12},-10`;
+      const wStartBot = st.railCapWest ? `${-st.halfWidth},26` : `${-st.halfWidth - 12},10 L ${-st.halfWidth},26`;
+      const eEndBot = st.railCapEast ? '' : ` L ${st.halfWidth + 12},10`;
       parts.push(
-        `<path d="M ${-st.halfWidth - 12},-10 L ${-st.halfWidth},-26 L ${st.halfWidth},-26 L ${st.halfWidth + 12},-10" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
-        `<path d="M ${-st.halfWidth - 12},10 L ${-st.halfWidth},26 L ${st.halfWidth},26 L ${st.halfWidth + 12},10" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
+        `<path d="M ${wStart} L ${st.halfWidth},-26${eEnd}" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
+        `<path d="M ${wStartBot} L ${st.halfWidth},26${eEndBot}" fill="none" stroke="${color}" stroke-width="2.2" stroke-opacity="0.85" stroke-linejoin="round" />`,
       );
     }
     if (st.type === 'ventilation_shaft') {
@@ -298,7 +298,7 @@ export async function downloadTrackPng(ir: CompiledLineIR, opts: ExportTrackOpti
   const width = Number(svgEl.getAttribute('width')) || 1200;
   const height = Number(svgEl.getAttribute('height')) || 600;
 
-  const scale = Math.max(1.5, Math.min(2, 8192 / Math.max(width, height)));
+  const scale = Math.min(2, 8192 / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);

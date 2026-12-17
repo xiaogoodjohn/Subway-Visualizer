@@ -294,13 +294,13 @@ const beijingLine1Data: LineDataInput = {
   topology: 'branch',
   // 方向依据 BEIJING-DIRECTION-AUDIT：上行往环球度假区、下行往苹果园。
   // 主线右侧行车，上行往环球度假区居图下股；花庄—环球度假区左侧行车立体换边由 ct_bj1_lefthand_swap 表达。
-  directions: { up: 'huanqiu', down: 'pingguoyuan', upRail: 'bottom' },
+  directions: { up: 'huanqiudujiaqu', down: 'pingguoyuan', upRail: 'bottom' },
   stations: [
     // 1号线支线（yLevel: 1，预计2027年6月具备开通条件）
     { id: 'qinglonghudong', name: '青龙湖东', status: '主体结构封顶', branchId: 'branch-west', yLevel: 1, note: '1号线支线西端起点，预计2027年6月开通' },
     { id: 'weigezhuang', name: '魏各庄', status: '主体结构封顶', branchId: 'branch-west', yLevel: 1, note: '原工程名民族大学站；东侧接轨王佐停车场' },
     { id: 'wangzuo', name: '王佐', status: '盾构施工中', branchId: 'branch-west', yLevel: 1, note: '王佐镇核心站，主体与盾构区间推进中' },
-    { id: 'feihangyungang', name: '飞航云岗', status: '盾构施工中', branchId: 'branch-west', yLevel: 1, note: '工程名云岗站；区间采用全封闭钢膜罩棚绿色盾构施工' },
+    { id: 'feihangyungang', name: '云岗', status: '盾构施工中', branchId: 'branch-west', yLevel: 1, note: '2026-06-15 批复正式名云岗站（工程名飞航云岗站）；区间采用全封闭钢膜罩棚绿色盾构施工' },
     { id: 'houlucun', name: '后吕村', status: '主体结构封顶', branchId: 'branch-west', yLevel: 1, transferLines: ['城市副中心线'], note: '换乘市郊铁路城市副中心线' },
     { id: 'beigong', name: '北宫', status: '主体结构封顶', branchId: 'branch-west', yLevel: 1, note: '原工程名西二区站；邻近北宫国家森林公园' },
     { id: 'zhangguozhuang', name: '张郭庄', status: '装修', branchId: 'branch-west', yLevel: 1, transferLines: ['14号线'], note: '换乘14号线；下穿永定河盾构关键节点' },
@@ -308,12 +308,12 @@ const beijingLine1Data: LineDataInput = {
     { id: 'yamenkouxi', name: '衙门口西', status: '设备安装', branchId: 'branch-west', yLevel: 1, transferLines: ['11号线二期(规划)'], note: '原工程名体育场南街站；东侧接轨八角游乐园' },
 
     // 主线与八通线贯通段（yLevel: 0，共38站）
-    { id: 'gaojing', name: '高井', status: '暂缓开通', note: '53号站，历史未对外开放；西侧设著名环形灯泡线' },
-    { id: 'fushouling', name: '福寿岭', status: '改造中', note: '52号站；主体改造已完工，2026年推进增设安全出口消防改造' },
+    { id: 'gaojing', name: '高井', status: '暂缓开通', note: '53号站，历史未对外开放；西侧设环形灯泡线及黑石头/491国铁联络线（MTR 绘于高井—福寿岭区间，待核）' },
+    { id: 'fushouling', name: '福寿岭', status: '改造中', platformType: 'side', note: '52号站；侧式站台；主体改造已完工但消防未验收，2026年8月招标增设安全出口，开通未定' },
     { id: 'pingguoyuan', name: '苹果园', status: '运营中', transferLines: ['6号线', 'S1线'], note: '2026年5月16日恢复运营，实现1号线、6号线与S1线三线换乘' },
-    { id: 'gucheng', name: '古城', status: '运营中', note: '西侧接轨古城车辆段；2026年5月完成支线接轨施工恢复运营' },
-    { id: 'bajiaoyouleyuan', name: '八角游乐园', status: '停运改造', transferLines: ['1号线支线'], note: '2025年6月起封站改扩建，东侧区间与1号线支线贯通接轨' },
-    { id: 'babaoshan', name: '八宝山', status: '运营中', note: '2026年5月完成支线接轨配合施工恢复运营' },
+    { id: 'gucheng', name: '古城', status: '运营中', platformType: 'side', note: '侧式站台；西侧接轨古城车辆段；2026-02-15 封站、2026-05-16 修旧如故恢复运营' },
+    { id: 'bajiaoyouleyuan', name: '八角游乐园', status: '停运改造', platformType: 'side', transferLines: ['1号线支线'], note: '侧式站台；2025-06-02 封站改扩建两层地下站体，站东约350m与1号线支线接轨，计划2027年5月恢复' },
+    { id: 'babaoshan', name: '八宝山', status: '运营中', note: '2026-02-15 封站、2026-05-16 完成支线接轨配合施工恢复运营' },
     { id: 'yuquanlu', name: '玉泉路', status: '运营中', note: '具备小交路折返条件，支线接轨封站期间曾作西端临时折返站' },
     { id: 'wukesong', name: '五棵松', status: '运营中' },
     { id: 'wanshoulu', name: '万寿路', status: '运营中' },
@@ -409,7 +409,7 @@ const beijingLine1Data: LineDataInput = {
       order: 0,
       radius: 30,
       status: '暂缓开通',
-      note: '高井53号站环形灯泡线，中间引出地铁专用线连接国铁丰沙线三家店站（黑石头/491线）',
+      note: '高井53号站环形灯泡线，中间引出地铁专用线连接国铁丰沙线三家店站（黑石头/491线）；MTR 将灯泡线绘于高井—福寿岭区间，因 throughTrack 出口侧与灯泡线同侧耦合，保留站西口径待核',
       throughTrack: {
         label: '黑石头/491国铁联络线',
         targetLineName: '国铁丰沙线(三家店)',
@@ -418,7 +418,7 @@ const beijingLine1Data: LineDataInput = {
         status: '废弃',
       },
     },
-    { id: 'c_fushouling', kind: 'crossover', stationId: 'fushouling', side: 'east', order: 0, crossoverType: 'down-up', status: '已贯通', note: '福寿岭区间渡线' },
+    { id: 'c_fushouling', kind: 'crossover', stationId: 'fushouling', side: 'west', order: 0, crossoverType: 'double', status: '已贯通', note: 'MTR 图面核实：福寿岭站西（高井侧）交叉渡线' },
     { id: 'c_pingguoyuan', kind: 'crossover', stationId: 'pingguoyuan', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '苹果园西折返交叉渡线' },
     { id: 'c_gucheng', kind: 'crossover', stationId: 'gucheng', side: 'west', order: 0, crossoverType: 'double', status: '运营中', note: '古城车辆段接轨咽喉渡线' },
     { id: 'c_bajiao', kind: 'crossover', stationId: 'bajiaoyouleyuan', side: 'east', order: 0, crossoverType: 'up-down', status: '改造中', note: '支线贯通接轨渡线' },
@@ -490,7 +490,7 @@ const beijingLine2Data: LineDataInput = {
     { id: 'hepingmen', name: '和平门', status: '运营中' },
     { id: 'xuanwumen', name: '宣武门', status: '运营中', transferLines: ['4号线'], note: '换乘 4号线' },
     { id: 'changchunjie', name: '长椿街', status: '运营中' },
-    { id: 'fuxingmen', name: '复兴门', status: '运营中', transferLines: ['1号线'], note: '换乘 1号线；出站换乘19号线太平桥站。站北单渡线，站南通往1号线联络线' },
+    { id: 'fuxingmen', name: '复兴门', status: '运营中', transferLines: ['1号线'], note: '换乘 1号线；出站换乘19号线太平桥站（2022-07-30 起试点虚拟换乘连续计费）。站北单渡线，站南通往1号线联络线' },
     { id: 'fuchengmen', name: '阜成门', status: '运营中' },
   ],
   segments: [
@@ -524,7 +524,7 @@ const beijingLine2Data: LineDataInput = {
     // 西直门西侧（车公庄侧）另有一股尽头线，自内环正线引出并跨越外环。
     { id: 'sid_xizhimen_w', kind: 'siding', stationId: 'xizhimen', side: 'west', order: 0, fromTrack: 'down', direction: 'out-up', sidingType: 'siding', hasBufferStop: true, length: 46, status: '运营中', note: '西直门站西尽头线，接内环正线' },
     // 积水潭西侧（西直门侧）单渡线：内环列车出库后转入内环正线。
-    { id: 'c_jishuitan_w', kind: 'crossover', stationId: 'jishuitan', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '积水潭站西单渡线，配合出入段线出库' },
+    { id: 'c_jishuitan_w', kind: 'crossover', stationId: 'jishuitan', side: 'west', order: 0, crossoverType: 'down-up', status: '运营中', note: '积水潭站西单渡线（展开 /），配合太平湖出入段线出库' },
     { id: 'c_yonghegong_e', kind: 'crossover', stationId: 'yonghegong', side: 'east', order: 0, crossoverType: 'down-up', status: '运营中', note: '雍和宫站东单渡线' },
     // 建国门北侧单渡线（图面朝阳门侧），成环前供二期列车折返。
     { id: 'c_jianguomen_w', kind: 'crossover', stationId: 'jianguomen', side: 'west', order: 0, crossoverType: 'up-down', status: '运营中', note: '建国门站北单渡线，成环前折返用' },
@@ -544,7 +544,7 @@ const beijingLine2Data: LineDataInput = {
       id: 'd_taipinghu',
       name: '太平湖车辆段',
       status: '运营中',
-      note: '位于西直门—积水潭区间北侧地面，两条出入段线分别接西直门（外环出库、内环回库）与积水潭（内环出库、外环回库）',
+      note: '位于西直门—积水潭区间北侧地面。MTR 裁片示西引线接外环（图上股）无跨线、东引线跨外环设断口后接内环并经道岔兼通外环；本模型以双引线模板自图上股引出作示意简化，精确股位待核',
       anchor: { type: 'station', stationId: 'jishuitan', side: 'west', leadType: 'double', ySide: 'up', leadLength: 56, yDistance: 84 },
     },
   ],
@@ -762,8 +762,12 @@ export const SEED_LINES: SeedLine[] = [
     published: true,
     data: LineDataSchema.parse(beijingLine1Data),
     milestones: [
-      { eventDate: '2026-05-16', title: '苹果园站恢复运营', targetType: 'station', targetId: 'pingguoyuan', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202605/t20260516_4653696.html' },
+      { eventDate: '2026-08-01', title: '福寿岭站增设安全出口改造招标', description: '2026年8月发布勘察设计与施工招标计划，为两侧站台各增设1处安全出口通道；实际月份为2026年8月。', targetType: 'station', targetId: 'fushouling', sourceUrl: 'https://m.bjnews.com.cn/detail/1786583499129999.html' },
+      { eventDate: '2026-05-16', title: '苹果园站恢复运营', description: '苹果园、古城、八宝山三站恢复运营，苹果园综合交通枢纽启用，实现1/6/S1三线换乘。', targetType: 'station', targetId: 'pingguoyuan', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202605/t20260516_4653696.html' },
+      { eventDate: '2026-02-15', title: '古城八宝山封站西端缩至玉泉路', description: '配合1号线支线接轨断道施工，古城、八宝山站临时封站，1号线西端终点缩短至玉泉路站。', targetType: 'station', targetId: 'gucheng', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202602/t20260209_4503352.html' },
+      { eventDate: '2026-02-15', title: '1号线支线既有线接轨改造启动', description: '八角游乐园站以东约350米接轨点启动既有线改造，工期约3个半月。', targetType: 'station', targetId: 'bajiaoyouleyuan', sourceUrl: 'https://m.gmw.cn/2026-03/03/content_1304363526.htm' },
       { eventDate: '2025-06-02', title: '八角游乐园站封站改造', targetType: 'station', targetId: 'bajiaoyouleyuan', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202505/t20250524_4097185.html' },
+      { eventDate: '2025-05-29', title: '1号线支线全线车站停车场开工', description: '支线10座车站与王佐停车场全部开工，车站主体结构完成约20%。', targetType: 'line', sourceUrl: 'https://www.beijing.gov.cn/ywdt/gzdt/202505/t20250529_4101271.html' },
       { eventDate: '2021-08-29', title: '1号线与八通线贯通运营', targetType: 'station', targetId: 'sihuidong', sourceUrl: 'https://www.news.cn/politics/2021-08/29/c_1127805400.htm' },
     ],
   },
@@ -798,10 +802,12 @@ export const SEED_LINES: SeedLine[] = [
       { eventDate: '2017-08-20', title: '全线站台门启用', description: '前门、崇文门站台门投用，18座车站半高站台门全部启用。', targetType: 'line', sourceUrl: 'http://paper.people.com.cn/rmrbhwb/html/2017-08/21/content_1799388.htm' },
       { eventDate: '2021-12-31', title: '积水潭站换乘19号线', description: '19号线一期开通，积水潭站启用预留换乘通道。', targetType: 'station', targetId: 'jishuitan', sourceUrl: 'https://m.bjnews.com.cn/detail/164090491714141.html' },
       { eventDate: '2021-12-31', title: '前门站换乘8号线', description: '8号线剩余段金鱼胡同至前门开通，8号线全线贯通。', targetType: 'station', targetId: 'qianmen', sourceUrl: 'https://m.bjnews.com.cn/detail/164090491714141.html' },
+      { eventDate: '2022-07-30', title: '太平桥开通试点复兴门虚拟换乘', description: '19号线北太平庄、平安里、太平桥、景风门开通；太平桥与1/2号线复兴门出站换乘连续计费（虚拟换乘）同日试点。', targetType: 'station', targetId: 'fuxingmen', sourceUrl: 'https://m.bjnews.com.cn/detail/165914655414575.html' },
       { eventDate: '2023-11-25', title: '东四十条封站改造', description: '配合3号线换乘施工封闭约95天；原预留站台改为3号线站厅，另建地下五层新站台。', targetType: 'station', targetId: 'dongsishitiao', sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/tzxx/202311/t20231123_3307995.html' },
       { eventDate: '2024-02-28', title: '东四十条恢复运营', description: '封站改造完成，车站重新启用。', targetType: 'station', targetId: 'dongsishitiao', sourceUrl: 'https://www.bj.chinanews.com.cn/news/2024/0227/93889.html' },
       { eventDate: '2024-12-15', title: '东四十条站换乘3号线', description: '3号线一期开通，东四十条站实现换乘并借3号线完成无障碍进出站。', targetType: 'station', targetId: 'dongsishitiao', sourceUrl: 'https://peking.bjd.com.cn/content/s675d47cee4b06b0a56243b3e.html' },
       { eventDate: '2025-07-01', title: '信号车载系统局部更新', description: '2025年7月启动，涉及10组列车车载设备改造。', targetType: 'line', sourceUrl: 'https://m.bjnews.com.cn/detail/1754487437129262.html' },
+      { eventDate: '2026-02-02', title: '2026年交通行动计划推进2号线加梯', description: '《2026年北京市交通综合治理行动计划》印发，推进1号线、2号线等轨道交通线路加装电扶梯工程（年度计划印发事件）。', targetType: 'line', sourceUrl: 'https://www.beijing.gov.cn/zhengce/zhengcefagui/202602/t20260202_4484508.html' },
     ],
   },
   {

@@ -57,7 +57,7 @@
               :d="item.pathD"
               fill="none"
               stroke="transparent"
-              stroke-width="20"
+              :stroke-width="item.tr.isMainLine ? 14 : 10"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
@@ -312,7 +312,7 @@
             <!-- Outer bypass track cues for 4-track double-island stations without separate passing-loop -->
             <template v-if="st.platformType === 'double-island-4' && !st.hasPassingLoop">
               <path
-                :d="`M ${-st.halfWidth - 12},-10 L ${-st.halfWidth},-26 L ${st.halfWidth},-26 L ${st.halfWidth + 12},-10`"
+                :d="`M ${st.railCapWest ? -st.halfWidth : -st.halfWidth - 12},${st.railCapWest ? -26 : -10} L ${-st.halfWidth},-26 L ${st.halfWidth},-26 ${st.railCapEast ? '' : `L ${st.halfWidth + 12},-10`}`"
                 fill="none"
                 :stroke="getStatusColor(st.status, theme)"
                 stroke-width="2.2"
@@ -321,7 +321,7 @@
                 pointer-events="none"
               />
               <path
-                :d="`M ${-st.halfWidth - 12},10 L ${-st.halfWidth},26 L ${st.halfWidth},26 L ${st.halfWidth + 12},10`"
+                :d="`M ${st.railCapWest ? -st.halfWidth : -st.halfWidth - 12},${st.railCapWest ? 26 : 10} L ${-st.halfWidth},26 L ${st.halfWidth},26 ${st.railCapEast ? '' : `L ${st.halfWidth + 12},10`}`"
                 fill="none"
                 :stroke="getStatusColor(st.status, theme)"
                 stroke-width="2.2"
@@ -575,6 +575,7 @@ let suppressNextCanvasClick = false;
 let latestTargetTransform: ZoomTransform = zoomIdentity;
 let autoShiftedDeltaY = 0;
 let fitRafId: number | null = null;
+let fittedWithZeroContainer = false;
 
 function emitViewport(t: ZoomTransform = currentTransform) {
   const width = containerRef.value?.clientWidth || 800;
@@ -714,6 +715,7 @@ function applyTransform(target: ZoomTransform, animate = true, duration = 300) {
 function fitToView(animate = true) {
   if (!svgRef.value || !containerRef.value || !zoomBehavior) return;
   autoShiftedDeltaY = 0;
+  fittedWithZeroContainer = containerRef.value.clientWidth === 0 || containerRef.value.clientHeight === 0;
   const width = containerRef.value.clientWidth || 800;
   const visibleHeight = getVisibleHeight();
   const b = ir.value.bounds;
@@ -724,7 +726,7 @@ function fitToView(animate = true) {
   const fitScale = Math.min(scaleX, scaleY) * 0.92;
   const scale = Math.max(0.78, Math.min(1.35, fitScale));
 
-  const tx = scale > fitScale
+  const tx = scale > scaleX * 0.92
     ? 48 - b.minX * scale
     : (width - b.width * scale) / 2 - b.minX * scale;
   const ty = (visibleHeight - b.height * scale) / 2 - b.minY * scale;
@@ -752,7 +754,7 @@ function zoomToPoint(wx: number, wy: number, animate = true, insetOverride?: num
   autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
   const visibleHeight = getVisibleHeight(insetOverride);
-  const targetK = Math.max(1.15, currentTransform.k);
+  const targetK = Math.max(1.15, latestTargetTransform.k);
   const tx = width / 2 - wx * targetK;
   const ty = visibleHeight / 2 - wy * targetK;
   applyTransform(zoomIdentity.translate(tx, ty).scale(targetK), animate);
@@ -805,7 +807,7 @@ function panToWorld(wx: number, wy: number) {
   autoShiftedDeltaY = 0;
   const width = containerRef.value.clientWidth || 800;
   const visibleHeight = getVisibleHeight();
-  const k = currentTransform.k;
+  const k = latestTargetTransform.k;
   applyTransform(zoomIdentity.translate(width / 2 - wx * k, visibleHeight / 2 - wy * k).scale(k), false);
 }
 
@@ -942,6 +944,12 @@ onMounted(() => {
       if (el) {
         const width = el.clientWidth;
         const height = getVisibleHeight();
+        if (fittedWithZeroContainer && width > 0 && el.clientHeight > 0) {
+          lastViewportSize = { width, height };
+          fitToView(false);
+          emitViewport();
+          return;
+        }
         // Keep the world point at the visible viewport center fixed across resizes,
         // so shrinking the window never pushes the fitted line out of view.
         if (lastViewportSize && (width !== lastViewportSize.width || height !== lastViewportSize.height)) {

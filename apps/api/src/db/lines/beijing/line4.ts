@@ -8,6 +8,10 @@ import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 // 安河桥北一岛一侧三线、国家图书馆/公益西桥/新宫双岛四线、西红门侧式站台，
 // 中关村/人民大学/新街口/菜市口/高米店北单股折返停车线及远端单线道岔、黄村西大街双股折返停车线及远端双向道岔、
 // 海淀黄庄 10 号线联络线、国家图书馆 9 号线联络线及新宫站北侧立体跨线折返线。
+// 2026-12-17 逐站深审（MTR2.svg layer21/22/37/38/8/20/60 + MTR2.8.0.pdf 裁片 tmp/l4_*.png）：
+// 龙背村/马家堡引线改 customLeadTrackIds 自建（分别接 3 号股道/下行正线、外侧 3/4 股道，马家堡东引线跨正线设断口）；
+// 天宫院正线车挡止于剪刀岔南端、中央双股直连南兆路车辆段（无独立尾轨、无跨线）；
+// 新宫北端内股尽头车挡+剪刀、外股贯通南向，新宫车辆段归 19 号线（见 line19.ts），本线不画。
 const beijingLine4Data: LineDataInput = {
   topology: 'linear',
   directions: { up: 'anheqiaobei', down: 'tiangongyuan', upRail: 'top' },
@@ -90,7 +94,7 @@ const beijingLine4Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['6号线', '19号线'],
-      note: '2009-09-28 开通，2012-12-30 起可换乘 6号线，2021-12-31 起可换乘 19号线',
+      note: '2009-09-28 开通，2012-12-30 起可换乘 6号线，2022-07-30 起可换乘 19号线（19号线平安里站暂缓开通）',
     },
     { id: 'xisi', name: '西四', status: '运营中', platformType: 'island', note: '2009-09-28 开通' },
     {
@@ -155,7 +159,7 @@ const beijingLine4Data: LineDataInput = {
       status: '运营中',
       platformType: 'double-island-4',
       transferLines: ['19号线'],
-      note: '2010-12-30 随大兴线开通，2021-12-31 起可换乘 19号线；地下双岛四线，南侧内股设交叉渡线及尽头车挡、外侧双股汇入南向正线往西红门，北侧外股经立体跨线移至上行侧设双股尽头折返线及渡线',
+      note: '2010-12-30 随大兴线开通，2021-12-31 起可换乘 19号线；地下双岛四线：北来内股正线于站南设交叉渡线及尽头车挡（折返），外侧双股为贯通正线南往西红门；北咽喉内/外股间各设道岔，下行外股北端经立体跨线移至上行侧设尽头折返线并与上行外股设渡线；新宫车辆段属 19号线（站西三引线），本线不画',
     },
     {
       id: 'xihongmen',
@@ -546,7 +550,7 @@ const beijingLine4Data: LineDataInput = {
       hasScissors: true,
       length: 56,
       status: '运营中',
-      note: '天宫院站南侧双股折返线兼南兆路车辆段出入段咽喉（含交叉渡线）',
+      note: '天宫院站南侧双股折返线兼南兆路车辆段出入段线（近端剪刀渡接正线，远端直连车辆段、无车挡）',
     },
     {
       id: 'tail_tiangongyuan_e',
@@ -555,10 +559,11 @@ const beijingLine4Data: LineDataInput = {
       side: 'east',
       order: 1,
       trackCount: 2,
-      length: 68,
+      length: 24,
+      extendPastFacilities: false,
       hasBufferStop: true,
       status: '运营中',
-      note: '天宫院站南端双线尽头尾轨',
+      note: '天宫院站南端正线尽头车挡，止于剪刀岔处（中央双股折返线分岔外方），不外延过折返线',
     },
   ],
   depots: [
@@ -566,48 +571,94 @@ const beijingLine4Data: LineDataInput = {
       id: 'd_longbeicun',
       name: '龙背村停车场',
       status: '运营中',
-      note: '位于海淀区安河桥北站西北侧，由安河桥北站北端 3 号股道及 1 号股道双线引出',
+      note: '位于海淀区安河桥北站西北侧；双引线：西引线自 3 号股道（西侧外股）北端直通，东引线自下行 1 号正线北咽喉道岔引出，两线平行于尾轨车挡外方北延后弯入停车场，不跨正线',
       anchor: {
         type: 'station',
         stationId: 'anheqiaobei',
         side: 'west',
         leadType: 'double',
         ySide: 'down',
-        leadLength: 56,
-        yDistance: 84,
+        customLeadTrackIds: ['ct_anheqiaobei_depot_outer', 'ct_anheqiaobei_depot_main'],
       },
     },
     {
       id: 'd_majiapu',
       name: '马家堡车辆段',
       status: '运营中',
-      note: '位于丰台区公益西桥站西南侧，由公益西桥站南侧外侧 3、4 股道引出并跨过正线（立体交叉）入段',
+      note: '位于丰台区公益西桥站西南侧；双引线自站南外侧 3、4 股道引出：3 号股道引线不跨正线，4 号股道引线立体跨越两股正线（断口）后与西引线并行入段',
       anchor: {
         type: 'station',
         stationId: 'gongyixiqiao',
         side: 'east',
         leadType: 'double',
         ySide: 'down',
-        leadLength: 56,
-        yDistance: 84,
+        customLeadTrackIds: ['ct_gongyixiqiao_depot_w', 'ct_gongyixiqiao_depot_e'],
       },
     },
     {
       id: 'd_nanzhaolu',
       name: '南兆路车辆段',
       status: '运营中',
-      note: '位于大兴区天宫院站南侧，由天宫院站南侧双股交叉渡线中央线引出并跨过下行尾轨入段',
+      note: '位于大兴区天宫院站南侧；出入段线即站南中央双股折返线远端直连（虚线示意），正线车挡止于剪刀岔南端，无独立尾轨、出入段线不跨正线',
       anchor: {
         type: 'facility-end',
         facilityId: 'ct_tiangongyuan_e',
         ySide: 'down',
-        nonConnectingCrossing: true,
         bendLength: 32,
         yDistance: 78,
       },
     },
   ],
   customTracks: [
+    // 龙背村停车场西引线：自 3 号股道（西侧外股）北端平行北延，尾轨车挡外方弯入车场
+    {
+      id: 'ct_anheqiaobei_depot_outer',
+      status: '运营中',
+      note: '龙背村停车场西出入场线：自安河桥北 3 号股道北端引出，不跨正线',
+      points: [
+        { stationId: 'anheqiaobei', dx: -38, trackSlot: 2.6 },
+        { stationId: 'anheqiaobei', dx: -128, trackSlot: 2.6 },
+        { stationId: 'anheqiaobei', dx: -150, trackSlot: 7 },
+        { stationId: 'anheqiaobei', dx: -170, trackSlot: 7 },
+      ],
+    },
+    // 龙背村停车场东引线：自北咽喉 3 号股道与下行正线连接梯线中点引出，夹于两者之间北延
+    {
+      id: 'ct_anheqiaobei_depot_main',
+      status: '运营中',
+      note: '龙背村停车场东出入场线：自北咽喉 3 号股道/下行正线连接梯线中点引出，与西引线平行入段，不跨正线',
+      points: [
+        { stationId: 'anheqiaobei', dx: -46, trackSlot: 1.8 },
+        { stationId: 'anheqiaobei', dx: -128, trackSlot: 1.8 },
+        { stationId: 'anheqiaobei', dx: -150, trackSlot: 7 },
+        { stationId: 'anheqiaobei', dx: -190, trackSlot: 7 },
+      ],
+    },
+    // 马家堡车辆段西引线：自公益西桥站南外侧 3 号股道引出，不跨正线
+    {
+      id: 'ct_gongyixiqiao_depot_w',
+      status: '运营中',
+      note: '马家堡车辆段西出入段线：自公益西桥站南 3 号股道引出，不跨正线',
+      points: [
+        { stationId: 'gongyixiqiao', dx: 38, trackSlot: 2.6 },
+        { stationId: 'gongyixiqiao', dx: 52, trackSlot: 2.6 },
+        { stationId: 'gongyixiqiao', dx: 70, trackSlot: 7 },
+        { stationId: 'gongyixiqiao', dx: 90, trackSlot: 7 },
+      ],
+    },
+    // 马家堡车辆段东引线：自 4 号股道引出，立体跨越两股正线（断口）
+    {
+      id: 'ct_gongyixiqiao_depot_e',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '马家堡车辆段东出入段线：自公益西桥站南 4 号股道引出，立体跨越两股正线入段',
+      points: [
+        { stationId: 'gongyixiqiao', dx: 38, trackSlot: -2.6 },
+        { stationId: 'gongyixiqiao', dx: 52, trackSlot: -2.6 },
+        { stationId: 'gongyixiqiao', dx: 74, trackSlot: 7 },
+        { stationId: 'gongyixiqiao', dx: 96, trackSlot: 7 },
+      ],
+    },
     // 中关村站北侧存车线远端车挡前连接上行（图上股）正线的道岔
     {
       id: 'ct_zhongguancun_w_up_turnout',
@@ -752,30 +803,30 @@ export const beijingLine4: SeedLine = {
   data: LineDataSchema.parse(beijingLine4Data),
   milestones: [
     {
-      eventDate: '2003-12-01',
-      title: '4号线正式开工建设',
-      description: '北京地铁 4 号线工程正式动工，全长 28.2 公里，设 24 座车站。',
-      targetType: 'line',
-      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
-    },
-    {
-      eventDate: '2007-12-08',
-      title: '大兴线正式开工建设',
-      description: '大兴线（公益西桥至天宫院）开工建设，线路全长 21.76 公里，设 11 座新站。',
+      eventDate: '2006-04-12',
+      title: '4号线项目特许协议签署',
+      description: '京港地铁与北京市政府签署《北京地铁四号线项目特许协议》，以特许经营模式建设运营 4 号线。',
       targetType: 'line',
       sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
     },
     {
       eventDate: '2009-05-31',
-      title: '4号线实现试通车',
-      description: '北京地铁 4 号线完成全线联调并启动试通车。',
+      title: '4号线开始全线试车',
+      description: '4 号线 5 月 31 日起全线试车（试通车），预计 6 月 20 日起全线空载试运行。',
       targetType: 'line',
-      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
+      sourceUrl: 'https://news.ifeng.com/mainland/200905/0531_17_1182190.shtml',
     },
     {
       eventDate: '2009-09-28',
       title: '4号线正式开通试运营',
       description: '安河桥北站至公益西桥站开通试运营，由北京京港地铁有限公司特许经营。',
+      targetType: 'line',
+      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
+    },
+    {
+      eventDate: '2009-12-30',
+      title: '大兴线委托运营协议签署',
+      description: '京港地铁与北京轨道交通大兴线投资有限责任公司签署《北京轨道交通大兴线委托运营协议》。',
       targetType: 'line',
       sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
     },
@@ -787,12 +838,59 @@ export const beijingLine4: SeedLine = {
       sourceUrl: 'https://www.mtr.bj.cn/service/line/line-4.html',
     },
     {
+      eventDate: '2012-12-30',
+      title: '平安里、角门西启用6/10号线换乘',
+      description: '随 6号线一期、10号线二期开通，平安里站换乘 6号线、角门西站换乘 10号线。',
+      targetType: 'line',
+      sourceUrl: 'https://www.mtr.bj.cn/article/5d510c13ebb1a36f5ef598e7.html',
+    },
+    {
+      eventDate: '2014-12-28',
+      title: '菜市口站接入7号线换乘',
+      description: '随 7号线开通，菜市口站实现与 7号线换乘。',
+      targetType: 'station',
+      targetId: 'caishikou',
+      sourceUrl: 'https://www.chinanews.com/gn/2014/12-29/6919875.shtml',
+    },
+    {
+      eventDate: '2015-12-26',
+      title: '北京南站接入14号线换乘',
+      description: '随 14号线中段（北京南站—金台路）开通，北京南站实现与 14号线换乘。',
+      targetType: 'station',
+      targetId: 'beijingnanzhan',
+      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-14.html',
+    },
+    {
+      eventDate: '2016-12-31',
+      title: '西苑站接入16号线换乘',
+      description: '随 16号线北段（北安河—西苑）开通，西苑站实现与 16号线换乘。',
+      targetType: 'station',
+      targetId: 'xiyuan',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/160929206715310.html',
+    },
+    {
+      eventDate: '2020-12-31',
+      title: '国家图书馆站接入16号线换乘',
+      description: '随 16号线中段（西苑—甘家口）开通，国家图书馆站成为 4/9/16 三线换乘站。',
+      targetType: 'station',
+      targetId: 'guojiatushuguan',
+      sourceUrl: 'https://zyk.bjhd.gov.cn/ywdt/hdywx/202012/t20201231_4445111.shtml',
+    },
+    {
       eventDate: '2021-12-31',
-      title: '平安里、新宫站接入19号线换乘',
-      description: '随 19号线一期开通，平安里站与新宫站实现与 19号线换乘。',
+      title: '新宫站接入19号线换乘',
+      description: '随 19号线一期首通段开通，新宫站实现与 19号线换乘（平安里站 19号线部分暂缓）。',
       targetType: 'station',
       targetId: 'xingong',
       sourceUrl: 'https://m.bjnews.com.cn/detail/164075551714339.html',
+    },
+    {
+      eventDate: '2022-07-30',
+      title: '平安里站接入19号线换乘',
+      description: '19号线一期剩余 4 站开通，平安里站实现与 19号线换乘。',
+      targetType: 'station',
+      targetId: 'pinganli',
+      sourceUrl: 'https://peking.bjd.com.cn/content/s62f30770e4b073338173261a.html',
     },
     {
       eventDate: '2024-12-15',

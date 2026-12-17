@@ -13,7 +13,7 @@ const beijingLine17Data: LineDataInput = {
       name: '未来科学城北',
       status: '运营中',
       platformType: 'island',
-      note: '北端终点站，2023-12-30 随北段开通；站前设单渡线（down-up /），站后设双股折返停车线（含交叉渡线）及双线尽头尾轨',
+      note: '北端终点站，2023-12-30 随北段开通；站前设单渡线（down-up /），站后设双股折返停车线（含交叉渡线）及双线尽头尾轨（尾轨车挡与折返线车挡平齐）',
     },
     {
       id: 'weilaikexuecheng',
@@ -28,7 +28,7 @@ const beijingLine17Data: LineDataInput = {
       status: '运营中',
       platformType: 'double-island-4',
       transferLines: ['18号线'],
-      note: '2023-12-30 随北段开通，2025-12-27 起换乘 18号线；地下双岛四线车站，站北经双股出入段线及交叉渡线接歇甲村车辆段（另设北向联络线汇入上行正线），站北外侧预留两条尽头支线（北七家方向），站南内侧两股设尽头车挡并经道岔衔接外侧正线',
+      note: '2023-12-30 随北段开通，2025-12-27 起换乘 18号线（站台到站台换乘，无轨道联络）；地下双岛四线车站：MTR 外侧两股为贯通正线、内侧两股（站台间）南端设车挡、北端接北七家方向预留短支线（本图引擎以图外侧股位示意内侧两股）；站北设双股出入段线及咽喉交叉渡线接歇甲村车辆段（另设北向联络线汇入上行正线并设安全线车挡）',
     },
     {
       id: 'qingheying',
@@ -50,7 +50,7 @@ const beijingLine17Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['13号线', '15号线'],
-      note: '换乘 13号线、15号线；北段开通时暂缓，2026-01-31 随望京西交通枢纽正式开通；站南设中央单股折返停车线（南端设车挡并经道岔衔接下行正线）',
+      note: '换乘 13号线、15号线；北段开通时暂缓，2026-01-31 随望京西交通枢纽正式开通；站南设中央单股折返停车线（北端经道岔分别接上、下行正线，南端设车挡）',
     },
     {
       id: 'taiyanggong',
@@ -58,7 +58,7 @@ const beijingLine17Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['10号线'],
-      note: '换乘 10号线；2023-12-30 随北段开通',
+      note: '换乘 10号线；2023-12-30 随北段开通（MTR 图面站南黑色存车线属 10号线，不属本线）',
     },
     {
       id: 'xibahe',
@@ -89,7 +89,7 @@ const beijingLine17Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['6号线', '22号线', '28号线'],
-      note: '换乘 6号线；22号线（平谷线）、28号线（CBD线）在建。2025-12-27 随中段开通',
+      note: '换乘 6号线；22号线（平谷线，东大桥段预计 2029 年）、28号线（CBD线）在建。2025-12-27 随中段开通',
     },
     {
       id: 'yonganli',
@@ -105,7 +105,7 @@ const beijingLine17Data: LineDataInput = {
       status: '暂缓开通',
       platformType: 'island',
       transferLines: ['7号线'],
-      note: '受一体化项目建设时序制约暂缓开通，2025-12-27 中段开通后列车通过不停车，暂无法换乘 7号线；站南设中央单股停车线（南端设车挡并经道岔衔接上行正线）',
+      note: '受马圈公交地铁一体化项目建设时序制约暂缓开通（风亭及 7/17 换乘通道位于项目红线内），2025-12-27 中段开通后列车通过不停车，暂无法换乘 7号线，截至 2026 年底开通时间仍待确定；站南设中央单股停车线（北端接上下行正线，南端设车挡并经道岔衔接上行正线）；站北黑线为 7号线存车线，不属本线',
     },
     {
       id: 'panjiayuanxi',
@@ -158,14 +158,14 @@ const beijingLine17Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['亦庄线'],
-      note: '换乘亦庄线；2021-12-31 随南段开通；站南经双股出入场线及交叉渡线接次渠南停车场',
+      note: '换乘亦庄线；2021-12-31 随南段开通；站南经双股出入场线及咽喉交叉渡线接次渠南停车场（出段线另设两处道岔回接上下行正线）',
     },
     {
       id: 'jiahuihu',
       name: '嘉会湖',
       status: '运营中',
       platformType: 'island',
-      note: '南端终点站，2021-12-31 随南段开通；站前设单渡线（down-up /），站后设双股折返停车线（含交叉渡线）及双线尽头尾轨',
+      note: '南端终点站，2021-12-31 随南段开通；站前设单渡线（down-up /），站后设双股折返停车线（含交叉渡线）及双线尽头尾轨（尾轨车挡与折返线车挡平齐）',
     },
   ],
   segments: buildDoubleSegments([
@@ -202,7 +202,7 @@ const beijingLine17Data: LineDataInput = {
       hasScissors: true,
       length: 76,
       status: '运营中',
-      note: '未来科学城北站站后双股折返停车线（含咽喉交叉渡线）',
+      note: '未来科学城北站站后双股折返停车线（含咽喉交叉渡线，车挡与尾轨车挡平齐）',
     },
     {
       id: 'tail_weilaikexuechengbei_w',
@@ -211,11 +211,11 @@ const beijingLine17Data: LineDataInput = {
       side: 'west',
       order: 1,
       trackCount: 2,
-      length: 76,
+      length: 94,
       hasBufferStop: true,
-      extendPastFacilities: true,
+      extendPastFacilities: false,
       status: '运营中',
-      note: '未来科学城北站站后双线尽头尾轨',
+      note: '未来科学城北站站后双线尽头尾轨（车挡与折返线车挡平齐）',
     },
     {
       id: 'c_weilaikexuechengbei_e',
@@ -251,7 +251,7 @@ const beijingLine17Data: LineDataInput = {
       hasScissors: true,
       length: 76,
       status: '运营中',
-      note: '天通苑东站北侧双股出入段线及咽喉交叉渡线，接歇甲村车辆段',
+      note: '天通苑东站北侧双股出入段线及咽喉交叉渡线（MTR 咽喉道岔分别衔接四股），接歇甲村车辆段',
     },
 
     // 红军营：站北单渡线 (up-down \)
@@ -277,7 +277,7 @@ const beijingLine17Data: LineDataInput = {
       connectFrom: 'both',
       length: 72,
       status: '运营中',
-      note: '望京西站南侧中央单股折返停车线（南端设车挡并经道岔衔接下行正线）',
+      note: '望京西站南侧中央单股折返停车线（北端经道岔分别接上、下行正线，南端设车挡）',
     },
 
     // 西坝河：站北下行侧通往 12号线联络线；站南单渡线 (down-up /)
@@ -295,7 +295,7 @@ const beijingLine17Data: LineDataInput = {
       label: '12号线联络线',
       targetLineName: '12号线',
       status: '运营中',
-      note: '西坝河站北侧下行线引出通往 12号线联络线',
+      note: '西坝河站北侧自下行正线引出通往 12号线联络线（MTR 黑色连线接 12号线上股）',
     },
     {
       id: 'c_xibahe_e',
@@ -335,7 +335,7 @@ const beijingLine17Data: LineDataInput = {
       connectFrom: 'both',
       length: 76,
       status: '运营中',
-      note: '工人体育场站南侧双列位中央停车折返线（停×2，南端设车挡并经道岔衔接上行正线）',
+      note: '工人体育场站南侧双列位中央停车折返线（停×2，北端接上下行正线，南端设车挡并经道岔衔接上行正线）',
     },
 
     // 广渠门外：站南中央单股停车折返线
@@ -349,7 +349,7 @@ const beijingLine17Data: LineDataInput = {
       connectFrom: 'both',
       length: 72,
       status: '运营中',
-      note: '广渠门外站南侧中央单股停车折返线（南端设车挡并经道岔衔接上行正线）',
+      note: '广渠门外站南侧中央单股停车折返线（北端接上下行正线，南端设车挡并经道岔衔接上行正线）',
     },
 
     // 十里河：站南单渡线 (down-up /)
@@ -387,7 +387,7 @@ const beijingLine17Data: LineDataInput = {
       hasScissors: true,
       length: 76,
       status: '运营中',
-      note: '次渠站南侧双股出入场线及咽喉交叉渡线，接次渠南停车场',
+      note: '次渠站南侧双股出入场线及咽喉交叉渡线（出段线另设两处道岔回接上下行正线），接次渠南停车场',
     },
 
     // 嘉会湖：站前单渡线 (down-up /) + 站后双股折返停车线（含交叉渡线）+ 双线尽头尾轨
@@ -411,7 +411,7 @@ const beijingLine17Data: LineDataInput = {
       hasScissors: true,
       length: 76,
       status: '运营中',
-      note: '嘉会湖站站后双股折返停车线（含咽喉交叉渡线）',
+      note: '嘉会湖站站后双股折返停车线（含咽喉交叉渡线，车挡与尾轨车挡平齐）',
     },
     {
       id: 'tail_jiahuihu_e',
@@ -420,11 +420,11 @@ const beijingLine17Data: LineDataInput = {
       side: 'east',
       order: 1,
       trackCount: 2,
-      length: 76,
+      length: 94,
       hasBufferStop: true,
-      extendPastFacilities: true,
+      extendPastFacilities: false,
       status: '运营中',
-      note: '嘉会湖站站后双线尽头尾轨',
+      note: '嘉会湖站站后双线尽头尾轨（车挡与折返线车挡平齐）',
     },
   ],
   depots: [
@@ -458,7 +458,28 @@ const beijingLine17Data: LineDataInput = {
     },
   ],
   customTracks: [
-    // 天通苑东：歇甲村车辆段北向联络线（汇入上行正线）+ 安全侧线 + 站北外侧两条预留尽头支线（北七家方向）
+    // 天通苑东：双岛四线内侧两股（站台间，MTR 2078/2079.5，示意于图上/下外侧股位）+ 站北预留延伸支线
+    {
+      id: 'ct_tiantongyuandong_stub_top',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '天通苑东双岛四线内侧股道（MTR 图面 2078/2079.5，站台之间，本引擎以图外侧股位示意）：站台南端设车挡，北端接北七家方向预留支线',
+      points: [
+        { stationId: 'tiantongyuandong', dx: -42, trackSlot: -2.6 },
+        { stationId: 'tiantongyuandong', dx: 24, trackSlot: -2.6 },
+      ],
+    },
+    {
+      id: 'ct_tiantongyuandong_stub_bottom',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '天通苑东双岛四线内侧股道（MTR 图面 2078/2079.5，站台之间，本引擎以图外侧股位示意）：站台南端设车挡，北端接北七家方向预留支线',
+      points: [
+        { stationId: 'tiantongyuandong', dx: -42, trackSlot: 2.6 },
+        { stationId: 'tiantongyuandong', dx: 24, trackSlot: 2.6 },
+      ],
+    },
+    // 天通苑东：歇甲村车辆段北向联络线（汇入上行正线）+ 安全侧线 + 站北预留延伸支线（北七家方向）
     {
       id: 'ct_tiantongyuandong_depot_conn',
       status: '运营中',
@@ -484,11 +505,11 @@ const beijingLine17Data: LineDataInput = {
       status: '规划中',
       style: 'dashed',
       bufferStopAt: 'end',
-      note: '天通苑东站北端西侧预留延伸支线（北七家方向）',
+      note: '天通苑东站北端预留延伸支线（北七家方向，MTR 图面仅示短断口，SVG 隐藏层有更长预留线）',
       points: [
-        { stationId: 'tiantongyuandong', dx: -19, trackSlot: 2.6 },
-        { stationId: 'tiantongyuandong', dx: -44, trackSlot: 2.6 },
-        { stationId: 'tiantongyuandong', dx: -54, trackSlot: 3.3 },
+        { stationId: 'tiantongyuandong', dx: -42, trackSlot: -2.6 },
+        { stationId: 'tiantongyuandong', dx: -58, trackSlot: -2.6 },
+        { stationId: 'tiantongyuandong', dx: -68, trackSlot: -3.2 },
       ],
     },
     {
@@ -496,21 +517,11 @@ const beijingLine17Data: LineDataInput = {
       status: '规划中',
       style: 'dashed',
       bufferStopAt: 'end',
-      note: '天通苑东站北端西侧预留延伸支线（北七家方向）',
+      note: '天通苑东站北端预留延伸支线（北七家方向，MTR 图面仅示短断口，SVG 隐藏层有更长预留线）',
       points: [
-        { stationId: 'tiantongyuandong', dx: -25, trackSlot: 1.8 },
-        { stationId: 'tiantongyuandong', dx: -42, trackSlot: 1.8 },
-        { stationId: 'tiantongyuandong', dx: -50, trackSlot: 2.5 },
-      ],
-    },
-    // 望京西：南侧停车线南端连接下行（bottom）正线的道岔
-    {
-      id: 'ct_wangjingxi_e_down_turnout',
-      status: '运营中',
-      note: '望京西站南侧中央停车线南端连接下行（西侧）正线的道岔',
-      points: [
-        { stationId: 'wangjingxi', dx: 108, trackSlot: 0 },
-        { stationId: 'wangjingxi', dx: 124, trackSlot: 1 },
+        { stationId: 'tiantongyuandong', dx: -42, trackSlot: 2.6 },
+        { stationId: 'tiantongyuandong', dx: -56, trackSlot: 2.6 },
+        { stationId: 'tiantongyuandong', dx: -66, trackSlot: 3.2 },
       ],
     },
     // 工人体育场：南侧双列位停车线南端连接上行（top）正线的道岔
@@ -527,10 +538,29 @@ const beijingLine17Data: LineDataInput = {
     {
       id: 'ct_guangqumenwai_e_up_turnout',
       status: '运营中',
-      note: '广渠门外站南侧中央停车线南端连接上行（东侧）正线的道岔',
+      note: '广渠门外站南侧中央停车线南端连接上行（东侧）正线的道岔（与车挡平齐）',
       points: [
-        { stationId: 'guangqumenwai', dx: 108, trackSlot: 0 },
-        { stationId: 'guangqumenwai', dx: 124, trackSlot: -1 },
+        { stationId: 'guangqumenwai', dx: 110, trackSlot: 0 },
+        { stationId: 'guangqumenwai', dx: 126, trackSlot: -1 },
+      ],
+    },
+    // 次渠：出入场双股引线咽喉剪刀外方，两股分别以道岔回接上下行正线
+    {
+      id: 'ct_ciqu_e_lead_up_turnout',
+      status: '运营中',
+      note: '次渠站南出入场线上股（内侧）回接上行正线的道岔（MTR 位于咽喉剪刀外方）',
+      points: [
+        { stationId: 'ciqu', dx: 88, trackSlot: -0.35 },
+        { stationId: 'ciqu', dx: 100, trackSlot: -1 },
+      ],
+    },
+    {
+      id: 'ct_ciqu_e_lead_down_turnout',
+      status: '运营中',
+      note: '次渠站南出入场线下股（内侧）回接下行正线的道岔（MTR 位于咽喉剪刀外方）',
+      points: [
+        { stationId: 'ciqu', dx: 86, trackSlot: 0.35 },
+        { stationId: 'ciqu', dx: 98, trackSlot: 1 },
       ],
     },
     // 十八里店（双岛三线）：站内中间股道、北端双股接入道岔及南端车挡与上行连接道岔
@@ -585,18 +615,18 @@ export const beijingLine17: SeedLine = {
   data: LineDataSchema.parse(beijingLine17Data),
   milestones: [
     {
-      eventDate: '2015-12-30',
-      title: '17号线北段率先启动进场施工',
-      description: '全线南北向大运量快线工程于2015年底在未来科学城等区段率先开工。',
+      eventDate: '2015-12-23',
+      title: '17号线工程率先启动进场准备',
+      description: '17号线工程率先完成未来科技城北区站、未来科技城南区站共76800平方米场地围挡封闭，正式开展工程准备工作（12月30日可研报告获市发改委批复）。',
       targetType: 'line',
-      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-17.html',
+      sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/qtzdxmjs/202503/t20250327_4046454.html',
     },
     {
       eventDate: '2021-12-31',
       title: '南段（十里河—嘉会湖）开通试运营',
-      description: '南段7座车站及次渠南停车场率先投入运营，服务亦庄新城与十里河片区。',
+      description: '南段15.8公里、7座车站开通试运营；次渠站换乘亦庄线，十里河站换乘10号线、14号线。',
       targetType: 'line',
-      sourceUrl: 'https://www.mtr.bj.cn/service/line/line-17.html',
+      sourceUrl: 'https://xinwen.bjd.com.cn/content/s61ce6e47e4b0b9f572bcff1f.html',
     },
     {
       eventDate: '2023-12-30',
@@ -608,14 +638,14 @@ export const beijingLine17: SeedLine = {
     {
       eventDate: '2025-12-27',
       title: '中段（工人体育场—十里河）开通暨全线贯通运营',
-      description: '东大桥、永安里、潘家园西3座车站随中段开通实现南北贯通，广渠门外站暂缓开通列车通过不停车。',
+      description: '17号线中段开通，东大桥（换6号线）、永安里（换1号线）、潘家园西3座车站投用，嘉会湖—未来科学城北实现全线贯通（单程约66分钟）；广渠门外站暂缓开通，列车通过不停车。',
       targetType: 'line',
-      sourceUrl: 'https://www.mtr.bj.cn/article/6944ad88525a8d6256b84283.html',
+      sourceUrl: 'https://www.mtr.bj.cn/article/694e5400525a8d6256b84b62.html',
     },
     {
       eventDate: '2026-01-31',
       title: '望京西站正式开通运营',
-      description: '望京西站随望京西交通枢纽启用投入运营，实现13号线、15号线、17号线三线室内地下换乘。',
+      description: '望京西站随望京西交通枢纽同步开通，可换乘13号线、15号线，成为北京地铁第9座三线换乘站；原13—15号线空中换乘天桥同日关闭，改为经17号线站厅地下平层换乘。',
       targetType: 'station',
       targetId: 'wangjingxi',
       sourceUrl: 'https://www.mtr.bj.cn/article/697b49106a97b45630c3c3ef.html',

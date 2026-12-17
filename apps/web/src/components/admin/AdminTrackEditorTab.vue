@@ -527,6 +527,9 @@ function handleCanvasSelect(entity: SelectedEntity) {
   } else if (entity.entityKind === 'depot') {
     const target = draftData.value.depots.find((d) => d.id === entity.entityId);
     if (target) target.status = st;
+  } else if (entity.entityKind === 'custom-track') {
+    const target = draftData.value.customTracks.find((ct) => ct.id === entity.entityId);
+    if (target) target.status = st;
   }
 }
 

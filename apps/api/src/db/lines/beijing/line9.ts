@@ -1,288 +1,500 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 9号线：郭公庄—国家图书馆，13 座车站。
-// 站序按官网 lineStations 接口；上行开往 guojiatushuguan，下行开往 guogongzhuang。
-// 右侧行车，面对画布左→右站序，上行正线位于图下股，upRail = 'bottom'。
+// 北京地铁 9号线（北京市地铁运营有限公司）：郭公庄—国家图书馆，13 座车站，右侧行车。
+// 站序按官网 lineStations（南→北：郭公庄→国家图书馆）；官方上行开往国家图书馆（up: 'guojiatushuguan'），
+// 下行开往郭公庄（down: 'guogongzhuang'），见 BEIJING-DIRECTION-AUDIT（◎ 官网设施标注）。
+// 面对画布左→右站序，北行（上行）居图下股，故 upRail = 'bottom'。
+// 配线逐站对照 .cankao/MTR2.8.0.pdf 有色正线（PDF 色 0.588/0.745/0.043）与接触黑色股道核定（裁片见 tmp/l9_*.png）：
+// 白堆子站东中央单股存车线（远端车挡前回接上行/图下股）；
+// 六里桥站东中央单股存车线（远端回接下行/图上股）及 9/10 号线联络线（自上行/图下股引出）；
+// 丰台东大街站东单渡线（展开 /）；北京西站站北 7/9 号线双向联络线；
+// 郭公庄站北交叉渡线及 9/房山线双向联络线、站南交叉渡线与双股尽头尾轨（车挡）、
+// 郭公庄车辆段两根出入段线自尾轨外侧接出、不跨正线（图面下侧引线站内侧设安全线车挡）；
+// 国家图书馆站北交叉渡线、双股尽头尾轨及 4/9 号线双向联络线。
+// 9/1 军事博物馆、9/6 白石桥南、9/14 七里庄、9/16 丰台南路无物理联络，仅客运换乘。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "guojiatushuguan",
-  "down": "guogongzhuang",
-  "upRail": "bottom"
-},
+  topology: 'linear',
+  directions: { up: 'guojiatushuguan', down: 'guogongzhuang', upRail: 'bottom' },
   stations: [
-  {
-    "id": "guogongzhuang",
-    "name": "郭公庄",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "房山线"
-    ],
-    "note": "地下双岛四线站台；与房山线跨线运营，郭公庄车辆段接轨"
-  },
-  {
-    "id": "fengtaikejiyuan",
-    "name": "丰台科技园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "keyilu",
-    "name": "科怡路",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "fengtainanlu",
-    "name": "丰台南路",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "16号线"
-    ],
-    "note": "2011-12-31 开通；地下岛式站台；换乘 16号线"
-  },
-  {
-    "id": "fengtaidongdajie",
-    "name": "丰台东大街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2012-10-12 开通；地下岛式站台"
-  },
-  {
-    "id": "qilizhuang",
-    "name": "七里庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "14号线"
-    ],
-    "note": "2011-12-31 开通；地下岛式站台；换乘 14号线"
-  },
-  {
-    "id": "liuliqiao",
-    "name": "六里桥",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2011-12-31 开通；地下侧式站台；换乘 10号线"
-  },
-  {
-    "id": "liuliqiaodong",
-    "name": "六里桥东",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "beijingxizhan",
-    "name": "北京西站",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [],
-    "note": "地下双岛四线站台；与7号线、城市副中心线换乘"
-  },
-  {
-    "id": "junshibowuguan",
-    "name": "军事博物馆",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "1号线"
-    ],
-    "note": "2013-12-21 开通；地下岛式站台；换乘 1号线"
-  },
-  {
-    "id": "baiduizi",
-    "name": "白堆子",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2012-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "baishiqiaonan",
-    "name": "白石桥南",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "6号线"
-    ],
-    "note": "2012-12-30 开通；地下岛式站台；换乘 6号线"
-  },
-  {
-    "id": "guojiatushuguan",
-    "name": "国家图书馆",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "4号线",
-      "16号线"
-    ],
-    "note": "地下双岛四线站台；与4号线、16号线换乘"
-  }
-],
+    {
+      id: 'guogongzhuang',
+      name: '郭公庄',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['房山线'],
+      note: '2011-12-31 开通；地下双岛四线站台（9号线内股、房山线外股），与房山线同台换乘并跨线运营；郭公庄车辆段接轨',
+    },
+    {
+      id: 'fengtaikejiyuan',
+      name: '丰台科技园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台',
+    },
+    {
+      id: 'keyilu',
+      name: '科怡路',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台',
+    },
+    {
+      id: 'fengtainanlu',
+      name: '丰台南路',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['16号线'],
+      note: '2011-12-31 开通；地下岛式站台；2022-12-31 起换乘 16号线（两线平行岛式站台，无轨道联络）',
+    },
+    {
+      id: 'fengtaidongdajie',
+      name: '丰台东大街',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2012-10-12 开通（出入口施工影响，晚于南段）；地下岛式站台；站东设单渡线',
+    },
+    {
+      id: 'qilizhuang',
+      name: '七里庄',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['14号线'],
+      note: '2011-12-31 开通；地下岛式站台；2014-02-15 起换乘 14号线（14号线叠落侧式站台，T 形换乘）',
+    },
+    {
+      id: 'liuliqiao',
+      name: '六里桥',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['10号线'],
+      note: '2011-12-31 开通；地下侧式站台；2012-12-30 起换乘 10号线；站东设中央存车线及 9/10 号线联络线',
+    },
+    {
+      id: 'liuliqiaodong',
+      name: '六里桥东',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台',
+    },
+    {
+      id: 'beijingxizhan',
+      name: '北京西站',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['7号线', '城市副中心线'],
+      note: '2011-12-31 开通；地下双岛四线站台（9号线外股、7号线内股）；2014-12-28 起换乘 7号线，2017-12-31 起换乘城市副中心线；接驳国铁北京西站；站北设 7/9 号线联络线',
+    },
+    {
+      id: 'junshibowuguan',
+      name: '军事博物馆',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['1号线'],
+      note: '2013-12-21 开通；地下岛式站台；换乘 1号线',
+    },
+    {
+      id: 'baiduizi',
+      name: '白堆子',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2012-12-30 开通；地下岛式站台；站东设中央存车线',
+    },
+    {
+      id: 'baishiqiaonan',
+      name: '白石桥南',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['6号线'],
+      note: '2012-12-30 开通；地下岛式站台；换乘 6号线',
+    },
+    {
+      id: 'guojiatushuguan',
+      name: '国家图书馆',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['4号线', '16号线'],
+      note: '2012-12-30 开通（9号线北段）；地下双岛四线站台（4号线外股、9号线内股），与 4号线同台换乘；2020-12-31 起换乘 16号线；站北设 4/9 号线双向联络线',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "guogongzhuang",
-  "fengtaikejiyuan",
-  "运营中",
-  100
-],
-      [
-  "fengtaikejiyuan",
-  "keyilu",
-  "运营中",
-  100
-],
-      [
-  "keyilu",
-  "fengtainanlu",
-  "运营中",
-  100
-],
-      [
-  "fengtainanlu",
-  "fengtaidongdajie",
-  "运营中",
-  100
-],
-      [
-  "fengtaidongdajie",
-  "qilizhuang",
-  "运营中",
-  100
-],
-      [
-  "qilizhuang",
-  "liuliqiao",
-  "运营中",
-  100
-],
-      [
-  "liuliqiao",
-  "liuliqiaodong",
-  "运营中",
-  100
-],
-      [
-  "liuliqiaodong",
-  "beijingxizhan",
-  "运营中",
-  100
-],
-      [
-  "beijingxizhan",
-  "junshibowuguan",
-  "运营中",
-  100
-],
-      [
-  "junshibowuguan",
-  "baiduizi",
-  "运营中",
-  100
-],
-      [
-  "baiduizi",
-  "baishiqiaonan",
-  "运营中",
-  100
-],
-      [
-  "baishiqiaonan",
-  "guojiatushuguan",
-  "运营中",
-  100
-],
+      ['guogongzhuang', 'fengtaikejiyuan', '运营中', 100],
+      ['fengtaikejiyuan', 'keyilu', '运营中', 100],
+      ['keyilu', 'fengtainanlu', '运营中', 100],
+      ['fengtainanlu', 'fengtaidongdajie', '运营中', 100],
+      ['fengtaidongdajie', 'qilizhuang', '运营中', 100],
+      ['qilizhuang', 'liuliqiao', '运营中', 100],
+      ['liuliqiao', 'liuliqiaodong', '运营中', 100],
+      ['liuliqiaodong', 'beijingxizhan', '运营中', 100],
+      ['beijingxizhan', 'junshibowuguan', '运营中', 100],
+      ['junshibowuguan', 'baiduizi', '运营中', 100],
+      ['baiduizi', 'baishiqiaonan', '运营中', 100],
+      ['baishiqiaonan', 'guojiatushuguan', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_guogongzhuang_w",
-    "kind": "crossover",
-    "stationId": "guogongzhuang",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_guogongzhuang_w",
-    "kind": "tail-track",
-    "stationId": "guogongzhuang",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": false,
-    "targetLineName": "房山线",
-    "note": "郭公庄站与房山线跨线贯通直连"
-  },
-  {
-    "id": "fac_c_guojiatushuguan_e",
-    "kind": "crossover",
-    "stationId": "guojiatushuguan",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_guojiatushuguan_e",
-    "kind": "tail-track",
-    "stationId": "guojiatushuguan",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 郭公庄站南（图面西侧）：站后交叉渡线 + 双股尽头尾轨（车挡）
+    {
+      id: 'fac_c_guogongzhuang_w',
+      kind: 'crossover',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '郭公庄站南（图面西侧）咽喉交叉渡线',
+    },
+    {
+      id: 'fac_tail_guogongzhuang_w',
+      kind: 'tail-track',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '9号线南端双股尽头尾轨，尽头设车挡；与房山线跨线运营经站北联络线衔接',
+    },
+    // 郭公庄站北（图面东侧）：咽喉交叉渡线 + 9/房山线双向联络线
+    {
+      id: 'fac_c_guogongzhuang_e',
+      kind: 'crossover',
+      stationId: 'guogongzhuang',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '郭公庄站北（图面东侧）咽喉交叉渡线',
+    },
+    {
+      id: 'sid_guogongzhuang_fangshan_up',
+      kind: 'siding',
+      stationId: 'guogongzhuang',
+      side: 'east',
+      order: 1,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '房山线',
+      length: 18,
+      status: '运营中',
+      note: '郭公庄站北 9号线上股（图面上股、下行）与房山线外股联络线，跨线运营',
+    },
+    {
+      id: 'sid_guogongzhuang_fangshan_down',
+      kind: 'siding',
+      stationId: 'guogongzhuang',
+      side: 'east',
+      order: 2,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '房山线',
+      length: 18,
+      status: '运营中',
+      note: '郭公庄站北 9号线下股（图面下股、上行）与房山线外股联络线，跨线运营',
+    },
+    // 丰台东大街站东（图面北侧）：单渡线（展开为 /）
+    {
+      id: 'c_fengtaidongdajie_e',
+      kind: 'crossover',
+      stationId: 'fengtaidongdajie',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '丰台东大街站东（图面北侧、七里庄方向）单渡线（MTR 黑色股道跨接图面上股与图面下股，展开为 /）',
+    },
+    // 六里桥站东（图面东北）：中央单股存车线（远端回接图面上股）+ 9/10 号线联络线
+    {
+      id: 'ct_liuliqiao_e',
+      kind: 'center-track',
+      stationId: 'liuliqiao',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 66,
+      status: '运营中',
+      note: '六里桥站东（图面东北）中央单股存车线：近站端双向接正线，远端设车挡并回接图面上股（下行）正线',
+    },
+    {
+      id: 'sid_liuliqiao_10',
+      kind: 'siding',
+      stationId: 'liuliqiao',
+      side: 'east',
+      order: 1,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '10号线',
+      length: 40,
+      status: '运营中',
+      note: '六里桥站东 9/10 号线联络线，自图面下股（上行）正线向图面下方引向 10号线',
+    },
+    // 北京西站站北（图面东侧）：7/9 号线双向联络线（7号线自身剪刀及尾轨见 line7）
+    {
+      id: 'sid_beijingxizhan_7_up',
+      kind: 'siding',
+      stationId: 'beijingxizhan',
+      side: 'east',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '7号线',
+      length: 14,
+      status: '运营中',
+      note: '北京西站站北 9号线上股（图面上股、下行）与 7号线联络线',
+    },
+    {
+      id: 'sid_beijingxizhan_7_down',
+      kind: 'siding',
+      stationId: 'beijingxizhan',
+      side: 'east',
+      order: 1,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '7号线',
+      length: 14,
+      status: '运营中',
+      note: '北京西站站北 9号线下股（图面下股、上行）与 7号线联络线',
+    },
+    // 白堆子站东（图面北侧、白石桥南方向）：中央单股存车线（远端回接图面下股）
+    {
+      id: 'ct_baiduizi_e',
+      kind: 'center-track',
+      stationId: 'baiduizi',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 66,
+      status: '运营中',
+      note: '白堆子站东（图面北侧、白石桥南方向）中央单股存车线：近站端双向接正线，远端设车挡并回接图面下股（上行）正线',
+    },
+    // 国家图书馆站北（图面东侧）：交叉渡线 + 4/9 号线双向联络线 + 双股尽头尾轨
+    {
+      id: 'fac_c_guojiatushuguan_e',
+      kind: 'crossover',
+      stationId: 'guojiatushuguan',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '国家图书馆站北（图面东侧）咽喉交叉渡线',
+    },
+    {
+      id: 'sid_guojiatushuguan_4_up',
+      kind: 'siding',
+      stationId: 'guojiatushuguan',
+      side: 'east',
+      order: 1,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '4号线',
+      length: 14,
+      status: '运营中',
+      note: '国家图书馆站北 9号线上股（图面上股、下行）与 4号线双向联络线',
+    },
+    {
+      id: 'sid_guojiatushuguan_4_down',
+      kind: 'siding',
+      stationId: 'guojiatushuguan',
+      side: 'east',
+      order: 2,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '4号线',
+      length: 14,
+      status: '运营中',
+      note: '国家图书馆站北 9号线下股（图面下股、上行）与 4号线双向联络线',
+    },
+    {
+      id: 'fac_tail_guojiatushuguan_e',
+      kind: 'tail-track',
+      stationId: 'guojiatushuguan',
+      side: 'east',
+      order: 3,
+      trackCount: 2,
+      length: 140,
+      extendPastFacilities: false,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '9号线北端双股尽头尾轨，尽头设车挡（位于 4/9 号线联络道岔外侧）',
+    },
+  ],
   depots: [
-  {
-    "id": "d_guogongzhuang",
-    "name": "郭公庄车辆段",
-    "status": "运营中",
-    "note": "郭公庄站南侧接轨；房山线跨线车借用停放",
-    "anchor": {
-      "type": "station",
-      "stationId": "guogongzhuang",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "down",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_guogongzhuang',
+      name: '郭公庄车辆段',
+      status: '运营中',
+      note: '位于郭公庄站西侧（图面南侧）；两根出入段线自郭公庄站西咽喉双股尽头尾轨外侧接出，不跨正线；图面下侧引线站内侧设安全线车挡',
+      anchor: {
+        type: 'station',
+        stationId: 'guogongzhuang',
+        side: 'west',
+        leadType: 'double',
+        ySide: 'down',
+        customLeadTrackIds: ['ct_guogongzhuang_depot_top', 'ct_guogongzhuang_depot_bottom'],
+      },
+    },
+  ],
+  customTracks: [
+    // 白堆子站东存车线远端车挡前回接图面下股（上行）正线
+    {
+      id: 'ct_baiduizi_e_up_turnout',
+      status: '运营中',
+      note: '白堆子站东存车线远端车挡前回接图面下股（上行）正线的道岔',
+      points: [
+        { stationId: 'baiduizi', dx: 102, trackSlot: 0 },
+        { stationId: 'baiduizi', dx: 118, trackSlot: 1 },
+      ],
+    },
+    // 六里桥站东存车线远端车挡前回接图面上股（下行）正线
+    {
+      id: 'ct_liuliqiao_e_down_turnout',
+      status: '运营中',
+      note: '六里桥站东存车线远端车挡前回接图面上股（下行）正线的道岔',
+      points: [
+        { stationId: 'liuliqiao', dx: 102, trackSlot: 0 },
+        { stationId: 'liuliqiao', dx: 118, trackSlot: -1 },
+      ],
+    },
+    // 郭公庄车辆段图面上侧（西侧）出入段线：自图面上股尾轨分出，沿尾轨外侧接出后弯入车场
+    {
+      id: 'ct_guogongzhuang_depot_top',
+      status: '运营中',
+      note: '郭公庄车辆段图面上侧（西侧）出入段线：自 9号线图面上股（下行）尾轨分出，沿尾轨外侧接出后弯入车场',
+      points: [
+        { stationId: 'guogongzhuang', dx: -64, trackSlot: -1 },
+        { stationId: 'guogongzhuang', dx: -78, trackSlot: -2 },
+        { stationId: 'guogongzhuang', dx: -116, trackSlot: -2 },
+        { stationId: 'guogongzhuang', dx: -150, trackSlot: 8 },
+      ],
+    },
+    // 郭公庄车辆段图面下侧（东侧）出入段线：北端安全线车挡，尾轨外侧接出后弯入车场
+    {
+      id: 'ct_guogongzhuang_depot_bottom',
+      status: '运营中',
+      bufferStopAt: 'start',
+      note: '郭公庄车辆段图面下侧（东侧）出入段线：站内侧设安全线车挡，自 9号线图面下股（上行）尾轨外侧接出后弯入车场',
+      points: [
+        { stationId: 'guogongzhuang', dx: -58, trackSlot: 2 },
+        { stationId: 'guogongzhuang', dx: -78, trackSlot: 2 },
+        { stationId: 'guogongzhuang', dx: -114, trackSlot: 2 },
+        { stationId: 'guogongzhuang', dx: -132, trackSlot: 8 },
+      ],
+    },
+    // 郭公庄站下图下股尾轨道岔接入车辆段下侧出入段线
+    {
+      id: 'ct_guogongzhuang_depot_bottom_turnout',
+      status: '运营中',
+      note: '9号线图面下股（上行）尾轨接出郭公庄车辆段下侧出入段线的道岔',
+      points: [
+        { stationId: 'guogongzhuang', dx: -64, trackSlot: 1 },
+        { stationId: 'guogongzhuang', dx: -78, trackSlot: 2 },
+      ],
+    },
+  ],
 };
 
 export const beijingLine9: SeedLine = {
   cityCode: 'beijing',
-  code: "line9",
-  name: "9号线",
-  lineColor: "#97D700",
+  code: 'line9',
+  name: '9号线',
+  lineColor: '#97D700',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2011-12-31",
-    "title": "9号线南段开通试运营",
-    "description": "郭公庄至北京西站段开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://jtgl.beijing.gov.cn/jgj/jgxx/94246/mtlj/152916/index.html"
-  }
-],
+    {
+      eventDate: '2007-06-02',
+      title: '9号线工程开工仪式举行',
+      description: '9号线怡海花园站开工仪式举行，工程进入建设阶段。',
+      targetType: 'line',
+      sourceUrl: 'https://www.chinametro.net/index.php?m=mobilenewscon&id=539&aid=7472',
+    },
+    {
+      eventDate: '2011-12-31',
+      title: '9号线南段开通试运营',
+      description: '郭公庄至北京西站段（含房山线剩余段大葆台—郭公庄）开通试运营，丰台东大街站暂缓开通。',
+      targetType: 'line',
+      sourceUrl: 'https://jtgl.beijing.gov.cn/jgj/jgxx/94246/mtlj/152916/index.html',
+    },
+    {
+      eventDate: '2012-10-12',
+      title: '丰台东大街站开通',
+      description: '因出入口施工推迟的丰台东大街站正式开通，9号线南段 9 座车站全部投入运营。',
+      targetType: 'station',
+      targetId: 'fengtaidongdajie',
+      sourceUrl: 'https://www.haiwainet.cn/n/2012/1012/c233308-17574036.html',
+    },
+    {
+      eventDate: '2012-12-30',
+      title: '9号线北段开通试运营',
+      description: '白堆子、白石桥南、国家图书馆站开通，国家图书馆站换乘 4号线、白石桥南站换乘 6号线；军事博物馆站暂缓开通。',
+      targetType: 'line',
+      sourceUrl: 'https://paper.people.com.cn/rmrbhwb/html/2012-12/31/content_1167408.htm',
+    },
+    {
+      eventDate: '2013-12-21',
+      title: '军事博物馆站启用并换乘1号线',
+      description: '9号线军事博物馆站及 1/9 号线换乘通道开通，9号线实现全线贯通运营。',
+      targetType: 'station',
+      targetId: 'junshibowuguan',
+      sourceUrl: 'https://www.chinanews.com.cn/auto/2013/12-22/5648055.shtml',
+    },
+    {
+      eventDate: '2014-02-15',
+      title: '七里庄站启用换乘14号线',
+      description: '14号线七里庄站开通，与 9号线实现 T 形换乘。',
+      targetType: 'station',
+      targetId: 'qilizhuang',
+      sourceUrl: 'https://www.chinanews.com/sh/2014/02-14/5837032.shtml',
+    },
+    {
+      eventDate: '2014-12-28',
+      title: '北京西站接入7号线换乘',
+      description: '7号线一期开通试运营，北京西站实现与 9号线换乘。',
+      targetType: 'station',
+      targetId: 'beijingxizhan',
+      sourceUrl: 'https://jtgl.beijing.gov.cn/jgj/jgxx/94246/95332/347962/index.html',
+    },
+    {
+      eventDate: '2017-12-31',
+      title: '北京西站接入城市副中心线',
+      description: '北京市郊铁路城市副中心线开通运营，北京西站可与地铁接驳换乘。',
+      targetType: 'station',
+      targetId: 'beijingxizhan',
+      sourceUrl: 'https://www.xinhuanet.com/politics/2019-03/09/c_1124214245.htm',
+    },
+    {
+      eventDate: '2020-12-31',
+      title: '国家图书馆站接入16号线换乘',
+      description: '16号线中段开通试运营，国家图书馆站实现 4/9/16 号线三线换乘。',
+      targetType: 'station',
+      targetId: 'guojiatushuguan',
+      sourceUrl: 'https://xinwen.bjd.com.cn/content/s5fec830ae4b02f6bb417194b.html',
+    },
+    {
+      eventDate: '2022-12-31',
+      title: '丰台南路站接入16号线换乘',
+      description: '16号线南段开通试运营，丰台南路站实现与 9号线换乘。',
+      targetType: 'station',
+      targetId: 'fengtainanlu',
+      sourceUrl: 'https://peking.bjd.com.cn/content/s63aee2d9e4b0fb99eeb2cd39.html',
+    },
+  ],
 };

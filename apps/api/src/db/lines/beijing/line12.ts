@@ -1,410 +1,533 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 12号线：四季青桥—东坝北，20 座车站。
-// 站序按官网 lineStations 接口；上行开往 dongbabei，下行开往 sijiqingqiao。
-// 右侧行车，面对画布左→右站序，上行正线位于图下股，upRail = 'bottom'。
+// 北京地铁12号线：四季青桥—东坝北，20 座车站，右侧行车。
+// 站序按官网 lineStations（自西向东：四季青桥→东坝北）；官方上行开往东坝北（up: 'dongbabei'），
+// 下行开往四季青桥（down: 'sijiqingqiao'），见 BEIJING-DIRECTION-AUDIT（◎ 官网东坝北设施标注）。
+// 面对画布左→右站序，东行（上行）居图下股，故 upRail = 'bottom'。
+// 配线逐站对照 .cankao/MTR2.8.0.pdf 有色正线与接触黑色股道核定（裁片见 tmp/l12_*.png）：
+// 四季青桥站东单渡线（/）、站西剪刀渡线+双股尽头尾轨（外方预留双股联络线通往田村停车场，未施工）；
+// 大钟寺站西、安华桥站东、三元桥站东中央单股存车线（远端设车挡并经道岔回接正线）；
+// 西坝河站西 12/17 号线联络线；驼房营站西单渡线（\）；
+// 东坝北双岛四线（3号线外股、12号线内股，与3号线同台换乘）；
+// 东坝北站西跨3号线联络侧线；站东剪刀渡线、双股尽头尾轨，站东咽喉自图下股经剪刀接3号线东端尾轨及东坝车辆段外引线；
+// 东坝车辆段与3号线共享，双引线自东坝西站东上下股正线引出，下股引线跨上股正线处为无道岔立交断口。
+// 12号线与4/5/8/10/13/昌平/16/17/19/首都机场线均为客运换乘，无物理联络；
+// 东坝北同台换乘3号线，站西另设跨线联络；大钟寺站内换乘通道暂缓、高家园14号线站体仍暂缓开通。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "dongbabei",
-  "down": "sijiqingqiao",
-  "upRail": "bottom"
-},
+  topology: 'linear',
+  directions: { up: 'dongbabei', down: 'sijiqingqiao', upRail: 'bottom' },
   stations: [
-  {
-    "id": "sijiqingqiao",
-    "name": "四季青桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "西端终点；田村停车场接轨"
-  },
-  {
-    "id": "landianchang",
-    "name": "蓝靛厂",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下岛式站台"
-  },
-  {
-    "id": "changchunqiao",
-    "name": "长春桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 10号线"
-  },
-  {
-    "id": "suzhouqiao",
-    "name": "苏州桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "16号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 16号线"
-  },
-  {
-    "id": "renmindaxue",
-    "name": "人民大学",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "4号线"
-    ],
-    "note": "地下分离岛式站台"
-  },
-  {
-    "id": "dazhongsi",
-    "name": "大钟寺",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "13号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 13号线"
-  },
-  {
-    "id": "jimenqiao",
-    "name": "蓟门桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "昌平线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 昌平线"
-  },
-  {
-    "id": "beitaipingzhuang",
-    "name": "北太平庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "19号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 19号线"
-  },
-  {
-    "id": "madianqiao",
-    "name": "马甸桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下岛式站台"
-  },
-  {
-    "id": "anhuaqiao",
-    "name": "安华桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "8号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 8号线"
-  },
-  {
-    "id": "anzhenqiao",
-    "name": "安贞桥",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "地下分离岛式站台"
-  },
-  {
-    "id": "hepingxiqiao",
-    "name": "和平西桥",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "5号线"
-    ],
-    "note": "地下分离岛式站台"
-  },
-  {
-    "id": "guangximen",
-    "name": "光熙门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "13号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 13号线"
-  },
-  {
-    "id": "xibahe",
-    "name": "西坝河",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "17号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 17号线"
-  },
-  {
-    "id": "sanyuanqiao",
-    "name": "三元桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线",
-      "首都机场线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 10号线、首都机场线"
-  },
-  {
-    "id": "jiangtaixi",
-    "name": "将台西",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下岛式站台"
-  },
-  {
-    "id": "gaojiayuan",
-    "name": "高家园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "14号线"
-    ],
-    "note": "2024-12-15 开通；地下岛式站台；换乘 14号线"
-  },
-  {
-    "id": "tuofangying",
-    "name": "驼房营",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下侧式站台"
-  },
-  {
-    "id": "dongbaxi",
-    "name": "东坝西",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下岛式站台"
-  },
-  {
-    "id": "dongbabei",
-    "name": "东坝北",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "3号线"
-    ],
-    "note": "地下双岛四线站台，与3号线同台换乘；东坝车辆段接轨"
-  }
-],
+    {
+      id: 'sijiqingqiao',
+      name: '四季青桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台；西端终点；站东设单渡线（/），站西设剪刀渡线与双股尽头尾轨；尾轨外方预留双股联络线通往田村停车场（未施工）',
+    },
+    {
+      id: 'landianchang',
+      name: '蓝靛厂',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台',
+    },
+    {
+      id: 'changchunqiao',
+      name: '长春桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 10号线',
+    },
+    {
+      id: 'suzhouqiao',
+      name: '苏州桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['16号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 16号线',
+    },
+    {
+      id: 'renmindaxue',
+      name: '人民大学',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['4号线'],
+      note: '2024-12-15 开通；地下分离岛式站台；换乘 4号线',
+    },
+    {
+      id: 'dazhongsi',
+      name: '大钟寺',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['13号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 13号线（站内换乘通道暂缓开通，开通初期需出站换乘、虚拟连续计费，通道随13号线扩编8编组工程实施）；站西设中央单股存车线',
+    },
+    {
+      id: 'jimenqiao',
+      name: '蓟门桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['昌平线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 昌平线（昌平线南延剩余段同批开通）',
+    },
+    {
+      id: 'beitaipingzhuang',
+      name: '北太平庄',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['19号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 19号线',
+    },
+    {
+      id: 'madianqiao',
+      name: '马甸桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台',
+    },
+    {
+      id: 'anhuaqiao',
+      name: '安华桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['8号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 8号线；站东设中央单股存车线',
+    },
+    {
+      id: 'anzhenqiao',
+      name: '安贞桥',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2024-12-15 开通；地下分离岛式站台',
+    },
+    {
+      id: 'hepingxiqiao',
+      name: '和平西桥',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['5号线'],
+      note: '2024-12-15 开通；地下分离岛式站台；换乘 5号线',
+    },
+    {
+      id: 'guangximen',
+      name: '光熙门',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['13号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 13号线',
+    },
+    {
+      id: 'xibahe',
+      name: '西坝河',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['17号线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 17号线；站西设通往17号线联络线',
+    },
+    {
+      id: 'sanyuanqiao',
+      name: '三元桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线', '首都机场线'],
+      note: '2024-12-15 开通；地下岛式站台；换乘 10号线、首都机场线；站东设中央单股存车线（两端经道岔接正线、远端车挡）',
+    },
+    {
+      id: 'jiangtaixi',
+      name: '将台西',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台',
+    },
+    {
+      id: 'gaojiayuan',
+      name: '高家园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['14号线'],
+      note: '2024-12-15 开通；地下岛式站台；14号线高家园站受拆迁及地质原因仍暂缓开通（列车通过不停车），目前无法换乘；换乘通道由12号线代建',
+    },
+    {
+      id: 'tuofangying',
+      name: '驼房营',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台；站西设单渡线（\\）',
+    },
+    {
+      id: 'dongbaxi',
+      name: '东坝西',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台；站东设东坝车辆段双引线（与3号线共享基地）',
+    },
+    {
+      id: 'dongbabei',
+      name: '东坝北',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['3号线'],
+      note: '2024-12-15 开通；地下双岛四线（3号线外股、12号线内股），与3号线同台换乘；两线东端终点；站西设3/12号线跨线联络侧线，站东设剪刀渡线与双股尽头尾轨，站东咽喉自图下股经剪刀接3号线东端尾轨及东坝车辆段外引线',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "sijiqingqiao",
-  "landianchang",
-  "运营中",
-  100
-],
-      [
-  "landianchang",
-  "changchunqiao",
-  "运营中",
-  100
-],
-      [
-  "changchunqiao",
-  "suzhouqiao",
-  "运营中",
-  100
-],
-      [
-  "suzhouqiao",
-  "renmindaxue",
-  "运营中",
-  100
-],
-      [
-  "renmindaxue",
-  "dazhongsi",
-  "运营中",
-  100
-],
-      [
-  "dazhongsi",
-  "jimenqiao",
-  "运营中",
-  100
-],
-      [
-  "jimenqiao",
-  "beitaipingzhuang",
-  "运营中",
-  100
-],
-      [
-  "beitaipingzhuang",
-  "madianqiao",
-  "运营中",
-  100
-],
-      [
-  "madianqiao",
-  "anhuaqiao",
-  "运营中",
-  100
-],
-      [
-  "anhuaqiao",
-  "anzhenqiao",
-  "运营中",
-  100
-],
-      [
-  "anzhenqiao",
-  "hepingxiqiao",
-  "运营中",
-  100
-],
-      [
-  "hepingxiqiao",
-  "guangximen",
-  "运营中",
-  100
-],
-      [
-  "guangximen",
-  "xibahe",
-  "运营中",
-  100
-],
-      [
-  "xibahe",
-  "sanyuanqiao",
-  "运营中",
-  100
-],
-      [
-  "sanyuanqiao",
-  "jiangtaixi",
-  "运营中",
-  100
-],
-      [
-  "jiangtaixi",
-  "gaojiayuan",
-  "运营中",
-  100
-],
-      [
-  "gaojiayuan",
-  "tuofangying",
-  "运营中",
-  100
-],
-      [
-  "tuofangying",
-  "dongbaxi",
-  "运营中",
-  100
-],
-      [
-  "dongbaxi",
-  "dongbabei",
-  "运营中",
-  100
-],
+      ['sijiqingqiao', 'landianchang', '运营中', 100],
+      ['landianchang', 'changchunqiao', '运营中', 100],
+      ['changchunqiao', 'suzhouqiao', '运营中', 100],
+      ['suzhouqiao', 'renmindaxue', '运营中', 100],
+      ['renmindaxue', 'dazhongsi', '运营中', 100],
+      ['dazhongsi', 'jimenqiao', '运营中', 100],
+      ['jimenqiao', 'beitaipingzhuang', '运营中', 100],
+      ['beitaipingzhuang', 'madianqiao', '运营中', 100],
+      ['madianqiao', 'anhuaqiao', '运营中', 100],
+      ['anhuaqiao', 'anzhenqiao', '运营中', 100],
+      ['anzhenqiao', 'hepingxiqiao', '运营中', 100],
+      ['hepingxiqiao', 'guangximen', '运营中', 100],
+      ['guangximen', 'xibahe', '运营中', 100],
+      ['xibahe', 'sanyuanqiao', '运营中', 100],
+      ['sanyuanqiao', 'jiangtaixi', '运营中', 100],
+      ['jiangtaixi', 'gaojiayuan', '运营中', 100],
+      ['gaojiayuan', 'tuofangying', '运营中', 100],
+      ['tuofangying', 'dongbaxi', '运营中', 100],
+      ['dongbaxi', 'dongbabei', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_sijiqingqiao_w",
-    "kind": "crossover",
-    "stationId": "sijiqingqiao",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_sijiqingqiao_w",
-    "kind": "tail-track",
-    "stationId": "sijiqingqiao",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_dongbabei12_e",
-    "kind": "crossover",
-    "stationId": "dongbabei",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_dongbabei12_e",
-    "kind": "tail-track",
-    "stationId": "dongbabei",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 四季青桥：站东单渡线（/）与站西剪刀渡线+双股尽头尾轨
+    {
+      id: 'fac_c_sijiqingqiao_e',
+      kind: 'crossover',
+      stationId: 'sijiqingqiao',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '四季青桥站东（往蓝靛厂方向）单渡线，展开 /',
+    },
+    {
+      id: 'fac_c_sijiqingqiao_w',
+      kind: 'crossover',
+      stationId: 'sijiqingqiao',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '四季青桥站西咽喉交叉渡线（接双股尽头尾轨），MTR 黑色 X 可核',
+    },
+    {
+      id: 'fac_tail_sijiqingqiao_w',
+      kind: 'tail-track',
+      stationId: 'sijiqingqiao',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '站西双股尽头尾轨，尽头设车挡；尾轨外方为预留联络线通往田村停车场',
+    },
+    // 大钟寺：站西中央单股存车线（远端回接图下股正线）
+    {
+      id: 'ct_dazhongsi_w',
+      kind: 'center-track',
+      stationId: 'dazhongsi',
+      side: 'west',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 66,
+      status: '运营中',
+      note: '大钟寺站西中央单股存车线：东端双向接正线，西端尽头车挡，远端道岔回接图下股（上行）正线',
+    },
+    // 安华桥：站东中央单股存车线（远端回接图上股正线）
+    {
+      id: 'ct_anhuaqiao_e',
+      kind: 'center-track',
+      stationId: 'anhuaqiao',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 66,
+      status: '运营中',
+      note: '安华桥站东中央单股存车线：西端双向接正线，东端尽头车挡，远端道岔回接图上股（下行）正线',
+    },
+    // 西坝河：站西 12/17 号线联络线
+    {
+      id: 'sid_xibahe_17',
+      kind: 'siding',
+      stationId: 'xibahe',
+      side: 'west',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'toward-station',
+      sidingType: 'connecting',
+      length: 42,
+      label: '17号线联络线',
+      targetLineName: '17号线',
+      status: '运营中',
+      note: '西坝河站西自图上股正线引出通往17号线联络线（MTR 黑色斜线自 (4403,4533) 接17号线）',
+    },
+    // 三元桥：站东中央单股存车线（远端分别回接上下股正线）
+    {
+      id: 'ct_sanyuanqiao_e',
+      kind: 'center-track',
+      stationId: 'sanyuanqiao',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 66,
+      status: '运营中',
+      note: '三元桥站东中央单股存车线：西端双向接正线，东端车挡前经道岔分别回接上下股正线',
+    },
+    // 驼房营：站西单渡线（展开 \）
+    {
+      id: 'fac_c_tuofangying_w',
+      kind: 'crossover',
+      stationId: 'tuofangying',
+      side: 'west',
+      order: 0,
+      crossoverType: 'up-down',
+      status: '运营中',
+      note: '驼房营站西单渡线，展开 \\（MTR 自图面上股至图下股）',
+    },
+    // 东坝北：站西跨 3 号线联络侧线
+    {
+      id: 'sid_dongbabei_3_w',
+      kind: 'siding',
+      stationId: 'dongbabei',
+      side: 'west',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'away-from-station',
+      sidingType: 'connecting',
+      length: 42,
+      label: '3号线联络线',
+      targetLineName: '3号线',
+      status: '运营中',
+      note: '东坝北站西与3号线跨线联络（MTR 西咽喉剪刀接3号线上股与12号线图上股）；东坝车辆段北环单引线亦汇入该咽喉',
+    },
+    // 东坝北：站东咽喉自图下股接 3 号线东端尾轨及东坝车辆段外引线
+    {
+      id: 'sid_dongbabei_3_e',
+      kind: 'siding',
+      stationId: 'dongbabei',
+      side: 'east',
+      order: 0,
+      fromTrack: 'down',
+      direction: 'out-down',
+      facing: 'away-from-station',
+      sidingType: 'connecting',
+      length: 30,
+      label: '3号线联络线',
+      targetLineName: '3号线',
+      status: '运营中',
+      note: '东坝北站东咽喉自图下股正线引出，经剪刀接3号线东端尾轨及东坝车辆段北环外引线（与 line3.ts 东咽喉外引线同源）',
+    },
+    // 东坝北：站东剪刀渡线与双股尽头尾轨
+    {
+      id: 'fac_c_dongbabei12_e',
+      kind: 'crossover',
+      stationId: 'dongbabei',
+      side: 'east',
+      order: 1,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '东坝北站东咽喉交叉渡线（MTR 剪刀位于 (5413-5421,4432-4436)）',
+    },
+    {
+      id: 'fac_tail_dongbabei12_e',
+      kind: 'tail-track',
+      stationId: 'dongbabei',
+      side: 'east',
+      order: 2,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '12号线东端双股尽头尾轨，向北弯曲后设车挡（MTR 车挡位于 (5450,4395)/(5453,4395)）；旁侧预留联络线通往3号线(拟建)注记不属本线尾轨',
+    },
+  ],
   depots: [
-  {
-    "id": "d_tiancun",
-    "name": "田村停车场",
-    "status": "运营中",
-    "note": "四季青桥站西侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "sijiqingqiao",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "down",
-      "yDistance": 90
-    }
-  },
-  {
-    "id": "d_dongba12",
-    "name": "东坝车辆段",
-    "status": "运营中",
-    "note": "与3号线共享；东坝北站西侧接轨",
-    "anchor": {
-      "type": "station",
-      "stationId": "dongbabei",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_tiancun',
+      name: '田村停车场',
+      status: '未施工',
+      note: 'MTR 标注预留联络线通往田村停车场（尾轨外方双股虚线）；2024-12-15 开通初期仍处前期未投用，2026-06-29 综合利用项目获批；预留双引线自四季青桥站西尾轨车挡外方引出，不跨正线',
+      anchor: {
+        type: 'station',
+        stationId: 'sijiqingqiao',
+        side: 'west',
+        leadType: 'double',
+        ySide: 'down',
+        customLeadTrackIds: ['ct_tiancun_reserved_top', 'ct_tiancun_reserved_bottom'],
+      },
+    },
+    {
+      id: 'd_dongba12',
+      name: '东坝车辆段',
+      status: '运营中',
+      note: '与3号线共享；MTR 双引线自东坝西站东咽喉上下股正线分别引出，双引线在咽喉内相互立交，下股引线跨上股正线处为无道岔立交断口；东坝北站东咽喉另有单线自12号线图下股经剪刀接3号线东端尾轨及本段北环外引线，另有单引线自北环右引线汇入东坝北站西3/12跨线咽喉（保留待核）；库内股道不画',
+      anchor: {
+        type: 'station',
+        stationId: 'dongbaxi',
+        side: 'east',
+        leadType: 'double',
+        ySide: 'up',
+        customLeadTrackIds: ['ct_dongba12_depot_top', 'ct_dongba12_depot_bottom'],
+      },
+    },
+  ],
+  customTracks: [
+    {
+      id: 'ct_dazhongsi_w_down_turnout',
+      status: '运营中',
+      note: '大钟寺站西存车线远端车挡前回接图下股（上行）正线的道岔',
+      points: [
+        { stationId: 'dazhongsi', dx: -102, trackSlot: 0 },
+        { stationId: 'dazhongsi', dx: -118, trackSlot: 1 },
+      ],
+    },
+    {
+      id: 'ct_anhuaqiao_e_up_turnout',
+      status: '运营中',
+      note: '安华桥站东存车线远端车挡前回接图上股（下行）正线的道岔',
+      points: [
+        { stationId: 'anhuaqiao', dx: 102, trackSlot: 0 },
+        { stationId: 'anhuaqiao', dx: 118, trackSlot: -1 },
+      ],
+    },
+    {
+      id: 'ct_sanyuanqiao_e_up_turnout',
+      status: '运营中',
+      note: '三元桥站东存车线远端车挡前回接图上股（下行）正线的道岔',
+      points: [
+        { stationId: 'sanyuanqiao', dx: 102, trackSlot: 0 },
+        { stationId: 'sanyuanqiao', dx: 118, trackSlot: -1 },
+      ],
+    },
+    {
+      id: 'ct_sanyuanqiao_e_down_turnout',
+      status: '运营中',
+      note: '三元桥站东存车线远端车挡前回接图下股（上行）正线的道岔',
+      points: [
+        { stationId: 'sanyuanqiao', dx: 102, trackSlot: 0 },
+        { stationId: 'sanyuanqiao', dx: 118, trackSlot: 1 },
+      ],
+    },
+    {
+      id: 'ct_dongba12_depot_top',
+      status: '运营中',
+      note: '东坝车辆段上侧引线：自东坝西站东图面上股正线引出，沿咽喉东行后向北弯入车场（MTR 双引线在咽喉内相互立交）',
+      points: [
+        { stationId: 'dongbaxi', dx: 24, trackSlot: -1 },
+        { stationId: 'dongbaxi', dx: 44, trackSlot: -4 },
+        { stationId: 'dongbaxi', dx: 64, trackSlot: -8 },
+      ],
+    },
+    {
+      id: 'ct_dongba12_depot_bottom',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '东坝车辆段下侧引线：自东坝西站东图下股正线引出，向北弯入车场时跨图面上股正线为无道岔立交断口',
+      points: [
+        { stationId: 'dongbaxi', dx: 28, trackSlot: 1 },
+        { stationId: 'dongbaxi', dx: 56, trackSlot: -1.5 },
+        { stationId: 'dongbaxi', dx: 88, trackSlot: -8 },
+      ],
+    },
+    {
+      id: 'ct_tiancun_reserved_top',
+      status: '未施工',
+      style: 'dashed',
+      note: '田村停车场预留联络线上股：自四季青桥站西尾轨车挡外方（图面上股）向西南引出，不跨正线',
+      points: [
+        { stationId: 'sijiqingqiao', dx: -124, trackSlot: -1 },
+        { stationId: 'sijiqingqiao', dx: -150, trackSlot: -1 },
+        { stationId: 'sijiqingqiao', dx: -168, trackSlot: 2 },
+      ],
+    },
+    {
+      id: 'ct_tiancun_reserved_bottom',
+      status: '未施工',
+      style: 'dashed',
+      note: '田村停车场预留联络线下股：自四季青桥站西尾轨车挡外方（图面下股）向西南引出，不跨正线',
+      points: [
+        { stationId: 'sijiqingqiao', dx: -124, trackSlot: 1 },
+        { stationId: 'sijiqingqiao', dx: -160, trackSlot: 1 },
+        { stationId: 'sijiqingqiao', dx: -182, trackSlot: 2 },
+      ],
+    },
+  ],
 };
 
 export const beijingLine12: SeedLine = {
   cityCode: 'beijing',
-  code: "line12",
-  name: "12号线",
-  lineColor: "#9C5F22",
+  code: 'line12',
+  name: '12号线',
+  lineColor: '#9C5F22',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2024-12-15",
-    "title": "12号线一期开通试运营",
-    "description": "四季青桥至东坝北段20座车站开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://fgw.beijing.gov.cn/gzdt/fgzs/gzdt/202412/t20241218_3968202.htm"
-  }
-],
+    {
+      eventDate: '2015-12-28',
+      title: '12号线工程进场建设',
+      description: '苏州桥站率先完成2830平方米场地围挡封闭、进场开展施工准备，12号线工程启动建设。',
+      targetType: 'line',
+      sourceUrl: 'https://zdb.beijing.gov.cn/zdxmjs/qtzdxmjs/202503/t20250327_4046480.html',
+    },
+    {
+      eventDate: '2024-03-20',
+      title: '12号线开始空载试运行',
+      description: '全线完成动车调试并实现轨通、电通、信号通、通信通，开始不少于3个月的空载试运行，具备全自动运行功能。',
+      targetType: 'line',
+      sourceUrl: 'https://news.cctv.com/2024/03/20/ARTIp2oc14x7oQIDy53ydpLn240320.shtml',
+    },
+    {
+      eventDate: '2024-12-15',
+      title: '12号线一期开通试运营',
+      description: '四季青桥至东坝北段20座车站开通试运营；高家园站随12号线开通，14号线站体仍暂缓、暂无法换乘；与3号线一期、昌平线南延剩余段同批开通。',
+      targetType: 'line',
+      sourceUrl: 'https://fgw.beijing.gov.cn/gzdt/fgzs/gzdt/202412/t20241218_3968202.htm',
+    },
+    {
+      eventDate: '2024-12-15',
+      title: '高家园站随12号线开通',
+      description: '12号线高家园站开通运营；14号线高家园站受拆迁及地质原因仍暂缓开通（列车通过不停车），暂无法换乘。',
+      targetType: 'station',
+      targetId: 'gaojiayuan',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1734230905129973.html',
+    },
+    {
+      eventDate: '2024-12-15',
+      title: '东坝北站与3号线同台换乘',
+      description: '东坝北双岛四线站随两线开通启用，3号线与12号线实现同台换乘。',
+      targetType: 'station',
+      targetId: 'dongbabei',
+      sourceUrl: 'https://fgw.beijing.gov.cn/gzdt/fgzs/gzdt/202412/t20241218_3968202.htm',
+    },
+    {
+      eventDate: '2026-06-29',
+      title: '田村停车场综合利用项目获批',
+      description: '北京市规自委批复12号线田村停车场综合利用项目轨道一体化专项指标；田村停车场本体仍处前期，未随线路投用。',
+      targetType: 'depot',
+      targetId: 'd_tiancun',
+      sourceUrl: 'https://ghzrzyw.beijing.gov.cn/zhengwuxinxi/gzdt/sj/202606/t20260629_4737730.html',
+    },
+  ],
 };

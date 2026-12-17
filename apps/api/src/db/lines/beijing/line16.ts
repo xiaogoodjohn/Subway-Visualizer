@@ -4,7 +4,7 @@ import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 // 北京地铁 16 号线（京港地铁运营）：北安河—宛平城，全长约 49.8 公里，共 30 座车站，右侧行车。
 // 站序自北向南（北安河→宛平城）；上行（宛平城→北安河）居图上股，下行（北安河→宛平城）居图下股，故 upRail = 'top'。
 // 配线与站台型式逐站对照线路图核定：含北安河车辆段、榆树庄停车场、苏州桥侧式叠落站台、二里沟及榆树庄侧式站台、
-// 甘家口—玉渊潭东门双列位通过式存车线、苏州街站后单存车线及上行连接道岔、丽泽商务区 16/14 号线联络线等。
+// 甘家口—玉渊潭东门双列位通过式存车线、永丰/马连洼站西单存车线及下行连接道岔、苏州街站后单存车线及上行连接道岔、丽泽商务区 16/14 号线联络线等。
 const beijingLine16Data: LineDataInput = {
   topology: 'linear',
   directions: { up: 'beianhe', down: 'wanpingcheng', upRail: 'top' },
@@ -13,7 +13,7 @@ const beijingLine16Data: LineDataInput = {
     { id: 'wenyanglu', name: '温阳路', status: '运营中', platformType: 'island', note: '2016-12-31 开通' },
     { id: 'daoxianghulu', name: '稻香湖路', status: '运营中', platformType: 'island', note: '2016-12-31 开通' },
     { id: 'tundian', name: '屯佃', status: '运营中', platformType: 'island', note: '2016-12-31 开通' },
-    { id: 'yongfeng', name: '永丰', status: '运营中', platformType: 'island', note: '2016-12-31 开通；站西设单股尽头式中间存车线' },
+    { id: 'yongfeng', name: '永丰', status: '运营中', platformType: 'island', note: '2016-12-31 开通；站西设单股尽头式中间存车线（近端接双股，远端车挡前另设道岔回接下行正线）' },
     { id: 'yongfengnan', name: '永丰南', status: '运营中', platformType: 'island', note: '2016-12-31 开通' },
     { id: 'xibeiwang', name: '西北旺', status: '运营中', platformType: 'island', note: '2016-12-31 开通' },
     { id: 'malianwa', name: '马连洼', status: '运营中', platformType: 'island', transferLines: ['18号线'], note: '2016-12-31 开通，2025-12-27 起可换乘 18号线（原 13号线扩能提升工程西段）；站北（西）侧设带尽端车挡及下行连接道岔的单股中间存车线' },
@@ -36,7 +36,7 @@ const beijingLine16Data: LineDataInput = {
     { id: 'erligou', name: '二里沟', status: '运营中', platformType: 'side', transferLines: ['6号线'], note: '2023-03-18 开通，换乘 6号线；16号线为地下侧式站台' },
     { id: 'ganjiakou', name: '甘家口', status: '运营中', platformType: 'island', note: '2020-12-31 开通；与玉渊潭东门间设双列位通过式中间存车线' },
     { id: 'yuyuantandongmen', name: '玉渊潭东门', status: '运营中', platformType: 'island', note: '2021-12-31 开通' },
-    { id: 'muxidi', name: '木樨地', status: '运营中', platformType: 'island', transferLines: ['1号线'], note: '2022-12-31 开通，出站虚拟换乘 1号线（地下换乘通道在建）' },
+    { id: 'muxidi', name: '木樨地', status: '运营中', platformType: 'island', transferLines: ['1号线'], note: '2022-12-31 开通，出站虚拟换乘 1号线；换乘通道 2024-01 土建招标（盾构约265m、计划工期1074天，约2027年建成），建成前仍出站换乘' },
     { id: 'daguanying', name: '达官营', status: '运营中', platformType: 'island', transferLines: ['7号线'], note: '2022-12-31 开通，换乘 7号线' },
     { id: 'hongliannanlu', name: '红莲南路', status: '运营中', platformType: 'island', note: '2022-12-31 开通' },
     { id: 'lizeshangwuqu', name: '丽泽商务区', status: '运营中', platformType: 'island', transferLines: ['14号线'], note: '2025-01-19 开通，十字换乘 14号线，至此全线 30 座车站全部投运；站南（东）侧设 16/14 号线联络线' },
@@ -128,7 +128,7 @@ const beijingLine16Data: LineDataInput = {
       connectFrom: 'both',
       length: 60,
       status: '运营中',
-      note: '永丰站西侧单股尽头式中间存车线',
+      note: '永丰站西侧单股尽头式中间存车线（双线接入站端，远端车挡前另设道岔回接下行西侧正线）',
     },
     // 马连洼站北（西）侧：单股中间存车线（尽端设车挡，近车挡端另设道岔连接下行西侧正线）
     {
@@ -293,6 +293,16 @@ const beijingLine16Data: LineDataInput = {
     },
   ],
   customTracks: [
+    // 永丰站西侧存车线远端车挡前连接下行（bottom）正线的回接道岔
+    {
+      id: 'ct_yongfeng_w_down_turnout',
+      status: '运营中',
+      note: '永丰站西侧存车线远端连接下行（西侧）正线的道岔',
+      points: [
+        { stationId: 'yongfeng', dx: -96, trackSlot: 0 },
+        { stationId: 'yongfeng', dx: -112, trackSlot: 1 },
+      ],
+    },
     // 马连洼站北侧存车线远端车挡前连接下行（bottom）正线的回接道岔
     {
       id: 'ct_malianwa_w_down_turnout',
@@ -380,12 +390,28 @@ export const beijingLine16: SeedLine = {
       sourceUrl: 'https://www.mtr.bj.cn/service/line/line-16.html',
     },
     {
+      eventDate: '2024-01-17',
+      title: '木樨地站换乘通道土建施工招标',
+      description: '16号线与1号线木樨地站换乘工程土建施工招标公告发布，通道建筑总面积5457.14㎡、盾构段约265m，计划工期1074天。',
+      targetType: 'station',
+      targetId: 'muxidi',
+      sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202401/t20240117_3537679.html',
+    },
+    {
       eventDate: '2025-01-19',
       title: '丽泽商务区站开通',
       description: '丽泽商务区站正式投运并换乘 14号线，16号线全线 30 座车站全部开通。',
       targetType: 'station',
       targetId: 'lizeshangwuqu',
       sourceUrl: 'https://xinwen.bjd.com.cn/content/s6b1b6134d5def922be326ace.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '马连洼站开通换乘18号线',
+      description: '18号线（马连洼—天通苑东）开通试运营，马连洼站经换乘通道实现与16号线换乘。',
+      targetType: 'station',
+      targetId: 'malianwa',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
     },
   ],
 };

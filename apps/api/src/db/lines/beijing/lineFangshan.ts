@@ -1,321 +1,568 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 房山线：东管头南—阎村东，16 座车站。
-// 站序按官网 lineStations 接口；上行开往 dongguantounan，下行开往 yancundong。
-// 右侧行车，面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+// 北京地铁 房山线：东管头南—阎村东，16 座车站，右侧行车。
+// 站序按官网 lineStations（北→南→西：东管头南→阎村东）；官方上行开往东管头南（up: 'dongguantounan'），
+// 下行开往阎村东（down: 'yancundong'），见 BEIJING-DIRECTION-AUDIT（房山线=进城为上行组，bjmoa 首末车表+延时公告多源）。
+// 面对画布左→右站序（东管头南→阎村东），往图右（阎村东）行驶居图下股，故上行正线居图上股，upRail = 'top'。
+// 配线逐站对照 .cankao/MTR2.8.0.pdf 有色正线（PDF 色 0.882/0.361/0.157，tol 0.03；与燕房线同色，以阎村东内股/外股归属区分）
+// 与接触黑色股道核定（裁片 tmp/lfs_*.png、矢量 tmp/lfs_paths.json / lfs_black.json / lfs_touch.txt）：
+// 东管头南站西咽喉交叉渡线+中央双股存车线（各存 2 列）+双股尽头尾轨（短于存车线）；首经贸站东单渡线；
+// 白盆窑侧式站台内中央单股存车线（近端双向接正线、远端车挡前回接图下股）+站东剪刀；
+// 郭公庄双岛四线（房山线外股、9号线内股）同台换乘，站西（白盆窑侧咽喉）房山线↔9号线双向联络渡线+剪刀，郭公庄车辆段属 9 号线；
+// 大葆台站东单渡线；稻田站西中央单股存车线（两端双向接正线并设端头车挡）；篱笆房站东中央单股存车线（两端双向接正线、远端设车挡）；良乡大学城站东单渡线；苏庄站西单渡线+站东剪刀；
+// 阎村东双岛四线（房山线内股、燕房线外股）同台换乘，站西（苏庄侧咽喉）设剪刀及房山线↔燕房线双向联络渡线，站东剪刀+双股尾轨（车挡）；
+// 阎村车辆段两根出入段线自苏庄站东咽喉外接轨并引至正线图上侧（ySide: 'up'），图上股引线带安全线车挡，图下股引线经立体跨越（hasBridgeGap）向上跨正线入段，
+// 车场东北侧经灯泡环与阎村北车辆段（燕房线）相连、二者设联络线。
+// 16/10/9/燕房线均无正线贯通：16号线（东管头南）、10号线（首经贸）为立交跨越纯换乘；9号线、燕房线仅咽喉联络渡线/同台换乘。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "dongguantounan",
-  "down": "yancundong",
-  "upRail": "top"
-},
+  topology: 'linear',
+  directions: { up: 'dongguantounan', down: 'yancundong', upRail: 'top' },
   stations: [
-  {
-    "id": "dongguantounan",
-    "name": "东管头南",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "16号线"
-    ],
-    "note": "北端终点，2020-12-31开通"
-  },
-  {
-    "id": "shoujingmao",
-    "name": "首经贸",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2020-12-31 开通；地下岛式站台；换乘 10号线"
-  },
-  {
-    "id": "huaxiangdongqiao",
-    "name": "花乡东桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2020-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "baipenyao",
-    "name": "白盆窑",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2020-12-31 开通；地下侧式站台"
-  },
-  {
-    "id": "guogongzhuang",
-    "name": "郭公庄",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "9号线"
-    ],
-    "note": "地下双岛式站台；与9号线跨线运营"
-  },
-  {
-    "id": "dabaotai",
-    "name": "大葆台",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "半地下侧式站台"
-  },
-  {
-    "id": "daotian",
-    "name": "稻田",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "zhangyang",
-    "name": "长阳",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "libafang",
-    "name": "篱笆房",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "guangyangcheng",
-    "name": "广阳城",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "liangxiangdaxuechengbei",
-    "name": "良乡大学城北",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "liangxiangdaxuecheng",
-    "name": "良乡大学城",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "liangxiangdaxuechengxi",
-    "name": "良乡大学城西",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "liangxiangnanguan",
-    "name": "良乡南关",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架侧式站台"
-  },
-  {
-    "id": "suzhuang",
-    "name": "苏庄",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架侧式站台"
-  },
-  {
-    "id": "yancundong",
-    "name": "阎村东",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "燕房线"
-    ],
-    "note": "高架双岛式站台；与燕房线同台换乘；阎村车辆段接轨"
-  }
-],
+    {
+      id: 'dongguantounan',
+      name: '东管头南',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['16号线'],
+      note: '北端终点，2020-12-31 开通；地下岛式站台；换乘 16号线（立交跨越，无轨道联络）；站西咽喉交叉渡线+中央双股存车线（各存 2 列，尽头车挡超出正线尾轨）+双股尽头尾轨；北延丽泽商务区为规划预留，MTR 未绘延伸配线',
+    },
+    {
+      id: 'shoujingmao',
+      name: '首经贸',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2020-12-31 开通；地下岛式站台；换乘 10号线（立交跨越，无轨道联络）；站东单渡线',
+    },
+    {
+      id: 'huaxiangdongqiao',
+      name: '花乡东桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2020-12-31 开通；地下岛式站台；无配线',
+    },
+    {
+      id: 'baipenyao',
+      name: '白盆窑',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2020-12-31 开通；地下侧式站台；侧式站台间设中央单股存车线（近端双向接正线、远端设车挡并在车挡前回接图下股）；站东交叉渡线',
+    },
+    {
+      id: 'guogongzhuang',
+      name: '郭公庄',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['9号线'],
+      note: '2011-12-31 开通；地下双岛四线站台（房山线外股、9号线内股），与 9号线同台换乘；站西（白盆窑侧咽喉）设房山线↔9号线双向联络渡线（2023-01-18 起跨线运营）及交叉渡线；郭公庄车辆段为 9号线车辆段、自 9号线南尾轨接轨',
+    },
+    {
+      id: 'dabaotai',
+      name: '大葆台',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2010-12-30 开通（一期临时北端终点）；半地下侧式站台；站东单渡线',
+    },
+    {
+      id: 'daotian',
+      name: '稻田',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；站西设中央单股存车线（两端双向接正线且两端道岔外侧均设尽头车挡）',
+    },
+    {
+      id: 'zhangyang',
+      name: '长阳',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；无配线',
+    },
+    {
+      id: 'libafang',
+      name: '篱笆房',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；站东设中央单股存车线（近站端与远端均双向接正线，远端道岔外侧设尽头车挡）',
+    },
+    {
+      id: 'guangyangcheng',
+      name: '广阳城',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；无配线',
+    },
+    {
+      id: 'liangxiangdaxuechengbei',
+      name: '良乡大学城北',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；无配线',
+    },
+    {
+      id: 'liangxiangdaxuecheng',
+      name: '良乡大学城',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；站东设中央单股存车线（近站端与远端均双向接正线，远端道岔外侧设尽头车挡）',
+    },
+    {
+      id: 'liangxiangdaxuechengxi',
+      name: '良乡大学城西',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；无配线',
+    },
+    {
+      id: 'liangxiangnanguan',
+      name: '良乡南关',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2010-12-30 开通；高架侧式站台；无配线',
+    },
+    {
+      id: 'suzhuang',
+      name: '苏庄',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2010-12-30 开通；高架侧式站台；2010-2017 年为南端终点；站西单渡线、站东交叉渡线；阎村车辆段出入段线自站东（阎村东方向）接轨',
+    },
+    {
+      id: 'yancundong',
+      name: '阎村东',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['燕房线'],
+      note: '2017-12-30 开通；高架双岛四线站台（房山线内股、燕房线外股），与燕房线同台换乘；站西（苏庄侧咽喉）设交叉渡线及房山线↔燕房线双向联络渡线；站东剪刀+双股尽头尾轨（车挡）；阎村车辆段引线自苏庄站东接轨并至图上侧入段',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "dongguantounan",
-  "shoujingmao",
-  "运营中",
-  100
-],
-      [
-  "shoujingmao",
-  "huaxiangdongqiao",
-  "运营中",
-  100
-],
-      [
-  "huaxiangdongqiao",
-  "baipenyao",
-  "运营中",
-  100
-],
-      [
-  "baipenyao",
-  "guogongzhuang",
-  "运营中",
-  100
-],
-      [
-  "guogongzhuang",
-  "dabaotai",
-  "运营中",
-  100
-],
-      [
-  "dabaotai",
-  "daotian",
-  "运营中",
-  100
-],
-      [
-  "daotian",
-  "zhangyang",
-  "运营中",
-  100
-],
-      [
-  "zhangyang",
-  "libafang",
-  "运营中",
-  100
-],
-      [
-  "libafang",
-  "guangyangcheng",
-  "运营中",
-  100
-],
-      [
-  "guangyangcheng",
-  "liangxiangdaxuechengbei",
-  "运营中",
-  100
-],
-      [
-  "liangxiangdaxuechengbei",
-  "liangxiangdaxuecheng",
-  "运营中",
-  100
-],
-      [
-  "liangxiangdaxuecheng",
-  "liangxiangdaxuechengxi",
-  "运营中",
-  100
-],
-      [
-  "liangxiangdaxuechengxi",
-  "liangxiangnanguan",
-  "运营中",
-  100
-],
-      [
-  "liangxiangnanguan",
-  "suzhuang",
-  "运营中",
-  100
-],
-      [
-  "suzhuang",
-  "yancundong",
-  "运营中",
-  100
-],
+      ['dongguantounan', 'shoujingmao', '运营中', 100],
+      ['shoujingmao', 'huaxiangdongqiao', '运营中', 100],
+      ['huaxiangdongqiao', 'baipenyao', '运营中', 100],
+      ['baipenyao', 'guogongzhuang', '运营中', 100],
+      ['guogongzhuang', 'dabaotai', '运营中', 100],
+      ['dabaotai', 'daotian', '运营中', 100],
+      ['daotian', 'zhangyang', '运营中', 100],
+      ['zhangyang', 'libafang', '运营中', 100],
+      ['libafang', 'guangyangcheng', '运营中', 100],
+      ['guangyangcheng', 'liangxiangdaxuechengbei', '运营中', 100],
+      ['liangxiangdaxuechengbei', 'liangxiangdaxuecheng', '运营中', 100],
+      ['liangxiangdaxuecheng', 'liangxiangdaxuechengxi', '运营中', 100],
+      ['liangxiangdaxuechengxi', 'liangxiangnanguan', '运营中', 100],
+      ['liangxiangnanguan', 'suzhuang', '运营中', 100],
+      ['suzhuang', 'yancundong', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_dongguantounan_w",
-    "kind": "crossover",
-    "stationId": "dongguantounan",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_dongguantounan_w",
-    "kind": "tail-track",
-    "stationId": "dongguantounan",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_yancundong_e",
-    "kind": "crossover",
-    "stationId": "yancundong",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_yancundong_e",
-    "kind": "tail-track",
-    "stationId": "yancundong",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 东管头南站西（终点外侧）：咽喉交叉渡线 + 中央双股存车线 + 双股尽头尾轨（车挡）
+    {
+      id: 'fac_c_dongguantounan_w',
+      kind: 'crossover',
+      stationId: 'dongguantounan',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '东管头南站西（终点外侧）咽喉交叉渡线',
+    },
+    {
+      id: 'ct_dongguantounan_w',
+      kind: 'center-track',
+      stationId: 'dongguantounan',
+      side: 'west',
+      order: 1,
+      trackLayout: 'double-stub',
+      hasScissors: false,
+      length: 56,
+      status: '运营中',
+      note: '东管头南站西中央双股存车线（MTR 标注各存 2 列），近站端由咽喉剪刀接入，远端设车挡并超出正线尾轨车挡',
+    },
+    {
+      id: 'fac_tail_dongguantounan_w',
+      kind: 'tail-track',
+      stationId: 'dongguantounan',
+      side: 'west',
+      order: 2,
+      trackCount: 2,
+      length: 64,
+      extendPastFacilities: false,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '东管头南站西双股尽头尾轨，尽头设车挡（位于存车线外侧且短于存车线末端）',
+    },
+    // 首经贸站东（花乡东桥方向）：单渡线
+    {
+      id: 'c_shoujingmao_e',
+      kind: 'crossover',
+      stationId: 'shoujingmao',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '首经贸站东（花乡东桥方向）单渡线（MTR 黑色股道自图下股接图上股，展开为 /）',
+    },
+    // 白盆窑站东：侧式站台间中央单股存车线 + 交叉渡线
+    {
+      id: 'ct_baipenyao_e',
+      kind: 'center-track',
+      stationId: 'baipenyao',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      placement: 'in-station',
+      connectFrom: 'both',
+      length: 60,
+      status: '运营中',
+      note: '白盆窑侧式站台间中央单股存车线：近端（东侧）双向接上下正线，远端（西侧）设车挡并在车挡前回接图下股',
+    },
+    {
+      id: 'fac_c_baipenyao_e',
+      kind: 'crossover',
+      stationId: 'baipenyao',
+      side: 'east',
+      order: 1,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '白盆窑站东（郭公庄方向）咽喉交叉渡线',
+    },
+    // 郭公庄站西（白盆窑侧咽喉）：房山线↔9号线双向联络渡线 + 交叉渡线
+    {
+      id: 'sid_guogongzhuang_9_up',
+      kind: 'siding',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '9号线',
+      length: 18,
+      status: '运营中',
+      note: '郭公庄站西咽喉 房山线图上股（上行）与 9号线内股联络渡线，跨线运营',
+    },
+    {
+      id: 'sid_guogongzhuang_9_down',
+      kind: 'siding',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      order: 1,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '9号线',
+      length: 18,
+      status: '运营中',
+      note: '郭公庄站西咽喉 房山线图下股（下行）与 9号线内股联络渡线，跨线运营',
+    },
+    {
+      id: 'fac_c_guogongzhuang_w',
+      kind: 'crossover',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      order: 2,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '郭公庄站西（白盆窑方向）咽喉交叉渡线',
+    },
+    // 大葆台站东（稻田方向）：单渡线
+    {
+      id: 'c_dabaotai_e',
+      kind: 'crossover',
+      stationId: 'dabaotai',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '大葆台站东（稻田方向）单渡线（展开为 /）',
+    },
+    // 稻田站西（大葆台方向）：两端双向接正线的中央单股存车线（两端安全线车挡见 customTracks）
+    {
+      id: 'ct_daotian_w',
+      kind: 'center-track',
+      stationId: 'daotian',
+      side: 'west',
+      order: 0,
+      trackLayout: 'through',
+      connectFrom: 'both',
+      length: 52,
+      status: '运营中',
+      note: '稻田站西（大葆台方向）中央单股存车线：两端均双向接上下正线',
+    },
+    // 篱笆房站东（广阳城方向）：两端双向接正线的中央单股存车线（远端安全线车挡见 customTracks）
+    {
+      id: 'ct_libafang_e',
+      kind: 'center-track',
+      stationId: 'libafang',
+      side: 'east',
+      order: 0,
+      trackLayout: 'through',
+      connectFrom: 'both',
+      length: 52,
+      status: '运营中',
+      note: '篱笆房站东（广阳城方向）中央单股存车线：近站端与远端均双向接上下正线',
+    },
+    // 良乡大学城站东（良乡大学城西方向）：单渡线
+    {
+      id: 'c_liangxiangdaxuecheng_e',
+      kind: 'crossover',
+      stationId: 'liangxiangdaxuecheng',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '良乡大学城站东（良乡大学城西方向）单渡线（展开为 /）',
+    },
+    // 苏庄：站西单渡线 + 站东交叉渡线
+    {
+      id: 'c_suzhuang_w',
+      kind: 'crossover',
+      stationId: 'suzhuang',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '苏庄站西（良乡南关方向）单渡线（展开为 /）',
+    },
+    {
+      id: 'fac_c_suzhuang_e',
+      kind: 'crossover',
+      stationId: 'suzhuang',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '苏庄站东（阎村东方向）咽喉交叉渡线',
+    },
+    // 阎村东站西（苏庄侧咽喉）：交叉渡线 + 房山线↔燕房线双向联络渡线
+    {
+      id: 'fac_c_yancundong_w',
+      kind: 'crossover',
+      stationId: 'yancundong',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '阎村东站西咽喉（苏庄方向）房山线两股间交叉渡线',
+    },
+    {
+      id: 'sid_yancundong_yf_up',
+      kind: 'siding',
+      stationId: 'yancundong',
+      side: 'west',
+      order: 1,
+      fromTrack: 'up',
+      direction: 'out-up',
+      sidingType: 'connecting',
+      targetLineName: '燕房线',
+      length: 14,
+      status: '运营中',
+      note: '阎村东站西咽喉 房山线图上股（上行、内股）与燕房线外股联络渡线',
+    },
+    {
+      id: 'sid_yancundong_yf_down',
+      kind: 'siding',
+      stationId: 'yancundong',
+      side: 'west',
+      order: 2,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'connecting',
+      targetLineName: '燕房线',
+      length: 14,
+      status: '运营中',
+      note: '阎村东站西咽喉 房山线图下股（下行、内股）与燕房线外股联络渡线',
+    },
+    // 阎村东站东（终点外侧）：交叉渡线 + 双股尽头尾轨（车挡）
+    {
+      id: 'fac_c_yancundong_e',
+      kind: 'crossover',
+      stationId: 'yancundong',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '阎村东站东（终点外侧）房山线两股间交叉渡线',
+    },
+    {
+      id: 'fac_tail_yancundong_e',
+      kind: 'tail-track',
+      stationId: 'yancundong',
+      side: 'east',
+      order: 1,
+      trackCount: 2,
+      length: 40,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '阎村东站东双股尽头尾轨，尽头设车挡',
+    },
+  ],
   depots: [
-  {
-    "id": "d_yancun",
-    "name": "阎村车辆段",
-    "status": "运营中",
-    "note": "阎村东站东侧接轨",
-    "anchor": {
-      "type": "station",
-      "stationId": "yancundong",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_yancun',
+      name: '阎村车辆段',
+      status: '运营中',
+      note: '房山线车辆段，位于苏庄—阎村东正线走廊图上侧（ySide: up）；两根出入段线自苏庄站东接轨，其中图上股侧引线设安全线车挡，图下股侧引线经立体跨越（hasBridgeGap）向上跨正线入段；车场经灯泡环与阎村北车辆段（燕房线）相连',
+      anchor: {
+        type: 'station',
+        stationId: 'yancundong',
+        side: 'west',
+        leadType: 'double',
+        ySide: 'up',
+        yDistance: 95,
+        customLeadTrackIds: ['ct_yancun_depot_up', 'ct_yancun_depot_down'],
+      },
+    },
+  ],
+  customTracks: [
+    // 白盆窑存车线远端车挡前回接图下股（下行）正线
+    {
+      id: 'ct_baipenyao_e_return',
+      status: '运营中',
+      note: '白盆窑中央存车线远端车挡前回接图下股（下行）正线的道岔',
+      points: [
+        { stationId: 'baipenyao', dx: -4, trackSlot: 0 },
+        { stationId: 'baipenyao', dx: -14, trackSlot: 1 },
+      ],
+    },
+    // 稻田站西中央存车线两端尽头安全线及车挡
+    {
+      id: 'ct_daotian_w_stub_e',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '稻田站西中央存车线近站端（东端）尽头安全线及车挡',
+      points: [
+        { stationId: 'daotian', dx: -54, trackSlot: 0 },
+        { stationId: 'daotian', dx: -38, trackSlot: 0 },
+      ],
+    },
+    {
+      id: 'ct_daotian_w_stub_w',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '稻田站西中央存车线远端（西端）尽头安全线及车挡',
+      points: [
+        { stationId: 'daotian', dx: -106, trackSlot: 0 },
+        { stationId: 'daotian', dx: -122, trackSlot: 0 },
+      ],
+    },
+    // 篱笆房站东中央存车线远端尽头安全线及车挡
+    {
+      id: 'ct_libafang_e_stub',
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '篱笆房站东中央存车线远端（东端）尽头安全线及车挡',
+      points: [
+        { stationId: 'libafang', dx: 106, trackSlot: 0 },
+        { stationId: 'libafang', dx: 122, trackSlot: 0 },
+      ],
+    },
+    // 阎村车辆段图上股侧出入段线：自苏庄站东图上股接轨，沿正线图上侧平行弯入图上侧车场
+    {
+      id: 'ct_yancun_depot_up',
+      status: '运营中',
+      note: '阎村车辆段出入段线（图上股接轨）：自苏庄站东图上股引出后沿正线图上侧弯入车场',
+      points: [
+        { stationId: 'suzhuang', dx: 60, trackSlot: -1 },
+        { stationId: 'suzhuang', dx: 70, trackSlot: -2 },
+        { stationId: 'suzhuang', dx: 90, trackSlot: -2 },
+        { stationId: 'yancundong', dx: -265, trackSlot: -8 },
+      ],
+    },
+    // 阎村车辆段图上股侧安全线及车挡
+    {
+      id: 'ct_yancun_depot_safety',
+      status: '运营中',
+      bufferStopAt: 'start',
+      note: '阎村车辆段图上股侧出入段线近苏庄端安全线及车挡',
+      points: [
+        { stationId: 'suzhuang', dx: 58, trackSlot: -2 },
+        { stationId: 'suzhuang', dx: 70, trackSlot: -2 },
+      ],
+    },
+    // 阎村车辆段图下股侧出入段线：自苏庄站东图下股接轨，经立体跨越（hasBridgeGap）向上跨正线入段
+    {
+      id: 'ct_yancun_depot_down',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '阎村车辆段出入段线（图下股接轨）：自苏庄站东图下股引出后向上立体跨越图上股正线（无道岔），与图上股引线平行弯入车场',
+      points: [
+        { stationId: 'suzhuang', dx: 68, trackSlot: 1 },
+        { stationId: 'suzhuang', dx: 98, trackSlot: -2 },
+        { stationId: 'suzhuang', dx: 100, trackSlot: -2 },
+        { stationId: 'yancundong', dx: -255, trackSlot: -8 },
+      ],
+    },
+  ],
 };
 
 export const beijingLineFangshan: SeedLine = {
   cityCode: 'beijing',
-  code: "lineFangshan",
-  name: "房山线",
-  lineColor: "#D86018",
+  code: 'lineFangshan',
+  name: '房山线',
+  lineColor: '#D86018',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2020-12-31",
-    "title": "房山线北延开通试运营",
-    "description": "房山线北延至东管头南站开通。",
-    "targetType": "line",
-      "sourceUrl": "https://www.bjfsh.gov.cn/zhxw/fsdt/202012/t20201231_40012134.shtml"
-  }
-],
+    {
+      eventDate: '2009-04-01',
+      title: '房山线一期工程开工',
+      description: '新京报载房山线 2009 年 4 月正式开工（北京晚报 2009-04-08 称次日开建），实际月份为 4 月。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/155143545214260.html',
+    },
+    {
+      eventDate: '2010-12-30',
+      title: '房山线一期首通段开通试运营',
+      description: '大葆台—苏庄段（10 座车站）开通试运营，大葆台为临时北端终点。',
+      targetType: 'line',
+      sourceUrl: 'https://www.bjfsh.gov.cn/zfxxgk/ghxx/zxgh/202111/P020211124398350946442.pdf',
+    },
+    {
+      eventDate: '2011-12-31',
+      title: '房山线大葆台—郭公庄段开通',
+      description: '郭公庄站随 9号线南段启用，房山线剩余段大葆台—郭公庄同步开通并实现与 9号线同台换乘。',
+      targetType: 'station',
+      targetId: 'guogongzhuang',
+      sourceUrl: 'https://jtgl.beijing.gov.cn/jgj/jgxx/94246/mtlj/152916/index.html',
+    },
+    {
+      eventDate: '2017-12-30',
+      title: '房山线西延阎村东开通',
+      description: '苏庄—阎村东一站一区间开通，阎村东站启用并与燕房线同台换乘。',
+      targetType: 'station',
+      targetId: 'yancundong',
+      sourceUrl: 'https://www.chinanews.com/m/sh/2017/12-30/8412946.shtml',
+    },
+    {
+      eventDate: '2020-12-31',
+      title: '房山线北延开通试运营',
+      description: '房山线北延至东管头南站开通。',
+      targetType: 'line',
+      sourceUrl: 'https://www.bjfsh.gov.cn/zhxw/fsdt/202012/t20201231_40012134.shtml',
+    },
+    {
+      eventDate: '2023-01-18',
+      title: '房山线与9号线实现跨线运营',
+      description: '房山线与 9号线经郭公庄站联络渡线开行跨线列车。',
+      targetType: 'station',
+      targetId: 'guogongzhuang',
+      sourceUrl: 'https://www.bjfsh.gov.cn/zhxw/fsdt/202511/t20251118_40108655_fs.shtml',
+    },
+  ],
 };

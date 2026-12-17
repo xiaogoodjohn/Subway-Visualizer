@@ -490,7 +490,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(stub.every((t) => t.points.every((p) => p.x < beijingzhan.x))).toBe(true);
     expect(ir.bufferStops.filter((b) => b.id.startsWith('bs_ct_beijingzhan_w'))).toHaveLength(2);
 
-    // 单渡线只设在雍和宫东、建国门北（图面西）、复兴门北（图面东）。
+    // 单渡线设在雍和宫东、建国门北（图面西）、复兴门北（图面东）、西直门东及积水潭西（2026-12-17 续核改 /）。
     const crossovers = data.facilities.filter((f) => f.kind === 'crossover');
     expect(crossovers.map((f) => `${f.stationId}:${f.side}`).sort()).toEqual([
       'fuxingmen:east',
@@ -499,12 +499,13 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       'xizhimen:east',
       'yonghegong:east',
     ]);
-    // 建国门与复兴门的站北单渡线朝向互为镜像。
+    // 建国门与复兴门的站北单渡线朝向互为镜像；积水潭西为展开 /（down-up）。
     const crossoverType = (id: string) =>
       data.facilities.find((f) => f.id === id) as { crossoverType: string };
     expect(crossoverType('c_jianguomen_w').crossoverType).toBe('up-down');
     expect(crossoverType('c_fuxingmen_e').crossoverType).toBe('up-down');
     expect(crossoverType('c_yonghegong_e').crossoverType).toBe('down-up');
+    expect(crossoverType('c_jishuitan_w').crossoverType).toBe('down-up');
 
     // 建国门、复兴门各有两条通往 1 号线的引出线：外环向环外、内环向环内。
     const links = data.facilities.filter((f) => f.kind === 'siding' && f.sidingType === 'connecting');
@@ -562,12 +563,14 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       const y = ir22.stationPositions[seg.source].y;
       expect(Math.sign(track.points[0].y - y), seg.id).toBe(seg.direction === 'up' ? 1 : -1);
     }
-    // 七处越行/待避站按正线两侧越行线表达。
+    // 六处越行/待避站按正线两侧越行线表达（国农港经核非越行站）。
     const loops = line22.facilities.filter((f) => f.kind === 'passing-loop');
     expect(loops.map((f) => f.stationId).sort()).toEqual([
-      'furongxilu', 'ganluyuan', 'guanzhuang', 'guononggang', 'mafangwuliugang', 'qixinzhuang', 'yanjiao',
+      'furongxilu', 'ganluyuan', 'guanzhuang', 'mafangwuliugang', 'qixinzhuang', 'yanjiao',
     ]);
     expect(loops.every((f) => f.sides === 'both')).toBe(true);
+    expect(line22.stations.find((s) => s.id === 'guononggang')?.platformType).toBe('island');
+    expect(line22.stations.find((s) => s.id === 'machangying')?.platformType).toBe('side');
     // 红庙站西初期折返渡线、潞源东东区间渡线、运河商务区站西折返线、平谷站前交叉渡线及站后双股尽头折返线。
     const hmCrossover = ir22.tracks.filter((t) => t.entityId === 'c_hongmiao_w');
     expect(hmCrossover).toHaveLength(1);
@@ -592,25 +595,29 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       expect(lead.points[0].x).toBeGreaterThan(ir22.stationPositions.dingfuzhuang.x);
       expect(lead.points[0].x).toBeLessThan(ir22.stationPositions.guanzhuang.x);
     }
-    // 燕郊车辆综合维修基地引线落在潞源东—燕郊区间（燕郊站西侧，RDT/22 实证）。
+    // 燕郊车辆综合维修基地位于燕郊站东南张营村，双引线落于燕郊站东侧、车场框避开越行环线。
     const yjDepotLeads = ir22.tracks.filter((t) => t.entityId === 'd_yanjiao');
     expect(yjDepotLeads).toHaveLength(2);
     for (const lead of yjDepotLeads) {
-      expect(lead.points[0].x).toBeGreaterThan(ir22.stationPositions.luyuandong.x);
-      expect(lead.points[0].x).toBeLessThan(ir22.stationPositions.yanjiao.x);
+      expect(lead.points[0].x).toBeGreaterThan(ir22.stationPositions.yanjiao.x);
+      expect(lead.points[0].x).toBeLessThan(ir22.stationPositions.shenweidajie.x);
     }
-    const yjLoopMinX = Math.min(...ir22.tracks.filter((t) => t.entityId === 'pl_yanjiao').flatMap((t) => t.points.map((p) => p.x)));
+    const yjLoopMaxX = Math.max(...ir22.tracks.filter((t) => t.entityId === 'pl_yanjiao').flatMap((t) => t.points.map((p) => p.x)));
     const yjDepotBox = ir22.depots.find((d) => d.id === 'd_yanjiao')!;
-    expect(yjDepotBox.x + yjDepotBox.width).toBeLessThan(yjLoopMinX);
+    expect(yjDepotBox.y).toBeGreaterThan(ir22.stationPositions.yanjiao.y);
+    expect(yjDepotBox.x).toBeGreaterThan(yjLoopMaxX);
     // 东大桥站后折返线位于车站西侧（沿朝阳门外大街向西，兼预留北线延伸）。
     const ddqStub = ir22.tracks.filter((t) => t.entityId === 'ct_dongdaqiao_w');
     expect(ddqStub.filter((t) => t.id.includes('_body_'))).toHaveLength(2);
     expect(ddqStub.every((t) => t.points.every((p) => p.x < ir22.stationPositions.dongdaqiao.x))).toBe(true);
 
-    // 28 号线：9 座地下岛式车站，两端折返线及广渠东路车辆段双线出入段线来自 2020 环评，中间 7 站无臆造配线。
+    // 28 号线：9 座地下岛式车站（按 2025-08 公示站名更新），两端折返线及广渠东路车辆段双引线自站后剪刀分接。
     const line28 = getLine('beijing', 'line28');
     const ir28 = compileLineLayout(line28);
     expect(line28.stations).toHaveLength(9);
+    expect(line28.stations.map((s) => s.name)).toEqual([
+      '东大桥', '京广桥', '光华路', '景辉街', '大望路', '茂兴西路', '大郊亭', '广渠路', '广渠东路',
+    ]);
     expect(line28.stations.every((s) => s.platformType === 'island')).toBe(true);
     expect(line28.facilities.map((f) => `${f.stationId}:${f.side}:${f.kind}`).sort()).toEqual([
       'dongdaqiao:west:crossover',
@@ -619,12 +626,17 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       'guangqudonglu:east:tail-track',
     ]);
     expect(line28.depots.map((d) => d.id)).toEqual(['d_guangqudonglu']);
-    expect(ir28.tracks.filter((t) => t.entityId === 'd_guangqudonglu')).toHaveLength(2);
+    const l28Leads = ir28.tracks.filter((t) => t.entityId === 'd_guangqudonglu');
+    expect(l28Leads).toHaveLength(2);
+    expect(l28Leads.map((t) => t.points[0].x).sort((a, b) => a - b)).toEqual([1174, 1202]);
+    expect(l28Leads.every((t) => t.points[0].y === 190)).toBe(true);
     expect(line28.stations.find((s) => s.id === 'guanghualu')?.status).toBe('主体结构封顶');
+    expect(line28.stations.find((s) => s.id === 'guanghualu')?.transferLines).toContain('20号线（规划）');
     expect(line28.stations.find((s) => s.id === 'hexinqu')?.status).toBe('主体结构封顶');
+    expect(line28.stations.find((s) => s.id === 'dajiaoting')?.status).toBe('土方&主体施工');
     expect(line28.depots.find((d) => d.id === 'd_guangqudonglu')?.status).toBe('已进场');
 
-    // M101 配线取自 2022 征求意见稿与 2023 正式版环评：两处终点折返、通州西/北京大剧院/体育中心两端渡线、通州会议中心配线及富豪村停车场。
+    // M101 配线取自 2022/2023 环评：两端折返、通州西/北京大剧院补外侧四线、体育中心站内贯通第 3 股、会议中心站后单股。
     const lineM101 = getLine('beijing', 'lineM101');
     const irM101 = compileLineLayout(lineM101);
     expect(lineM101.stations).toHaveLength(14);
@@ -643,6 +655,14 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       'zhangjiawandong:east:crossover',
       'zhangjiawandong:east:tail-track',
     ]);
+    expect(lineM101.customTracks.map((c) => c.id).sort()).toEqual([
+      'ct_beijingdajuyuan_outer_bottom',
+      'ct_beijingdajuyuan_outer_top',
+      'ct_tongzhouxi_outer_bottom',
+      'ct_tongzhouxi_outer_top',
+    ]);
+    expect(lineM101.facilities.find((f) => f.id === 'ct_tiyuzhongxin_e')).toMatchObject({ placement: 'in-station', trackLayout: 'through' });
+    expect(lineM101.facilities.find((f) => f.id === 'ct_tongzhouhuiyizhongxin_e')).toMatchObject({ trackLayout: 'single-stub', connectFrom: 'both' });
     expect(lineM101.depots.map((d) => d.id)).toEqual(['d_fuhaochun']);
     for (const lead of irM101.tracks.filter((t) => t.entityId === 'd_fuhaochun')) {
       expect(lead.points[0].x).toBeLessThan(irM101.stationPositions.shangwuyuan.x);
@@ -829,7 +849,12 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
   it('compiles Beijing Line 1 (with Batong & Branch) and Beijing Line 2 loop portals', () => {
     const bj1 = getLine('beijing', 'line1');
     const ir1 = compileLineLayout(bj1);
-    expect(bj1.directions).toEqual({ up: 'huanqiu', down: 'pingguoyuan', upRail: 'bottom' });
+    expect(bj1.directions).toEqual({ up: 'huanqiudujiaqu', down: 'pingguoyuan', upRail: 'bottom' });
+    expect(bj1.stations.find((s) => s.id === 'fushouling')?.platformType).toBe('side');
+    expect(bj1.stations.find((s) => s.id === 'gucheng')?.platformType).toBe('side');
+    expect(bj1.stations.find((s) => s.id === 'bajiaoyouleyuan')?.platformType).toBe('side');
+    expect(bj1.stations.find((s) => s.id === 'feihangyungang')?.name).toBe('云岗');
+    expect(bj1.facilities.find((f) => f.id === 'c_fushouling')).toMatchObject({ side: 'west', kind: 'crossover', crossoverType: 'double' });
     expect(bj1.customTracks.some((ct) => ct.id === 'ct_bj1_lefthand_swap' && ct.hasBridgeGap)).toBe(true);
     expect(ir1.stations).toHaveLength(47);
     const branchSt = ir1.stations.find((s) => s.id === 'qinglonghudong');
@@ -1302,10 +1327,10 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     expect(gz22.stackedUpperRail).toBe('bottom');
     expect(gz22.stackedTopFloor).toBe('-3F');
     expect(gz22.stackedBottomFloor).toBe('-2F');
+    const ys22 = ir22.stations.find((s) => s.id === 'yongshun')!;
+    expect(ys22.stackedUpperRail).toBe('top');
     const gng22 = ir22.stations.find((s) => s.id === 'guononggang')!;
-    expect(gng22.stackedUpperRail).toBe('bottom');
-    expect(gng22.stackedTopFloor).toBe('下层');
-    expect(gng22.stackedBottomFloor).toBe('上层');
+    expect(gng22.stackedUpperRail).toBeUndefined();
 
     // Transfer line token parsing & theme-aware color resolution
     expect(parseTransferLineToken('8号线')).toEqual({ lineName: '8号线', suffix: '' });
@@ -1621,6 +1646,81 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ targetId: 'tongyunmen', eventDate: '2026-06-30' })]));
   });
 
+  it('verifies Beijing line3 track geometry against MTR2.8.0 audited crops', () => {
+    const line3 = getLine('beijing', 'line3');
+    expect(line3.directions).toEqual({ up: 'dongbabei', down: 'dongsishitiao', upRail: 'bottom' });
+    expect(line3.stations).toHaveLength(10);
+    expect(line3.stations.find((s) => s.id === 'dongsishitiao')?.platformType).toBe('side');
+    expect(line3.stations.find((s) => s.id === 'shifoying')?.platformType).toBe('side');
+    expect(line3.stations.find((s) => s.id === 'dongbabei')?.platformType).toBe('double-island-4');
+
+    const l3f = (id: string) => line3.facilities.find((f) => f.id === id)!;
+    expect(l3f('fac_c_dongsishitiao_w')).toMatchObject({ kind: 'crossover', side: 'west', crossoverType: 'scissors' });
+    expect(l3f('fac_tail_dongsishitiao_w')).toMatchObject({ kind: 'tail-track', side: 'west', trackCount: 2, hasBufferStop: true });
+    expect(l3f('ct_gongrentiyuchang_w')).toMatchObject({ kind: 'center-track', side: 'west', order: 1, trackLayout: 'single-stub', connectFrom: 'both' });
+    expect(l3f('sid_gongrentiyuchang_17')).toMatchObject({ kind: 'siding', side: 'west', order: 0, fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', targetLineName: '17号线' });
+    expect(l3f('sid_chaoyanggongyuan_14')).toMatchObject({ kind: 'siding', side: 'east', fromTrack: 'up', direction: 'out-up', sidingType: 'connecting', targetLineName: '14号线' });
+    expect(l3f('fac_c_chaoyangzhan_w')).toMatchObject({ kind: 'crossover', side: 'west', crossoverType: 'up-down' });
+    expect(l3f('ct_dongbanan_e')).toMatchObject({ kind: 'center-track', side: 'east', trackLayout: 'single-stub', connectFrom: 'both' });
+    expect(l3f('fac_sid_dongbabei_w_12')).toMatchObject({ kind: 'siding', side: 'west', fromTrack: 'up', direction: 'out-up', sidingType: 'connecting', targetLineName: '12号线' });
+    expect(l3f('fac_tail_dongbaobei_e')).toMatchObject({ kind: 'tail-track', side: 'east', trackCount: 2, hasBufferStop: true });
+    // 东坝北为双岛四线跨线站，3 号线自身无正线剪刀渡线；中间无配线站不臆画
+    for (const st of ['dongbabei', 'tuanjiehu', 'shifoying', 'yaojiayuan', 'dongba']) {
+      expect(line3.facilities.filter((f) => f.kind === 'crossover' && f.stationId === st)).toHaveLength(0);
+    }
+
+    const ir3 = compileLineLayout(line3);
+    expect(ir3.portals.map((p) => p.label).sort()).toEqual(['12号线', '14号线', '17号线']);
+    // 朝阳站西单渡线展开后为 \（上股端点偏西）
+    const czCross = ir3.tracks.find((t) => t.entityId === 'fac_c_chaoyangzhan_w')!;
+    const [ca, cb] = czCross.points;
+    const top = ca.y < cb.y ? ca : cb;
+    const bottom = ca.y < cb.y ? cb : ca;
+    expect(top.x).toBeLessThan(bottom.x);
+    // 工体/东坝南中央存车线居中，远端道岔分别接上行（图下）/下行（图上）
+    const gtcY = ir3.stationPositions.gongrentiyuchang.y;
+    const gtcBody = ir3.tracks.find((t) => t.id === 'fac_ct_gongrentiyuchang_w_body')!;
+    expect(gtcBody.points.every((p) => p.y === gtcY)).toBe(true);
+    const gtcTurn = ir3.tracks.find((t) => t.entityId === 'ct_gtc_w_up_turnout')!;
+    expect(gtcTurn.points[0].y).toBe(gtcY);
+    expect(gtcTurn.points[1].y).toBe(gtcY + 10);
+    const dbnY = ir3.stationPositions.dongbanan.y;
+    const dbnTurn = ir3.tracks.find((t) => t.entityId === 'ct_dbn_e_down_turnout')!;
+    expect(dbnTurn.points[0].y).toBe(dbnY);
+    expect(dbnTurn.points[1].y).toBe(dbnY - 10);
+    // 3/17 联络线自工体图下股引出、向图下方展开，且整体位于存车线东侧（近站台）
+    const gtcSid = ir3.tracks.find((t) => t.entityId === 'sid_gongrentiyuchang_17')!;
+    expect(gtcSid.points[0].y).toBe(gtcY + 10);
+    expect(gtcSid.points[gtcSid.points.length - 1].y).toBeGreaterThan(gtcY + 10);
+    const gtcFacMaxX = Math.max(
+      ...ir3.tracks.filter((t) => t.entityId === 'ct_gongrentiyuchang_w').flatMap((t) => t.points.map((p) => p.x)),
+    );
+    expect(Math.min(...gtcSid.points.map((p) => p.x))).toBeGreaterThan(gtcFacMaxX);
+    // 远端道岔两点的 x 严格落在存车线本体 [minX, maxX] 内（车挡前接图下股）
+    const gtcBodyXs = gtcBody.points.map((p) => p.x);
+    for (const p of gtcTurn.points) {
+      expect(p.x).toBeGreaterThan(Math.min(...gtcBodyXs));
+      expect(p.x).toBeLessThan(Math.max(...gtcBodyXs));
+    }
+    // 3/14 联络线自朝阳公园图上股引出、向图上方展开
+    const cygY = ir3.stationPositions.chaoyanggongyuan.y;
+    const cygSid = ir3.tracks.find((t) => t.entityId === 'sid_chaoyanggongyuan_14')!;
+    expect(cygSid.points[0].y).toBe(cygY - 10);
+    expect(cygSid.points[cygSid.points.length - 1].y).toBeLessThan(cygY - 10);
+    // 跨 12 联络自东坝北图上股引出（与 note「接 3 号线上股」一致）
+    const dbbY = ir3.stationPositions.dongbabei.y;
+    const dbbSid = ir3.tracks.find((t) => t.entityId === 'fac_sid_dongbabei_w_12')!;
+    expect(dbbSid.points[0].y).toBe(dbbY - 10);
+    // 两端尽头尾轨车挡
+    expect(ir3.bufferStops.some((b) => b.id.startsWith('bs_fac_tail_dongsishitiao_w'))).toBe(true);
+    expect(ir3.bufferStops.some((b) => b.id.startsWith('bs_fac_tail_dongbaobei_e'))).toBe(true);
+    // 东坝车辆段自东坝北站东接轨（北环双引线），引线 tap 在站东
+    const dbbX = ir3.stationPositions.dongbabei.x;
+    const depotLeads = ir3.tracks.filter((t) => t.entityId === 'd_dongba');
+    expect(depotLeads.length).toBeGreaterThan(0);
+    for (const lead of depotLeads) expect(lead.points[0].x).toBeGreaterThan(dbbX);
+  });
+
   it('imports Beijing batch 2 lines with audited directions, colors, and depot anchors', () => {
     const specs = [
       {
@@ -1664,8 +1764,186 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     const guogongzhuangTail = line9.facilities.find((f) => f.id === 'fac_tail_guogongzhuang_w')!;
     expect(guogongzhuangTail.kind).toBe('tail-track');
     if (guogongzhuangTail.kind === 'tail-track') {
-      expect(guogongzhuangTail.targetLineName).toBe('房山线');
+      expect(guogongzhuangTail.hasBufferStop).toBe(true);
+      expect(guogongzhuangTail.targetLineName).toBeUndefined();
     }
+  });
+
+  it('verifies Beijing line9 track geometry against MTR2.8.0 audited crops', () => {
+    const line9 = getLine('beijing', 'line9');
+    expect(line9.directions).toEqual({ up: 'guojiatushuguan', down: 'guogongzhuang', upRail: 'bottom' });
+    expect(line9.stations).toHaveLength(13);
+    expect(line9.stations.map((s) => s.id)).toEqual([
+      'guogongzhuang',
+      'fengtaikejiyuan',
+      'keyilu',
+      'fengtainanlu',
+      'fengtaidongdajie',
+      'qilizhuang',
+      'liuliqiao',
+      'liuliqiaodong',
+      'beijingxizhan',
+      'junshibowuguan',
+      'baiduizi',
+      'baishiqiaonan',
+      'guojiatushuguan',
+    ]);
+    expect(line9.stations.find((s) => s.id === 'guogongzhuang')?.platformType).toBe('double-island-4');
+    expect(line9.stations.find((s) => s.id === 'liuliqiao')?.platformType).toBe('side');
+    expect(line9.stations.find((s) => s.id === 'beijingxizhan')?.platformType).toBe('double-island-4');
+    expect(line9.stations.find((s) => s.id === 'guojiatushuguan')?.platformType).toBe('double-island-4');
+    expect(line9.stations.find((s) => s.id === 'beijingxizhan')?.transferLines).toEqual(['7号线', '城市副中心线']);
+    expect(line9.stations.find((s) => s.id === 'guojiatushuguan')?.transferLines).toEqual(['4号线', '16号线']);
+    expect(line9.stations.find((s) => s.id === 'fengtainanlu')?.transferLines).toEqual(['16号线']);
+
+    const l9f = (id: string) => line9.facilities.find((f) => f.id === id)!;
+    // 国图站北：交叉渡线 + 双股尽头尾轨 + 4/9 双向联络线
+    expect(l9f('fac_c_guojiatushuguan_e')).toMatchObject({ kind: 'crossover', side: 'east', crossoverType: 'scissors' });
+    expect(l9f('fac_tail_guojiatushuguan_e')).toMatchObject({ kind: 'tail-track', side: 'east', trackCount: 2, hasBufferStop: true });
+    expect(l9f('sid_guojiatushuguan_4_up')).toMatchObject({
+      kind: 'siding', side: 'east', fromTrack: 'up', direction: 'out-up', sidingType: 'connecting', targetLineName: '4号线',
+    });
+    expect(l9f('sid_guojiatushuguan_4_down')).toMatchObject({
+      kind: 'siding', side: 'east', fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', targetLineName: '4号线',
+    });
+    // 白堆子站东中央单股存车线
+    expect(l9f('ct_baiduizi_e')).toMatchObject({
+      kind: 'center-track', side: 'east', trackLayout: 'single-stub', connectFrom: 'both',
+    });
+    // 北京西站站北：7/9 双向联络线（9 号线侧）
+    expect(l9f('sid_beijingxizhan_7_up')).toMatchObject({
+      kind: 'siding', side: 'east', fromTrack: 'up', direction: 'out-up', targetLineName: '7号线',
+    });
+    expect(l9f('sid_beijingxizhan_7_down')).toMatchObject({
+      kind: 'siding', side: 'east', fromTrack: 'down', direction: 'out-down', targetLineName: '7号线',
+    });
+    // 六里桥站东：中央单股存车线 + 9/10 联络线
+    expect(l9f('ct_liuliqiao_e')).toMatchObject({
+      kind: 'center-track', side: 'east', trackLayout: 'single-stub', connectFrom: 'both',
+    });
+    expect(l9f('sid_liuliqiao_10')).toMatchObject({
+      kind: 'siding', side: 'east', fromTrack: 'down', direction: 'out-down', sidingType: 'connecting', targetLineName: '10号线',
+    });
+    // 丰台东大街站东单渡线（展开为 /）
+    expect(l9f('c_fengtaidongdajie_e')).toMatchObject({
+      kind: 'crossover', side: 'east', crossoverType: 'down-up',
+    });
+    // 郭公庄：南北剪刀、站北 9/房山联络线、站南双股尽头尾轨
+    expect(l9f('fac_c_guogongzhuang_w')).toMatchObject({ kind: 'crossover', side: 'west', crossoverType: 'scissors' });
+    expect(l9f('fac_c_guogongzhuang_e')).toMatchObject({ kind: 'crossover', side: 'east', crossoverType: 'scissors' });
+    expect(l9f('fac_tail_guogongzhuang_w')).toMatchObject({
+      kind: 'tail-track', side: 'west', trackCount: 2, hasBufferStop: true,
+    });
+    for (const id of ['sid_guogongzhuang_fangshan_up', 'sid_guogongzhuang_fangshan_down'] as const) {
+      expect(l9f(id)).toMatchObject({ kind: 'siding', side: 'east', sidingType: 'connecting', targetLineName: '房山线' });
+    }
+    expect(l9f('sid_guogongzhuang_fangshan_up')).toMatchObject({ fromTrack: 'up', direction: 'out-up' });
+    expect(l9f('sid_guogongzhuang_fangshan_down')).toMatchObject({ fromTrack: 'down', direction: 'out-down' });
+
+    const ir9 = compileLineLayout(line9);
+    // 跨线联络仅 4/7/10/房山；9/1 军博、9/6 白石桥南、9/14 七里庄、9/16 丰台南路无物理联络
+    expect(ir9.portals.map((p) => p.label).sort()).toEqual([
+      '10号线', '4号线', '4号线', '7号线', '7号线', '房山线', '房山线',
+    ]);
+    for (const label of ['1号线', '6号线', '14号线', '16号线']) {
+      expect(ir9.portals.some((p) => p.label === label), label).toBe(false);
+    }
+
+    // 白堆子：存车线居中；近端接双正线；远端车挡前回接图下股（上行）
+    const bdY = ir9.stationPositions.baiduizi.y;
+    const bdBody = ir9.tracks.find((t) => t.id === 'fac_ct_baiduizi_e_body')!;
+    expect(bdBody.points.every((p) => p.y === bdY)).toBe(true);
+    expect(ir9.tracks.filter((t) => t.entityId === 'ct_baiduizi_e' && t.id.includes('_in_'))).toHaveLength(2);
+    const bdTurn = ir9.tracks.find((t) => t.entityId === 'ct_baiduizi_e_up_turnout')!;
+    expect(bdTurn.points[0].y).toBe(bdY);
+    expect(bdTurn.points.at(-1)!.y).toBe(bdY + 10);
+    expect(ir9.bufferStops.some((s) => s.id.startsWith('bs_ct_baiduizi_e'))).toBe(true);
+
+    // 六里桥：存车线居中；近端接双正线；远端回接图上股（下行）；9/10 联络自图下股向图下方展开
+    const lqY = ir9.stationPositions.liuliqiao.y;
+    const lqBody = ir9.tracks.find((t) => t.id === 'fac_ct_liuliqiao_e_body')!;
+    expect(lqBody.points.every((p) => p.y === lqY)).toBe(true);
+    expect(ir9.tracks.filter((t) => t.entityId === 'ct_liuliqiao_e' && t.id.includes('_in_'))).toHaveLength(2);
+    const lqTurn = ir9.tracks.find((t) => t.entityId === 'ct_liuliqiao_e_down_turnout')!;
+    expect(lqTurn.points[0].y).toBe(lqY);
+    expect(lqTurn.points.at(-1)!.y).toBe(lqY - 10);
+    expect(ir9.bufferStops.some((s) => s.id.startsWith('bs_ct_liuliqiao_e'))).toBe(true);
+    const lqSid = ir9.tracks.find((t) => t.entityId === 'sid_liuliqiao_10')!;
+    expect(lqSid.points[0].y).toBe(lqY + 10);
+    expect(lqSid.points.at(-1)!.y).toBeGreaterThan(lqY + 10);
+
+    // 丰台东大街：单渡线自图左下股跨向图右上股（/）
+    const fdY = ir9.stationPositions.fengtaidongdajie.y;
+    const fdCross = ir9.tracks.find((t) => t.entityId === 'c_fengtaidongdajie_e')!;
+    const [fdA, fdB] = fdCross.points;
+    const fdTop = fdA.y < fdB.y ? fdA : fdB;
+    const fdBot = fdA.y < fdB.y ? fdB : fdA;
+    expect(fdTop.y).toBe(fdY - 10);
+    expect(fdBot.y).toBe(fdY + 10);
+    expect(fdTop.x).toBeGreaterThan(fdBot.x);
+
+    // 国图：4/9 联络自 9 号线上下股分别向外展开；双股尾轨设车挡
+    const gtsY = ir9.stationPositions.guojiatushuguan.y;
+    const gtUp = ir9.tracks.find((t) => t.entityId === 'sid_guojiatushuguan_4_up')!;
+    const gtDown = ir9.tracks.find((t) => t.entityId === 'sid_guojiatushuguan_4_down')!;
+    expect(gtUp.points[0].y).toBe(gtsY - 10);
+    expect(gtUp.points.at(-1)!.y).toBeLessThan(gtsY - 10);
+    expect(gtDown.points[0].y).toBe(gtsY + 10);
+    expect(gtDown.points.at(-1)!.y).toBeGreaterThan(gtsY + 10);
+    expect(ir9.bufferStops.filter((s) => s.id.startsWith('bs_fac_tail_guojiatushuguan_e'))).toHaveLength(2);
+
+    // 郭公庄东：9/房山联络分别自图上/下股向外展开；西：双股尾轨车挡
+    const ggzY = ir9.stationPositions.guogongzhuang.y;
+    const fsUp = ir9.tracks.find((t) => t.entityId === 'sid_guogongzhuang_fangshan_up')!;
+    const fsDown = ir9.tracks.find((t) => t.entityId === 'sid_guogongzhuang_fangshan_down')!;
+    expect(fsUp.points[0].y).toBe(ggzY - 10);
+    expect(fsUp.points.at(-1)!.y).toBeLessThan(ggzY - 10);
+    expect(fsDown.points[0].y).toBe(ggzY + 10);
+    expect(fsDown.points.at(-1)!.y).toBeGreaterThan(ggzY + 10);
+    expect(ir9.bufferStops.filter((s) => s.id.startsWith('bs_fac_tail_guogongzhuang_w'))).toHaveLength(2);
+
+    // 郭公庄车辆段：两根 custom leads 自尾轨外侧接出、不跨正线；图下侧引线站内侧设安全线车挡
+    const depot = line9.depots.find((d) => d.id === 'd_guogongzhuang')!;
+    expect(depot.anchor).toMatchObject({
+      type: 'station',
+      stationId: 'guogongzhuang',
+      side: 'west',
+      ySide: 'down',
+      customLeadTrackIds: ['ct_guogongzhuang_depot_top', 'ct_guogongzhuang_depot_bottom'],
+    });
+    const depotLeads = ir9.tracks.filter((t) => t.entityKind === 'depot' && t.entityId === 'd_guogongzhuang');
+    expect(depotLeads).toHaveLength(2);
+    const topLead = depotLeads.find((t) => t.entityId === 'd_guogongzhuang' && t.id.includes('depot_top'))!;
+    const bottomLead = depotLeads.find((t) => t.entityId === 'd_guogongzhuang' && t.id.includes('depot_bottom'))!;
+    expect(topLead.points[0]).toEqual({ x: expect.any(Number), y: ggzY - 10 });
+    expect(bottomLead.points[0].y).toBe(ggzY + 20);
+    expect(topLead.points.at(-1)!.y).toBe(ggzY + 80);
+    expect(bottomLead.points.at(-1)!.y).toBe(ggzY + 80);
+    expect(topLead.points.at(-1)!.x).not.toBe(bottomLead.points.at(-1)!.x);
+    expect(topLead.points.every((p) => p.x < ir9.stationPositions.guogongzhuang.x)).toBe(true);
+    expect(bottomLead.points.every((p) => p.x < ir9.stationPositions.guogongzhuang.x)).toBe(true);
+    expect(ir9.bufferStops.some((s) => s.id === 'bs_ct_ct_guogongzhuang_depot_bottom_start')).toBe(true);
+    const ggzDepotTurn = ir9.tracks.find((t) => t.entityId === 'ct_guogongzhuang_depot_bottom_turnout')!;
+    expect(ggzDepotTurn.points[0].y).toBe(ggzY + 10);
+    expect(ggzDepotTurn.points.at(-1)!.y).toBe(ggzY + 20);
+    // 出入段线自尽头尾轨分岔接出，在尾轨车挡外方弯入车场，不跨任何正线
+    const ggzTail = ir9.tracks.filter((t) => t.entityId === 'fac_tail_guogongzhuang_w');
+    const ggzTailEndX = Math.min(...ggzTail.flatMap((t) => t.points.map((p) => p.x)));
+    const ggzStationX = ir9.stationPositions.guogongzhuang.x;
+    for (const lead of [topLead, bottomLead]) {
+      expect(lead.points[0].x).toBeGreaterThanOrEqual(ggzTailEndX);
+      expect(lead.points[0].x).toBeLessThanOrEqual(ggzStationX);
+      expect(Math.min(...lead.points.map((p) => p.x))).toBeLessThan(ggzTailEndX);
+    }
+    expect(ir9.bridges.length).toBe(0);
+    // 北京西站 7/9 联络线位于站东（图面北侧）上下股分别向外展开
+    const bjxY = ir9.stationPositions.beijingxizhan.y;
+    const bjxUp = ir9.tracks.find((t) => t.entityId === 'sid_beijingxizhan_7_up')!;
+    const bjxDown = ir9.tracks.find((t) => t.entityId === 'sid_beijingxizhan_7_down')!;
+    expect(bjxUp.points[0].y).toBe(bjxY - 10);
+    expect(bjxUp.points.at(-1)!.y).toBeLessThan(bjxY - 10);
+    expect(bjxDown.points[0].y).toBe(bjxY + 10);
+    expect(bjxDown.points.at(-1)!.y).toBeGreaterThan(bjxY + 10);
   });
 
   it('uses custom depot leads as selectable depot tracks without creating template connections', () => {
@@ -1967,7 +2245,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         stations: 3,
         topology: 'linear' as const,
         directions: { up: 'caoqiao', down: 'daxingjichang', upRail: 'bottom' as const },
-        depots: ['d_cigezhuang', 'd_daxingjichang'],
+        depots: ['d_cigezhuang'],
       },
       {
         code: 'lineT1',
@@ -1975,7 +2253,7 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
         stations: 15,
         topology: 'linear' as const,
         directions: { up: 'dinghaiyuan', down: 'quzhuang', upRail: 'top' as const },
-        depots: ['d_laoguanli'],
+        depots: ['d_quzhuang_temp'],
       },
     ];
     for (const spec of specs) {
@@ -1992,15 +2270,256 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
     }
     const capital = getLine('beijing', 'lineCapitalAirport');
     const terminal2 = capital.stations.find((s) => s.id === '2haozhanlou')!;
-    expect(terminal2.yLevel).toBe(1);
+    expect(terminal2.yLevel).toBe(-1);
     expect(terminal2.branchId).toBe('airport');
     const wangjingnan = capital.stations.find((s) => s.id === 'wangjingnan')!;
-    expect(wangjingnan.status).toBe('暂缓开通');
+    expect(wangjingnan.status).toBe('土方&主体施工');
+    expect(capital.customTracks.some((c) => c.id === 'ct_t3_t2_east_leg')).toBe(true);
     const t1 = getLine('beijing', 'lineT1');
     const laoguanli = t1.stations.find((s) => s.id === 'laoguanli')!;
     expect(laoguanli.status).toBe('暂缓开通');
+    expect(t1.facilities.find((f) => f.id === 'fac_c_ruihezhuang_w')).toMatchObject({ kind: 'crossover', crossoverType: 'up-down' });
     const lastSegment = t1.segments[t1.segments.length - 1];
     expect(lastSegment.status).toBe('未施工');
+  });
+
+  it('verifies remaining audited Beijing lines (4/11/12/13/14/15/16/17/18/19/Changping/Fangshan/Yanfang/Yizhuang/S1/Xijiao/Daxing)', () => {
+    const bj14 = getLine('beijing', 'line14');
+    expect(bj14.stations.find((s) => s.id === 'hongmiao')?.status).toBe('试运行');
+    expect(bj14.facilities.find((f) => f.id === 'c_jingfengmen_e')).toMatchObject({ kind: 'crossover', crossoverType: 'down-up' });
+    expect(bj14.customTracks.some((c) => c.id === 'ct_wangjing_e_down_turnout')).toBe(true);
+
+    const bj16 = getLine('beijing', 'line16');
+    expect(bj16.customTracks.some((c) => c.id === 'ct_yongfeng_w_down_turnout')).toBe(true);
+
+    const bj17 = getLine('beijing', 'line17');
+    const ir17 = compileLineLayout(bj17);
+    expect(bj17.stations).toHaveLength(21);
+    expect(bj17.stations.find((s) => s.id === 'tiantongyuandong')?.platformType).toBe('double-island-4');
+    expect(bj17.customTracks.some((c) => c.id === 'ct_wangjingxi_e_down_turnout')).toBe(false);
+    expect(ir17.bufferStops.find((b) => b.id === 'bs_tail_weilaikexuechengbei_w_0')?.x)
+      .toBeCloseTo(ir17.bufferStops.find((b) => b.id === 'bs_ct_weilaikexuechengbei_w_u')!.x, 2);
+    expect(ir17.bufferStops.find((b) => b.id === 'bs_tail_jiahuihu_e_0')?.x)
+      .toBeCloseTo(ir17.bufferStops.find((b) => b.id === 'bs_ct_jiahuihu_e_u')!.x, 2);
+
+    const bj12 = getLine('beijing', 'line12');
+    expect(bj12.customTracks.filter((c) => c.id.startsWith('ct_tiancun_reserved_'))).toHaveLength(2);
+    expect(bj12.customTracks.filter((c) => c.id.startsWith('ct_dongba12_depot_'))).toHaveLength(2);
+
+    const bj13 = getLine('beijing', 'line13');
+    expect(bj13.customTracks.some((c) => c.id === 'ct_xizhimen_track3')).toBe(true);
+    expect(bj13.customTracks.filter((c) => c.id.startsWith('ct_huoying_depot_'))).toHaveLength(4);
+
+    const bj15 = getLine('beijing', 'line15');
+    expect(bj15.facilities.some((f) => f.id === 'fac_pl_maquanying_inner' && f.kind === 'passing-loop')).toBe(true);
+    expect(bj15.customTracks.some((c) => c.id === 'ct_datunludong_e_up_turnout')).toBe(true);
+
+    const bj18 = getLine('beijing', 'line18');
+    expect(bj18.customTracks.filter((c) => c.id.startsWith('ct_longzexi_'))).toHaveLength(11);
+    expect(bj18.customTracks.filter((c) => c.id.startsWith('ct_huoyingdong_depot_'))).toHaveLength(4);
+
+    const bj19 = getLine('beijing', 'line19');
+    expect(bj19.customTracks.filter((c) => c.id.startsWith('ct_xingong_depot_lead_'))).toHaveLength(3);
+
+    const bjCp = getLine('beijing', 'lineChangping');
+    expect(bjCp.customTracks.filter((c) => c.id.startsWith('ct_shisanling_lead_'))).toHaveLength(2);
+    expect(bjCp.customTracks.some((c) => c.id === 'ct_shahegaojiaoyuan_far_turnout')).toBe(true);
+
+    const bjFs = getLine('beijing', 'lineFangshan');
+    expect(bjFs.customTracks.some((c) => c.id === 'ct_yancun_depot_safety')).toBe(true);
+    expect(bjFs.customTracks.some((c) => c.id === 'ct_baipenyao_e_return')).toBe(true);
+
+    const bjYf = getLine('beijing', 'lineYanfang');
+    expect(bjYf.customTracks.filter((c) => c.id.startsWith('ct_yancunbei_lead_'))).toHaveLength(2);
+    expect(bjYf.facilities.filter((f) => f.id.startsWith('sid_raoyuefu_branch_'))).toHaveLength(3);
+
+    const bjYz = getLine('beijing', 'lineYizhuang');
+    expect(bjYz.customTracks.some((c) => c.id === 'ct_tjnl_track4')).toBe(true);
+    expect(bjYz.customTracks.some((c) => c.id === 'ct_yizhuangqiao_w_siding')).toBe(true);
+
+    const bjDx = getLine('beijing', 'lineDaxingAirport');
+    expect(bjDx.customTracks.filter((c) => c.id.startsWith('ct_temp_yard_'))).toHaveLength(10);
+  });
+
+  it('rejects dangling references and unsupported depot/passing-loop/express combinations at the schema boundary', () => {
+    const baseLine = {
+      topology: 'linear',
+      stations: [
+        { id: 'a', name: '甲', status: '运营中' },
+        { id: 'b', name: '乙', status: '运营中' },
+        { id: 'c', name: '丙', status: '运营中' },
+      ],
+      segments: [
+        { id: 'ab_u', source: 'a', target: 'b', direction: 'up', status: '运营中' },
+        { id: 'ab_d', source: 'a', target: 'b', direction: 'down', status: '运营中' },
+        { id: 'bc_u', source: 'b', target: 'c', direction: 'up', status: '运营中' },
+        { id: 'bc_d', source: 'b', target: 'c', direction: 'down', status: '运营中' },
+      ],
+    };
+    const reject = (extra: Record<string, unknown>) =>
+      expect(LineDataSchema.safeParse({ ...baseLine, ...extra }).success).toBe(false);
+    const accept = (extra: Record<string, unknown>) =>
+      expect(LineDataSchema.safeParse({ ...baseLine, ...extra }).success).toBe(true);
+
+    // Dangling references must fail validation instead of vanishing silently
+    reject({ segments: [...baseLine.segments, { id: 'bad', source: 'a', target: 'ghost', status: '运营中' }] });
+    reject({ segments: [{ id: 'ab_u', source: 'a', target: 'b', status: '运营中', waypoints: [{ stationId: 'ghost', dx: 10, trackSlot: 0 }] }] });
+    reject({ facilities: [{ id: 'f', kind: 'crossover', stationId: 'ghost', side: 'east', crossoverType: 'double' }] });
+    reject({ depots: [{ id: 'd', name: '段', status: '运营中', anchor: { type: 'station', stationId: 'ghost', side: 'east' } }] });
+    reject({ customTracks: [{ id: 'ct', status: '运营中', points: [{ stationId: 'a', dx: 0, trackSlot: 0 }, { stationId: 'ghost', dx: 40, trackSlot: 0 }] }] });
+
+    // facility-end anchors only support outside stub center tracks with a depot port
+    const stub = { id: 'ct', kind: 'center-track', stationId: 'b', side: 'east', trackLayout: 'single-stub', length: 70 };
+    const depotOn = (facilityId: string) => ({
+      depots: [{ id: 'd', name: '段', status: '运营中', anchor: { type: 'facility-end', facilityId } }],
+    });
+    accept({ facilities: [stub], ...depotOn('ct') });
+    reject({ facilities: [{ ...stub, placement: 'in-station' }], ...depotOn('ct') });
+    reject({ facilities: [{ ...stub, trackLayout: 'through' }], ...depotOn('ct') });
+    reject({ facilities: [{ ...stub, trackLayout: 'double-stub-return' }], ...depotOn('ct') });
+    reject({ facilities: [{ id: 'x', kind: 'crossover', stationId: 'b', side: 'east', crossoverType: 'double' }], ...depotOn('x') });
+    reject({ facilities: [stub], ...depotOn('ghost') });
+
+    // straddle / tap crossover ids must resolve to crossovers on the same station and side
+    const cx = { id: 'x1', kind: 'crossover', stationId: 'b', side: 'east', crossoverType: 'up-down' };
+    const straddleDepot = { id: 'd', name: '段', status: '运营中', anchor: { type: 'station', stationId: 'b', side: 'east', leadType: 'double', straddleCrossoverId: 'x1' } };
+    accept({ facilities: [cx], depots: [straddleDepot] });
+    reject({ facilities: [cx], depots: [{ ...straddleDepot, anchor: { ...straddleDepot.anchor, straddleCrossoverId: 'ghost' } }] });
+    reject({ facilities: [{ ...cx, side: 'west' }], depots: [straddleDepot] });
+    reject({ facilities: [stub], depots: [straddleDepot] });
+
+    // Inner passing-loops require both sides and a platform layout clear of the center tracks
+    const innerPl = { id: 'pl', kind: 'passing-loop', stationId: 'b', side: 'east', sides: 'both', position: 'inner', length: 72 };
+    accept({ facilities: [innerPl], stations: baseLine.stations.map((s) => (s.id === 'b' ? { ...s, platformType: 'double-island-4' } : s)) });
+    reject({ facilities: [{ ...innerPl, sides: 'up-only' }] });
+    reject({ facilities: [innerPl] }); // b defaults to island platform
+    reject({
+      facilities: [
+        { id: 'plw', kind: 'passing-loop', stationId: 'b', side: 'west', sides: 'both', length: 72 },
+        { id: 'ple', kind: 'passing-loop', stationId: 'b', side: 'east', sides: 'both', length: 72 },
+      ],
+    });
+
+    // Express rails conflict with side / double-island platform blocks
+    const expressSeg = { id: 'ex', source: 'a', target: 'b', direction: 'express-up', status: '运营中' };
+    accept({ segments: [...baseLine.segments, expressSeg] });
+    reject({
+      segments: [...baseLine.segments, expressSeg],
+      stations: baseLine.stations.map((s) => (s.id === 'b' ? { ...s, platformType: 'side' } : s)),
+    });
+  });
+
+  it('widens branch station spacing for long names, extends island bounds for express rails, and cuts every depot-lead rail crossing', () => {
+    const estWidth = (str: string, fs: number) => {
+      let w = 0;
+      for (const ch of str) w += /[\u4e00-\u9fa5（）【】、，。]/.test(ch) ? fs : fs * 0.58;
+      return w;
+    };
+
+    // Branch stations with long names keep their labels apart (main-line parity)
+    const longA = '超长支线车站名称测试甲站';
+    const longB = '超长支线车站名称测试乙站';
+    const branchIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'branch',
+      stations: [
+        { id: 'm0', name: '主零', status: '运营中' },
+        { id: 'm1', name: '主一', status: '运营中' },
+        { id: 'b0', name: longA, status: '运营中', yLevel: 1, branchId: 'br' },
+        { id: 'b1', name: longB, status: '运营中', yLevel: 1, branchId: 'br' },
+      ],
+      segments: [
+        { id: 's1', source: 'm0', target: 'm1', status: '运营中' },
+        { id: 's2', source: 'm0', target: 'm1', direction: 'down', status: '运营中' },
+        { id: 's3', source: 'm1', target: 'b0', status: '运营中' },
+        { id: 's4', source: 'm1', target: 'b0', direction: 'down', status: '运营中' },
+        { id: 's5', source: 'b0', target: 'b1', status: '运营中' },
+        { id: 's6', source: 'b0', target: 'b1', direction: 'down', status: '运营中' },
+      ],
+    }));
+    const bl0 = branchIr.labels.find((l) => l.id === 'lbl_st_b0')!;
+    const bl1 = branchIr.labels.find((l) => l.id === 'lbl_st_b1')!;
+    expect(bl1.x - bl0.x).toBeGreaterThanOrEqual(estWidth(longA, 12.5) / 2 + estWidth(longB, 12.5) / 2);
+
+    // Express rails at an island station extend the station box without touching the platform
+    const expressIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 'a', name: '甲', status: '运营中' },
+        { id: 'b', name: '乙', status: '运营中' },
+        { id: 'c', name: '丙', status: '运营中' },
+      ],
+      segments: [
+        { id: 'u1', source: 'a', target: 'b', status: '运营中' },
+        { id: 'u2', source: 'b', target: 'c', status: '运营中' },
+        { id: 'd1', source: 'a', target: 'b', direction: 'down', status: '运营中' },
+        { id: 'd2', source: 'b', target: 'c', direction: 'down', status: '运营中' },
+        { id: 'eu1', source: 'a', target: 'b', direction: 'express-up', status: '运营中' },
+        { id: 'eu2', source: 'b', target: 'c', direction: 'express-up', status: '运营中' },
+        { id: 'ed1', source: 'a', target: 'b', direction: 'express-down', status: '运营中' },
+        { id: 'ed2', source: 'b', target: 'c', direction: 'express-down', status: '运营中' },
+      ],
+    }));
+    const expressSt = expressIr.stations.find((s) => s.id === 'b')!;
+    expect(expressSt.topY).toBe(-28);
+    expect(expressSt.bottomY).toBe(28);
+    expect(expressSt.platforms[0].y).toBe(-5);
+
+    // A depot lead crossing both the down rail and an express rail gets a gap covering both
+    const crossIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 'a', name: '甲', status: '运营中' },
+        { id: 'b', name: '乙', status: '运营中' },
+        { id: 'c', name: '丙', status: '运营中' },
+      ],
+      segments: [
+        { id: 'u1', source: 'a', target: 'b', status: '运营中' },
+        { id: 'u2', source: 'b', target: 'c', status: '运营中' },
+        { id: 'd1', source: 'a', target: 'b', direction: 'down', status: '运营中' },
+        { id: 'd2', source: 'b', target: 'c', direction: 'down', status: '运营中' },
+        { id: 'ed1', source: 'a', target: 'b', direction: 'express-down', status: '运营中' },
+        { id: 'ed2', source: 'b', target: 'c', direction: 'express-down', status: '运营中' },
+      ],
+      facilities: [{ id: 'ct', kind: 'center-track', stationId: 'b', side: 'east', trackLayout: 'single-stub', length: 70 }],
+      depots: [{ id: 'd', name: '段', status: '运营中', anchor: { type: 'facility-end', facilityId: 'ct', ySide: 'down', nonConnectingCrossing: true } }],
+    }));
+    const lead = crossIr.tracks.find((t) => t.id === 'dep_d_lead')!;
+    const downY = crossIr.stationPositions.b.y + 10;
+    const expressY = crossIr.stationPositions.b.y + 18;
+    expect(lead.drawParts).toBeDefined();
+    const firstPart = lead.drawParts![0];
+    const lastPart = lead.drawParts![lead.drawParts!.length - 1];
+    expect(firstPart.at(-1)!.y).toBeLessThan(downY);
+    expect(lastPart[0].y).toBeGreaterThan(expressY);
+    expect(firstPart[0]).toEqual(lead.points[0]);
+    expect(lastPart.at(-1)).toEqual(lead.points.at(-1));
+
+    // Straddle depot footprint accounts for in-station tracks pushing crossovers outward
+    const reachIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 's0', name: '前站', status: '运营中' },
+        { id: 's1', name: '枢纽', status: '运营中' },
+        { id: 's2', name: '超长名称后继车站测试站名', status: '运营中' },
+      ],
+      segments: [
+        { id: 'a', source: 's0', target: 's1', status: '运营中' },
+        { id: 'b', source: 's0', target: 's1', direction: 'down', status: '运营中' },
+        { id: 'c', source: 's1', target: 's2', status: '运营中' },
+        { id: 'd', source: 's1', target: 's2', direction: 'down', status: '运营中' },
+      ],
+      facilities: [
+        { id: 'ct', kind: 'center-track', stationId: 's1', side: 'east', trackLayout: 'single-stub', placement: 'in-station', length: 84, order: 0 },
+        { id: 'x1', kind: 'crossover', stationId: 's1', side: 'east', crossoverType: 'up-down', order: 1 },
+        { id: 'x2', kind: 'crossover', stationId: 's1', side: 'east', crossoverType: 'up-down', order: 2 },
+        { id: 'x3', kind: 'crossover', stationId: 's1', side: 'east', crossoverType: 'up-down', order: 3 },
+      ],
+      depots: [{ id: 'dep', name: '车辆段', status: '运营中', anchor: { type: 'station', stationId: 's1', side: 'east', leadType: 'double', straddleCrossoverId: 'x3', ySide: 'up' } }],
+    }));
+    const reachDep = reachIr.depots.find((d) => d.id === 'dep')!;
+    const reachLbl = reachIr.labels.find((l) => l.id === 'lbl_st_s2')!;
+    const reachLblLeft = reachLbl.x - estWidth('超长名称后继车站测试站名', 12.5) / 2;
+    expect(reachDep.x + reachDep.width).toBeLessThanOrEqual(reachLblLeft);
   });
 
   it('prevents text, portal, depot, and station bounding-box overlaps across all 47 seed lines', () => {
@@ -2059,5 +2578,116 @@ describe('Shared Layout Engine & Track Geometry Compiler', () => {
       }
       expect(overlaps, `${line.cityCode}/${line.code}`).toEqual([]);
     }
+  });
+
+  it('maintains 45° branch clearances, bounds containment, label avoidance, and combined facility spacing', () => {
+    const estWidth = (str: string, fs: number) => {
+      let w = 0;
+      for (const ch of str) {
+        w += /[\u4e00-\u9fa5（）【】、，。]/.test(ch) ? fs : fs * 0.58;
+      }
+      return Math.ceil(w);
+    };
+
+    // 1. Branch 45° transitions on Beijing Line 1 & Capital Airport stay outside platforms at true 45°
+    for (const [city, code] of [['beijing', 'line1'], ['beijing', 'lineCapitalAirport']] as const) {
+      const ir = compileLineLayout(getLine(city, code));
+      for (const tr of ir.tracks) {
+        if (!tr.isMainLine || tr.points.length !== 4) continue;
+        const [p0, p1, p2, p3] = tr.points;
+        expect(Math.abs(Math.abs(p2.x - p1.x) - Math.abs(p2.y - p1.y)), `${code}/${tr.id}`).toBeLessThan(0.5);
+        expect(Math.abs(p1.x - p0.x), `${code}/${tr.id} start clearance`).toBeGreaterThan(24);
+        expect(Math.abs(p3.x - p2.x), `${code}/${tr.id} end clearance`).toBeGreaterThan(24);
+      }
+    }
+
+    // 2. Tianjin Line 5 Wenhuazhongxin downward siding clears transfer subtitle
+    const tj5 = compileLineLayout(getLine('tianjin', 'line5'));
+    const whzxLabel = tj5.labels.find((l) => l.id === 'lbl_st_wenhuazhongxin')!;
+    const whzxSiding = tj5.tracks.find((t) => t.entityId === 'sid_wenhuazhongxin_6')!;
+    const whzxTransferHalf = estWidth(`换乘${whzxLabel.transferLines!.join('、')}`, 10) / 2;
+    expect(whzxSiding.points[0].x).toBeGreaterThan(whzxLabel.x + whzxTransferHalf);
+
+    // 3. Beijing Line 10 Anzhenmen primary label moves above to clear lower track 3
+    const bj10 = compileLineLayout(getLine('beijing', 'line10'));
+    const azmLabel = bj10.labels.find((l) => l.id === 'lbl_st_anzhenmen')!;
+    expect(azmLabel.placement).toBe('above');
+
+    // 4. All portal labels across all 47 seed lines fit inside ir.bounds and are hit-testable
+    for (const line of SEED_LINES) {
+      const ir = compileLineLayout(LineDataSchema.parse(line.data));
+      for (const pt of ir.portals) {
+        if (pt.hideLabel || !pt.label) continue;
+        const pw = estWidth(pt.label, 11);
+        const lx0 = pt.dir === 1 ? pt.x + 10 : pt.x - 10 - pw;
+        const lx1 = pt.dir === 1 ? pt.x + 10 + pw : pt.x - 10;
+        expect(lx0, `${line.cityCode}/${line.code}/${pt.id} left`).toBeGreaterThanOrEqual(ir.bounds.minX);
+        expect(lx1, `${line.cityCode}/${line.code}/${pt.id} right`).toBeLessThanOrEqual(ir.bounds.maxX);
+        const hit = hitTestIR((lx0 + lx1) / 2, pt.y, ir);
+        expect(hit?.entityId, `${line.cityCode}/${line.code}/${pt.id} hit`).toBe(pt.entityId);
+      }
+    }
+
+    // 5. Passing loop + crossover + station-anchored depot never overlap
+    const comboIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 'a', name: '甲', status: '运营中' },
+        { id: 'b', name: '乙', status: '运营中' },
+      ],
+      segments: [
+        { id: 'ab_u', source: 'a', target: 'b', direction: 'up', status: '运营中' },
+        { id: 'ab_d', source: 'a', target: 'b', direction: 'down', status: '运营中' },
+      ],
+      facilities: [
+        { id: 'pl_b', kind: 'passing-loop', stationId: 'b', side: 'west', sides: 'both', length: 80, order: 0 },
+        { id: 'cx_b', kind: 'crossover', stationId: 'b', side: 'west', crossoverType: 'up-down', order: 1 },
+      ],
+      depots: [
+        { id: 'dep_b', name: '车辆段', status: '运营中', anchor: { type: 'station', stationId: 'b', side: 'west', leadType: 'single', ySide: 'up' } },
+      ],
+    }));
+    const cxRight = Math.min(...comboIr.tracks.find((t) => t.entityId === 'cx_b')!.points.map((p) => p.x));
+    const depTapX = comboIr.tracks.find((t) => t.entityId === 'dep_b')!.points[0].x;
+    expect(depTapX).toBeLessThan(cxRight);
+
+    // 6. Loop line with station-anchored depot extends loop stub past depot tap
+    const loopIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'loop',
+      stations: [
+        { id: 's1', name: '首站', status: '运营中' },
+        { id: 's2', name: '中站', status: '运营中' },
+        { id: 's3', name: '末站', status: '运营中' },
+      ],
+      segments: [
+        { id: 's12_u', source: 's1', target: 's2', direction: 'up', status: '运营中' },
+        { id: 's12_d', source: 's1', target: 's2', direction: 'down', status: '运营中' },
+        { id: 's23_u', source: 's2', target: 's3', direction: 'up', status: '运营中' },
+        { id: 's23_d', source: 's2', target: 's3', direction: 'down', status: '运营中' },
+        { id: 's31_u', source: 's3', target: 's1', direction: 'up', status: '运营中' },
+        { id: 's31_d', source: 's3', target: 's1', direction: 'down', status: '运营中' },
+      ],
+      depots: [
+        { id: 'dep_loop', name: '环线车场', status: '运营中', anchor: { type: 'station', stationId: 's1', side: 'west', leadType: 'double', ySide: 'up' } },
+      ],
+    }));
+    const westStubMinX = Math.min(...loopIr.tracks.filter((t) => t.id.startsWith('loop_stub_west_')).flatMap((t) => t.points.map((p) => p.x)));
+    const loopDepotMinTapX = Math.min(...loopIr.tracks.filter((t) => t.entityId === 'dep_loop').map((t) => t.points[0].x));
+    expect(westStubMinX).toBeLessThan(loopDepotMinTapX);
+
+    // 7. Segment label on lower rail avoids overlapping upper rail
+    const segLabelIr = compileLineLayout(LineDataSchema.parse({
+      topology: 'linear',
+      stations: [
+        { id: 'a', name: '甲', status: '运营中' },
+        { id: 'b', name: '乙', status: '运营中' },
+      ],
+      segments: [
+        { id: 'ab_u', source: 'a', target: 'b', direction: 'up', status: '运营中' },
+        { id: 'ab_d', source: 'a', target: 'b', direction: 'down', status: '运营中', label: '区间标注' },
+      ],
+    }));
+    const segLbl = segLabelIr.labels.find((l) => l.id === 'lbl_seg_ab_d')!;
+    expect(segLbl.y).toBeLessThan(segLabelIr.stationPositions.a.y - 10);
   });
 });

@@ -1,397 +1,588 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 昌平线：昌平西山口—蓟门桥，20 座车站。
-// 站序按官网 lineStations 接口；上行开往 changpingxishankou，下行开往 jimenqiao。
-// 右侧行车，面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+// 北京地铁 昌平线：昌平西山口—蓟门桥，20 座车站，右侧行车。
+// 站序按官网 lineStations 接口；官方上行开往 changpingxishankou（昌平西山口），下行开往 jimenqiao（蓟门桥），
+// 见 BEIJING-DIRECTION-AUDIT（◎ 官网设施标注：昌平线上行=昌平西山口，北行出城）。
+// 面对画布左→右站序（昌平西山口→蓟门桥），上行正线位于图上股，upRail = 'top'。
+// 配线逐站对照 .cankao/MTR2.8.0.pdf 有色正线（PDF 实际色 221,131,176，tol 0.03）与接触黑色股道核定（裁片 tmp/lcp_*.png）：
+// PDF 走廊 bbox x2308-3676, y1455-4603；北段（昌平西山口—北邵洼）PDF 东西向、中段（北邵洼—清河小营桥）南北向、
+// 南段（清河小营桥—蓟门桥）南北向；展开换算：PDF 北/西端=画布西，垂直段画布上股=PDF 东股、水平段画布上股=PDF 北股。
+// 昌平西山口站西双股尾轨延伸至交叉渡线西端设车挡，渡线西端直接平滑引出双股平行车辆段引线折向 PDF 南（画布下）接十三陵车辆段（无车挡）；站东单渡线（/）；
+// 昌平东关站西中央单股存车线（近端双向接正线、远端车挡前回接图下股）；南邵站南单渡线（/）；沙河高教园站北中央单股存车线（远端车挡前回接图下股）；
+// 朱辛庄双岛四线（外股昌平线、内股8号线），站北咽喉接8号线（昌八联络）与定泗路停车场（MTR 标注朱辛庄停车场），
+//   下侧出入段线跨昌平线上行正线处为无道岔立交断口（hasBridgeGap）；
+// 西二旗站北单渡线（/，夹于昌平线两股之间，13号线黄轨无接触）；清河站站北中央单股折返/存车线（远端车挡前回接图下股）及
+//   灰色「预留联络线 通往19号线支线(拟建)」自图上股引出（规划中）；学知园站北双股折返存车线（近端咽喉剪刀+远端两股各自回接同侧正线并设车挡）；
+// 学院桥、蓟门桥站北各单渡线（/）；蓟门桥站南中央存车线（2列位，远端车挡前回接图上股）+双股尽头尾轨车挡；
+// 十三陵景区、昌平、北邵洼、沙河、巩华城、生命科学园、朱房北、清河小营桥、六道口、西土城无配线（不臆画）。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "changpingxishankou",
-  "down": "jimenqiao",
-  "upRail": "top"
-},
+  topology: 'linear',
+  directions: { up: 'changpingxishankou', down: 'jimenqiao', upRail: 'top' },
   stations: [
-  {
-    "id": "changpingxishankou",
-    "name": "昌平西山口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "北端终点；十三陵车辆段接轨"
-  },
-  {
-    "id": "shisanlingjingqu",
-    "name": "十三陵景区",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2015-12-26 开通；地下岛式站台"
-  },
-  {
-    "id": "changping",
-    "name": "昌平",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2015-12-26 开通；地下岛式站台"
-  },
-  {
-    "id": "changpingdongguan",
-    "name": "昌平东关",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2015-12-26 开通；地下岛式站台"
-  },
-  {
-    "id": "beishaowa",
-    "name": "北邵洼",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2015-12-26 开通；地下岛式站台"
-  },
-  {
-    "id": "nanshao",
-    "name": "南邵",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "shahegaojiaoyuan",
-    "name": "沙河高教园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "shahe",
-    "name": "沙河",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "gonghuacheng",
-    "name": "巩华城",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "zhuxinzhuang",
-    "name": "朱辛庄",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "8号线"
-    ],
-    "note": "高架双岛式站台；与8号线换乘；定泗路停车场接轨"
-  },
-  {
-    "id": "shengmingkexueyuan",
-    "name": "生命科学园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "xierqi",
-    "name": "西二旗",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "13号线"
-    ],
-    "note": "2010-12-30 开通；高架侧式站台；换乘 13号线"
-  },
-  {
-    "id": "qinghezhan",
-    "name": "清河站",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": []
-  },
-  {
-    "id": "zhufangbei",
-    "name": "朱房北",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2024-12-15 开通；地下岛式站台"
-  },
-  {
-    "id": "qinghexiaoyingqiao",
-    "name": "清河小营桥",
-    "status": "运营中",
-    "platformType": "stacked",
-    "transferLines": [],
-    "note": "地下三、四层叠落岛式站台，车站共4层，对侧预留19号线轨行区；推定上层上行往昌平西山口、下层下行往蓟门桥，分层关系待核",
-    "stackedUpperRail": "top",
-    "stackedFloorLabels": [
-      "B3",
-      "B4"
-    ]
-  },
-  {
-    "id": "xuezhiyuan",
-    "name": "学知园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2023-02-04 开通；地下岛式站台"
-  },
-  {
-    "id": "liudaokou",
-    "name": "六道口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "15号线"
-    ],
-    "note": "2023-02-04 开通；地下岛式站台；换乘 15号线"
-  },
-  {
-    "id": "xueyuanqiao",
-    "name": "学院桥",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [],
-    "note": "地下分离岛式站台"
-  },
-  {
-    "id": "xitucheng",
-    "name": "西土城",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "10号线"
-    ],
-    "note": "2023-02-04 开通；地下岛式站台；换乘 10号线"
-  },
-  {
-    "id": "jimenqiao",
-    "name": "蓟门桥",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "12号线"
-    ],
-    "note": "南端终点，2024-12-15开通"
-  }
-],
+    {
+      id: 'changpingxishankou',
+      name: '昌平西山口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '北端终点，2015-12-26 开通；地下岛式站台；站西双股尾轨至交叉渡线西端设车挡，渡线外双股出入段线折向西南接十三陵车辆段（无车挡）；站东单渡线',
+    },
+    {
+      id: 'shisanlingjingqu',
+      name: '十三陵景区',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2015-12-26 开通；地下岛式站台',
+    },
+    {
+      id: 'changping',
+      name: '昌平',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2015-12-26 开通；地下岛式站台',
+    },
+    {
+      id: 'changpingdongguan',
+      name: '昌平东关',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2015-12-26 开通；地下岛式站台；站西中央单股存车线（近端双向接正线，远端车挡前回接图下股）',
+    },
+    {
+      id: 'beishaowa',
+      name: '北邵洼',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2015-12-26 开通；地下岛式站台',
+    },
+    {
+      id: 'nanshao',
+      name: '南邵',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；地下岛式站台；站南单渡线',
+    },
+    {
+      id: 'shahegaojiaoyuan',
+      name: '沙河高教园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；站北中央单股存车线（近端双向接正线，远端车挡前回接图下股）',
+    },
+    {
+      id: 'shahe',
+      name: '沙河',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'gonghuacheng',
+      name: '巩华城',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'zhuxinzhuang',
+      name: '朱辛庄',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['8号线'],
+      note: '2010-12-30 开通；高架双岛四线站台（外侧两股属昌平线、内侧两股属8号线）；与8号线换乘；站北咽喉接8号线及定泗路停车场（MTR 标注朱辛庄停车场），下侧出入段线跨昌平线上行正线为无道岔立交',
+    },
+    {
+      id: 'shengmingkexueyuan',
+      name: '生命科学园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'xierqi',
+      name: '西二旗',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: ['13号线'],
+      note: '2010-12-30 开通；高架侧式站台；换乘 13号线；站北单渡线夹于昌平线两股之间（13号线黄轨无接触，属昌平线）',
+    },
+    {
+      id: 'qinghezhan',
+      name: '清河站',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['13号线'],
+      note: '2021-12-31 开通；地下岛式站台；与京张高铁清河站一体化建设；换乘 13号线（仅客运换乘，无轨道联络）；站北中央单股折返/存车线（远端车挡前回接图下股）及灰色预留联络线通往19号线支线(拟建)',
+    },
+    {
+      id: 'zhufangbei',
+      name: '朱房北',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2024-12-15 开通；地下岛式站台',
+    },
+    {
+      id: 'qinghexiaoyingqiao',
+      name: '清河小营桥',
+      status: '运营中',
+      platformType: 'stacked',
+      transferLines: [],
+      note: '2023-02-04 开通；地下三、四层叠落岛式站台，车站共4层，对侧预留19号线轨行区；推定上层上行往昌平西山口、下层下行往蓟门桥，分层关系待核',
+      stackedUpperRail: 'top',
+      stackedFloorLabels: ['B3', 'B4'],
+    },
+    {
+      id: 'xuezhiyuan',
+      name: '学知园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2023-02-04 开通；地下岛式站台；站北双股折返存车线（近端咽喉交叉渡线，远端两股各设车挡并各自回接正线）',
+    },
+    {
+      id: 'liudaokou',
+      name: '六道口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['15号线'],
+      note: '2023-02-04 开通；地下岛式站台；换乘 15号线',
+    },
+    {
+      id: 'xueyuanqiao',
+      name: '学院桥',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2023-02-04 开通；地下分离岛式站台；站北单渡线',
+    },
+    {
+      id: 'xitucheng',
+      name: '西土城',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['10号线'],
+      note: '2023-02-04 开通；地下岛式站台；换乘 10号线',
+    },
+    {
+      id: 'jimenqiao',
+      name: '蓟门桥',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['12号线'],
+      note: '南端终点，2024-12-15 开通；地下岛式站台；换乘 12号线；站北单渡线；站南中央存车线（2列位）及双股尽头尾轨车挡',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "changpingxishankou",
-  "shisanlingjingqu",
-  "运营中",
-  100
-],
-      [
-  "shisanlingjingqu",
-  "changping",
-  "运营中",
-  100
-],
-      [
-  "changping",
-  "changpingdongguan",
-  "运营中",
-  100
-],
-      [
-  "changpingdongguan",
-  "beishaowa",
-  "运营中",
-  100
-],
-      [
-  "beishaowa",
-  "nanshao",
-  "运营中",
-  100
-],
-      [
-  "nanshao",
-  "shahegaojiaoyuan",
-  "运营中",
-  100
-],
-      [
-  "shahegaojiaoyuan",
-  "shahe",
-  "运营中",
-  100
-],
-      [
-  "shahe",
-  "gonghuacheng",
-  "运营中",
-  100
-],
-      [
-  "gonghuacheng",
-  "zhuxinzhuang",
-  "运营中",
-  100
-],
-      [
-  "zhuxinzhuang",
-  "shengmingkexueyuan",
-  "运营中",
-  100
-],
-      [
-  "shengmingkexueyuan",
-  "xierqi",
-  "运营中",
-  100
-],
-      [
-  "xierqi",
-  "qinghezhan",
-  "运营中",
-  100
-],
-      [
-  "qinghezhan",
-  "zhufangbei",
-  "运营中",
-  100
-],
-      [
-  "zhufangbei",
-  "qinghexiaoyingqiao",
-  "运营中",
-  100
-],
-      [
-  "qinghexiaoyingqiao",
-  "xuezhiyuan",
-  "运营中",
-  100
-],
-      [
-  "xuezhiyuan",
-  "liudaokou",
-  "运营中",
-  100
-],
-      [
-  "liudaokou",
-  "xueyuanqiao",
-  "运营中",
-  100
-],
-      [
-  "xueyuanqiao",
-  "xitucheng",
-  "运营中",
-  100
-],
-      [
-  "xitucheng",
-  "jimenqiao",
-  "运营中",
-  100
-],
+      ['changpingxishankou', 'shisanlingjingqu', '运营中', 100],
+      ['shisanlingjingqu', 'changping', '运营中', 100],
+      ['changping', 'changpingdongguan', '运营中', 100],
+      ['changpingdongguan', 'beishaowa', '运营中', 100],
+      ['beishaowa', 'nanshao', '运营中', 100],
+      ['nanshao', 'shahegaojiaoyuan', '运营中', 100],
+      ['shahegaojiaoyuan', 'shahe', '运营中', 100],
+      ['shahe', 'gonghuacheng', '运营中', 100],
+      ['gonghuacheng', 'zhuxinzhuang', '运营中', 100],
+      ['zhuxinzhuang', 'shengmingkexueyuan', '运营中', 100],
+      ['shengmingkexueyuan', 'xierqi', '运营中', 100],
+      ['xierqi', 'qinghezhan', '运营中', 100],
+      ['qinghezhan', 'zhufangbei', '运营中', 100],
+      ['zhufangbei', 'qinghexiaoyingqiao', '运营中', 100],
+      ['qinghexiaoyingqiao', 'xuezhiyuan', '运营中', 100],
+      ['xuezhiyuan', 'liudaokou', '运营中', 100],
+      ['liudaokou', 'xueyuanqiao', '运营中', 100],
+      ['xueyuanqiao', 'xitucheng', '运营中', 100],
+      ['xitucheng', 'jimenqiao', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_changpingxishankou_w",
-    "kind": "crossover",
-    "stationId": "changpingxishankou",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_changpingxishankou_w",
-    "kind": "tail-track",
-    "stationId": "changpingxishankou",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_jimenqiao_e",
-    "kind": "crossover",
-    "stationId": "jimenqiao",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_jimenqiao_e",
-    "kind": "tail-track",
-    "stationId": "jimenqiao",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 昌平西山口站西咽喉交叉渡线及双股尽头尾轨（车挡位于交叉渡线西端）；渡线外双股为十三陵车辆段出入段线（见 depots）
+    {
+      id: 'fac_c_changpingxishankou_w',
+      kind: 'crossover',
+      stationId: 'changpingxishankou',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '昌平西山口站西咽喉交叉渡线，渡线外双股折向西南接十三陵车辆段',
+    },
+    {
+      id: 'fac_tail_changpingxishankou_w',
+      kind: 'tail-track',
+      stationId: 'changpingxishankou',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 20,
+      extendPastFacilities: false,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '昌平西山口站西双股尾轨延伸至交叉渡线西端，端头设正线车挡',
+    },
+    // 昌平西山口站东单渡线（PDF 水平段视觉 /，展开同 /）
+    {
+      id: 'fac_c_changpingxishankou_e',
+      kind: 'crossover',
+      stationId: 'changpingxishankou',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '昌平西山口站东单渡线，展开 /',
+    },
+    // 昌平东关站西中央单股存车线：近端双向接正线，远端车挡
+    {
+      id: 'ct_changpingdongguan_w',
+      kind: 'center-track',
+      stationId: 'changpingdongguan',
+      side: 'west',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 70,
+      status: '运营中',
+      note: '昌平东关站西中央单股存车线：近端双向接正线，远端车挡（车挡前回接图下股见 customTracks）',
+    },
+    // 南邵站南（画布东侧）单渡线：PDF 垂直段视觉 \，展开 /
+    {
+      id: 'fac_c_nanshao_e',
+      kind: 'crossover',
+      stationId: 'nanshao',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '南邵站南单渡线，展开 /',
+    },
+    // 沙河高教园站北中央单股存车线：近端双向接正线，远端车挡（车挡前回接图下股见 customTracks）
+    {
+      id: 'ct_shahegaojiaoyuan_w',
+      kind: 'center-track',
+      stationId: 'shahegaojiaoyuan',
+      side: 'west',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 60,
+      status: '运营中',
+      note: '沙河高教园站北中央单股存车线：近端双向接正线，远端车挡（车挡前回接图下股见 customTracks）',
+    },
+    // 朱辛庄站北（画布西侧）：昌平线图上股经咽喉接8号线（昌八联络线）
+    {
+      id: 'sid_zhuxinzhuang_8',
+      kind: 'siding',
+      stationId: 'zhuxinzhuang',
+      side: 'west',
+      order: 0,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'away-from-station',
+      sidingType: 'connecting',
+      length: 34,
+      label: '8号线联络线',
+      targetLineName: '8号线',
+      status: '运营中',
+      note: '朱辛庄站北咽喉：昌平线图上股经道岔接8号线内侧股（昌八联络线贯通路径）',
+    },
+    // 西二旗站北（画布西侧）单渡线：夹于昌平线两股之间，与13号线无接触
+    {
+      id: 'fac_c_xierqi_w',
+      kind: 'crossover',
+      stationId: 'xierqi',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '西二旗站北单渡线，夹于昌平线两股正线之间，展开 /',
+    },
+    // 清河站站北中央单股折返/存车线：近端双向接正线，远端车挡（车挡前回接图下股见 customTracks）
+    {
+      id: 'ct_qinghezhan_w',
+      kind: 'center-track',
+      stationId: 'qinghezhan',
+      side: 'west',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 60,
+      status: '运营中',
+      note: '清河站站北中央单股折返/存车线：近端双向接正线，远端车挡（车挡前回接图下股见 customTracks）',
+    },
+    // 清河站站北灰色预留联络线（通往19号线支线，拟建）：自图上股引出
+    {
+      id: 'sid_qinghezhan_19',
+      kind: 'siding',
+      stationId: 'qinghezhan',
+      side: 'west',
+      order: 1,
+      fromTrack: 'up',
+      direction: 'out-up',
+      facing: 'away-from-station',
+      sidingType: 'connecting',
+      hasBufferStop: true,
+      length: 26,
+      label: '预留联络线 通往19号线支线(拟建)',
+      status: '规划中',
+      note: '清河站站北灰色预留联络线通往19号线支线(拟建)：自昌平线上股引出，MTR 以灰色端帽表示预留尽头',
+    },
+    // 学知园站北双股折返存车线：近端咽喉剪刀+四向接正线，远端两车挡（各自回接正线见 customTracks）
+    {
+      id: 'ct_xuezhiyuan_w',
+      kind: 'center-track',
+      stationId: 'xuezhiyuan',
+      side: 'west',
+      order: 0,
+      trackLayout: 'double-stub',
+      connectFrom: 'both',
+      hasScissors: true,
+      length: 82,
+      status: '运营中',
+      note: '学知园站北双股折返存车线：近端咽喉交叉渡线并四向接正线，远端两股各设车挡（车挡前各自回接正线见 customTracks）',
+    },
+    // 学院桥站北（画布西侧）单渡线：PDF 垂直段视觉 \，展开 /
+    {
+      id: 'fac_c_xueyuanqiao_w',
+      kind: 'crossover',
+      stationId: 'xueyuanqiao',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '学院桥站北单渡线，展开 /',
+    },
+    // 蓟门桥站北（画布西侧）单渡线：PDF 垂直段视觉 \，展开 /
+    {
+      id: 'fac_c_jimenqiao_w',
+      kind: 'crossover',
+      stationId: 'jimenqiao',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '蓟门桥站北单渡线，展开 /',
+    },
+    // 蓟门桥站南中央存车线（2列位）：近端双向接正线，远端车挡
+    {
+      id: 'ct_jimenqiao_e',
+      kind: 'center-track',
+      stationId: 'jimenqiao',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 70,
+      status: '运营中',
+      note: '蓟门桥站南中央存车线（2列位）：近端双向接正线，远端车挡（车挡前回接图上股见 customTracks）',
+    },
+    // 蓟门桥站南双股尽头尾轨（车挡）
+    {
+      id: 'fac_tail_jimenqiao_e',
+      kind: 'tail-track',
+      stationId: 'jimenqiao',
+      side: 'east',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '蓟门桥站南端双股尽头尾轨，尽头设车挡',
+    },
+  ],
   depots: [
-  {
-    "id": "d_shisanling",
-    "name": "十三陵车辆段",
-    "status": "运营中",
-    "note": "昌平西山口站西侧接轨",
-    "anchor": {
-      "type": "station",
-      "stationId": "changpingxishankou",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  },
-  {
-    "id": "d_dingsilu",
-    "name": "定泗路停车场",
-    "status": "运营中",
-    "note": "朱辛庄站东侧接轨；MTR图面标注朱辛庄停车场",
-    "anchor": {
-      "type": "station",
-      "stationId": "zhuxinzhuang",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_shisanling',
+      name: '十三陵车辆段',
+      status: '运营中',
+      note: '自昌平西山口站西交叉渡线西端平滑引出双股平行出入段线折向图下（西南）入段，不跨正线，尽头无车挡（MTR 虚线入段）',
+      anchor: {
+        type: 'station',
+        stationId: 'changpingxishankou',
+        side: 'west',
+        leadType: 'double',
+        ySide: 'down',
+        yDistance: 90,
+        customLeadTrackIds: ['ct_shisanling_lead_top', 'ct_shisanling_lead_bottom'],
+      },
+    },
+    {
+      id: 'd_dingsilu',
+      name: '定泗路停车场',
+      status: '运营中',
+      note: '朱辛庄站北咽喉接轨（MTR 图面标注朱辛庄停车场）；下侧出入段线跨昌平线上行正线处为无道岔立交断口',
+      anchor: {
+        type: 'station',
+        stationId: 'zhuxinzhuang',
+        side: 'west',
+        leadType: 'double',
+        ySide: 'up',
+        yDistance: 90,
+        customLeadTrackIds: ['ct_dingsilu_lead_a', 'ct_dingsilu_lead_b'],
+      },
+    },
+  ],
+  customTracks: [
+    // 昌平西山口—十三陵车辆段双股平行出入段引线：自站西交叉渡线西端直接引出，平滑折向西南入段
+    {
+      id: 'ct_shisanling_lead_top',
+      points: [
+        { stationId: 'changpingxishankou', dx: -56, trackSlot: -1 },
+        { stationId: 'changpingxishankou', dx: -76, trackSlot: -1 },
+        { stationId: 'changpingxishankou', dx: -161, trackSlot: 7.5 },
+      ],
+      status: '运营中',
+      note: '十三陵车辆段上侧出入段线：自昌平西山口站西交叉渡线西端图上股平顺引出并折向西南入段',
+    },
+    {
+      id: 'ct_shisanling_lead_bottom',
+      points: [
+        { stationId: 'changpingxishankou', dx: -56, trackSlot: 1 },
+        { stationId: 'changpingxishankou', dx: -84, trackSlot: 1 },
+        { stationId: 'changpingxishankou', dx: -149, trackSlot: 7.5 },
+      ],
+      status: '运营中',
+      note: '十三陵车辆段下侧出入段线：自昌平西山口站西交叉渡线西端图下股平顺引出并折向西南入段',
+    },
+    // 昌平东关存车线远端车挡前回接图下股（下行）
+    {
+      id: 'ct_changpingdongguan_far_turnout',
+      points: [
+        { stationId: 'changpingdongguan', dx: -72, trackSlot: 0 },
+        { stationId: 'changpingdongguan', dx: -88, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '昌平东关站西存车线远端车挡前回接图下股（下行）道岔',
+    },
+    // 沙河高教园存车线远端车挡前回接图下股（下行）
+    {
+      id: 'ct_shahegaojiaoyuan_far_turnout',
+      points: [
+        { stationId: 'shahegaojiaoyuan', dx: -92, trackSlot: 0 },
+        { stationId: 'shahegaojiaoyuan', dx: -108, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '沙河高教园站北存车线远端车挡前回接图下股（下行）道岔',
+    },
+    // 清河站存车线远端车挡前回接图下股（靠13号线侧西股）
+    {
+      id: 'ct_qinghezhan_far_turnout',
+      points: [
+        { stationId: 'qinghezhan', dx: -92, trackSlot: 0 },
+        { stationId: 'qinghezhan', dx: -108, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '清河站站北存车线远端车挡前回接图下股（下行）道岔，与上股预留19号线联络线分居两侧',
+    },
+    // 学知园双股存车线远端两车挡前各自向外回接正线
+    {
+      id: 'ct_xuezhiyuan_far_return_up',
+      points: [
+        { stationId: 'xuezhiyuan', dx: -112, trackSlot: -0.35 },
+        { stationId: 'xuezhiyuan', dx: -130, trackSlot: -1 },
+      ],
+      status: '运营中',
+      note: '学知园站北双股存车线上股远端车挡前回接图上股（上行）正线道岔',
+    },
+    {
+      id: 'ct_xuezhiyuan_far_return_down',
+      points: [
+        { stationId: 'xuezhiyuan', dx: -112, trackSlot: 0.35 },
+        { stationId: 'xuezhiyuan', dx: -130, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '学知园站北双股存车线下股远端车挡前回接图下股（下行）正线道岔',
+    },
+    // 蓟门桥存车线远端车挡前回接图上股（上行）
+    {
+      id: 'ct_jimenqiao_far_turnout',
+      points: [
+        { stationId: 'jimenqiao', dx: 72, trackSlot: 0 },
+        { stationId: 'jimenqiao', dx: 88, trackSlot: -1 },
+      ],
+      status: '运营中',
+      note: '蓟门桥站南存车线远端车挡前回接图上股（上行）道岔',
+    },
+    // 定泗路停车场下侧出入段线：自图下股引出，跨图上股（上行正线）无道岔立交，避让8号线联络线及标签
+    {
+      id: 'ct_dingsilu_lead_a',
+      points: [
+        { stationId: 'zhuxinzhuang', dx: -142, trackSlot: 1 },
+        { stationId: 'zhuxinzhuang', dx: -192, trackSlot: -5 },
+        { stationId: 'zhuxinzhuang', dx: -192, trackSlot: -8 },
+      ],
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '定泗路停车场下侧出入段线：自朱辛庄站北图下股引出，跨图上股（上行正线）处为无道岔立交断口',
+    },
+    // 定泗路停车场上侧出入段线：自图上股引出，不跨正线，与下侧出入段线平行入场
+    {
+      id: 'ct_dingsilu_lead_b',
+      points: [
+        { stationId: 'zhuxinzhuang', dx: -142, trackSlot: -1 },
+        { stationId: 'zhuxinzhuang', dx: -178, trackSlot: -5 },
+        { stationId: 'zhuxinzhuang', dx: -178, trackSlot: -8 },
+      ],
+      status: '运营中',
+      note: '定泗路停车场上侧出入段线：自朱辛庄站北图上股引出，不跨正线',
+    },
+  ],
 };
 
 export const beijingLineChangping: SeedLine = {
   cityCode: 'beijing',
-  code: "lineChangping",
-  name: "昌平线",
-  lineColor: "#D986BA",
+  code: 'lineChangping',
+  name: '昌平线',
+  lineColor: '#D986BA',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2023-02-04",
-    "title": "昌平线南延一期开通",
-    "description": "清河至西土城段5座车站开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://m.bjnews.com.cn/detail/167532834514807.html"
-  }
-],
+    {
+      eventDate: '2010-12-30',
+      title: '昌平线一期开通试运营',
+      description: '西二旗—南邵段7座车站开通试运营，与13号线西二旗站换乘。',
+      targetType: 'line',
+      sourceUrl: 'https://www.mtr.bj.cn/article/5d67b7f50fa1a0bbdccc71d0.html',
+    },
+    {
+      eventDate: '2015-12-26',
+      title: '昌平线二期开通至昌平西山口',
+      description: '南邵—昌平西山口段5座车站开通，正线全长10.6公里。',
+      targetType: 'line',
+      sourceUrl: 'https://www.bjucd.com/plus/view.php?aid=4530',
+    },
+    {
+      eventDate: '2021-12-31',
+      title: '昌平线南延一期北段开通',
+      description: '西二旗—清河站段开通，接驳京张高铁清河站并与13号线换乘。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/164090491714141.html',
+    },
+    {
+      eventDate: '2023-02-04',
+      title: '昌平线南延一期开通',
+      description: '清河至西土城段5座车站开通试运营。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/167532834514807.html',
+    },
+    {
+      eventDate: '2024-12-15',
+      title: '昌平线南延开通至蓟门桥',
+      description: '西土城—蓟门桥段开通，朱房北站同步启用，全线贯通至蓟门桥。',
+      targetType: 'line',
+      sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202412/t20241213_3964726.html',
+    },
+  ],
 };

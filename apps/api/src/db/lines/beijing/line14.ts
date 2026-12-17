@@ -20,7 +20,7 @@ const beijingLine14Data: LineDataInput = {
       status: '运营中',
       platformType: 'side',
       transferLines: ['1号线支线'],
-      note: '西端终点站，高架侧式站台；站西设折返交叉渡线及双股尽头尾轨，站东设单渡线；规划/在建换乘1号线支线',
+      note: '西端终点站，高架侧式站台；站西设折返交叉渡线及双股尽头尾轨，站东设单渡线；换乘在建1号线支线（2024-01-18 开工）',
     },
     {
       id: 'yuanboyuan',
@@ -102,7 +102,7 @@ const beijingLine14Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['19号线'],
-      note: '换乘19号线；站东设单渡线（2015—2021年间曾作中段大部分段临时折返站）',
+      note: '换乘19号线（2022-07-30 开通）；站东设单渡线',
     },
     {
       id: 'beijingnanzhan',
@@ -110,14 +110,14 @@ const beijingLine14Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['4号线'],
-      note: '换乘4号线-大兴线，接驳国铁北京南站',
+      note: '换乘4号线-大兴线，接驳国铁北京南站；2015-12-26—2021-12-31 曾为中段西端临时终点站，经站东（陶然桥西）区间渡线折返',
     },
     {
       id: 'taoranqiao',
       name: '陶然桥',
       status: '暂缓开通',
       platformType: 'island',
-      note: '暂缓开通车站（列车通过不停车），正在推进一体化项目及前期筹备；站西区间设单渡线',
+      note: '暂缓开通车站（列车通过不停车）；主体已完工，西侧彭庄拆迁2025-08重启收尾、TOD一体化纳入东城区2026年政府工作报告，无官方开通日期；站西区间设单渡线',
     },
     {
       id: 'yongdingmenwai',
@@ -155,7 +155,7 @@ const beijingLine14Data: LineDataInput = {
       status: '运营中',
       platformType: 'island',
       transferLines: ['10号线', '17号线'],
-      note: '换乘10号线、17号线（2025年12月27日17号线中段贯通后实现三线换乘）',
+      note: '换乘10号线、17号线；17号线南段2021-12-31开通即形成三线换乘，2025-12-27中段贯通后接入17号线全线网',
     },
     {
       id: 'beigongdaximen',
@@ -192,7 +192,7 @@ const beijingLine14Data: LineDataInput = {
       status: '试运行',
       platformType: 'side',
       transferLines: ['22号线'],
-      note: '14号线建设时预留侧式站台结构（早期处于结构预留状态）；2026年8月随22号线（平谷线）红庙—平谷段进入空载试运行，拟同步开通实现T型换乘',
+      note: '14号线预留侧式站台结构、站体由22号线工程代建；2026-08-25随22号线红庙—平谷段空载试运行，2026-12仍在跑图冲刺、目标2026年底开通，拟同步开通实现T型换乘',
     },
     {
       id: 'jintailu',
@@ -236,7 +236,7 @@ const beijingLine14Data: LineDataInput = {
       status: '暂缓开通',
       platformType: 'side',
       transferLines: ['12号线'],
-      note: '地下侧式站台，14号线站体因拆迁及地质等原因仍暂缓开通（列车通过不停车）；12号线高家园站已于2024年12月15日开通',
+      note: '地下侧式站台，14号线站体因拆迁及地质等原因仍暂缓开通（列车通过不停车）、现场停工无复工时间表；12号线高家园站已于2024-12-15开通，换乘通道由12号线代建',
     },
     {
       id: 'wangjingnan',
@@ -442,7 +442,7 @@ const beijingLine14Data: LineDataInput = {
       order: 0,
       crossoverType: 'down-up',
       status: '运营中',
-      note: '景风门站东端单渡线（原中段临时折返渡线）',
+      note: '景风门站东端单渡线',
     },
     // 8. 陶然桥西侧：区间单渡线
     {
@@ -453,7 +453,7 @@ const beijingLine14Data: LineDataInput = {
       order: 0,
       crossoverType: 'down-up',
       status: '运营中',
-      note: '北京南站—陶然桥区间单渡线',
+      note: '北京南站—陶然桥区间单渡线（2015—2021年供北京南站临时折返）',
     },
     // 9. 景泰西侧：单股存车折返线
     {
@@ -751,12 +751,28 @@ export const beijingLine14: SeedLine = {
       sourceUrl: 'https://m.bjnews.com.cn/detail/164068132514317.html',
     },
     {
+      eventDate: '2021-12-31',
+      title: '十里河站实现与17号线换乘',
+      description: '17号线南段（嘉会湖—十里河）开通，十里河站形成10/14/17三线换乘。',
+      targetType: 'station',
+      targetId: 'shilihe',
+      sourceUrl: 'https://www.mtr.bj.cn/article/61bbeacbb0972c463ee4fdb4.html',
+    },
+    {
       eventDate: '2025-01-19',
       title: '丽泽商务区站实现与16号线换乘',
       description: '16号线丽泽商务区站开通，与14号线实现换乘。',
       targetType: 'station',
       targetId: 'lizeshangwuqu',
       sourceUrl: 'https://xinwen.bjd.com.cn/content/s6b1b6134d5def922be326ace.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '17号线中段贯通、十里河接入全线网',
+      description: '17号线中段（工人体育场—十里河）开通试运营，17号线南北贯通；十里河10/14/17三线换乘格局自2021-12-31南段开通已具备。',
+      targetType: 'station',
+      targetId: 'shilihe',
+      sourceUrl: 'https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202512/t20251228_4370895.html',
     },
     {
       eventDate: '2026-08-25',

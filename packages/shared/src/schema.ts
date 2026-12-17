@@ -293,6 +293,104 @@ export const LineDataSchema = z.object({
   checkUnique(data.depots, 'depots');
   checkUnique(data.customTracks, 'customTracks');
 
+  const stationById = new Map(data.stations.map((station) => [station.id, station]));
+  const facilityById = new Map(data.facilities.map((facility) => [facility.id, facility]));
+  const issueAt = (path: (string | number)[], message: string) =>
+    ctx.addIssue({ code: 'custom', path, message });
+
+  data.segments.forEach((seg, i) => {
+    if (!stationById.has(seg.source)) {
+      issueAt(['segments', i, 'source'], `Segment source "${seg.source}" is not a station id`);
+    }
+    if (!stationById.has(seg.target)) {
+      issueAt(['segments', i, 'target'], `Segment target "${seg.target}" is not a station id`);
+    }
+    seg.waypoints?.forEach((wp, j) => {
+      if (!stationById.has(wp.stationId)) {
+        issueAt(['segments', i, 'waypoints', j, 'stationId'], `Waypoint station "${wp.stationId}" does not exist`);
+      }
+    });
+    if (seg.direction === 'express-up' || seg.direction === 'express-down') {
+      for (const endpoint of [seg.source, seg.target]) {
+        const st = stationById.get(endpoint);
+        if (st && !['island', 'stacked', 'single'].includes(st.platformType)) {
+          issueAt(
+            ['segments', i, 'direction'],
+            `Express track at "${endpoint}" requires island/stacked/single platforms; side and double-island platforms would sit on the express rail`,
+          );
+        }
+      }
+    }
+  });
+
+  const passingLoopCount = new Map<string, number>();
+  data.facilities.forEach((f, i) => {
+    if (!stationById.has(f.stationId)) {
+      issueAt(['facilities', i, 'stationId'], `Facility station "${f.stationId}" does not exist`);
+    }
+    if (f.kind === 'passing-loop') {
+      const count = (passingLoopCount.get(f.stationId) ?? 0) + 1;
+      passingLoopCount.set(f.stationId, count);
+      if (count > 1) {
+        issueAt(['facilities', i, 'stationId'], `Station "${f.stationId}" already has a passing-loop; merge both sides into one facility`);
+      }
+      if (f.position === 'inner') {
+        if (f.sides !== 'both') {
+          issueAt(['facilities', i, 'sides'], 'Inner passing-loop requires sides "both"');
+        }
+        const st = stationById.get(f.stationId);
+        if (st && !['side', 'double-island-4', 'double-island-3', 'double-island-reserved', 'single'].includes(st.platformType)) {
+          issueAt(['facilities', i, 'position'], `Inner passing-loop at "${f.stationId}" conflicts with platformType "${st.platformType}"`);
+        }
+      }
+    }
+  });
+
+  data.depots.forEach((d, i) => {
+    const anchor = d.anchor;
+    if (anchor.type === 'station') {
+      if (!stationById.has(anchor.stationId)) {
+        issueAt(['depots', i, 'anchor', 'stationId'], `Depot station "${anchor.stationId}" does not exist`);
+      }
+      const sideCrossovers = data.facilities.filter(
+        (f) => f.kind === 'crossover' && f.stationId === anchor.stationId && f.side === anchor.side,
+      );
+      if (anchor.straddleCrossoverId && !sideCrossovers.some((f) => f.id === anchor.straddleCrossoverId)) {
+        issueAt(
+          ['depots', i, 'anchor', 'straddleCrossoverId'],
+          `straddleCrossoverId "${anchor.straddleCrossoverId}" must be a crossover on the same station and side`,
+        );
+      }
+      anchor.tapCrossoverIds?.forEach((tid, j) => {
+        if (!sideCrossovers.some((f) => f.id === tid)) {
+          issueAt(['depots', i, 'anchor', 'tapCrossoverIds', j], `tapCrossoverId "${tid}" must be a crossover on the same station and side`);
+        }
+      });
+    } else {
+      const target = facilityById.get(anchor.facilityId);
+      if (!target) {
+        issueAt(['depots', i, 'anchor', 'facilityId'], `facility-end target "${anchor.facilityId}" does not exist`);
+      } else if (
+        target.kind !== 'center-track' ||
+        target.placement === 'in-station' ||
+        !['single-stub', 'double-stub', 'triple-stub'].includes(target.trackLayout)
+      ) {
+        issueAt(
+          ['depots', i, 'anchor', 'facilityId'],
+          'facility-end anchor requires an outside single-stub / double-stub / triple-stub center track',
+        );
+      }
+    }
+  });
+
+  data.customTracks.forEach((ct, i) => {
+    ct.points.forEach((p, j) => {
+      if (!stationById.has(p.stationId)) {
+        issueAt(['customTracks', i, 'points', j, 'stationId'], `Custom track station "${p.stationId}" does not exist`);
+      }
+    });
+  });
+
   const customTracks = new Map(data.customTracks.map((track) => [track.id, track]));
   const visibleStations = new Set(data.stations.filter((station) => !station.hide && station.type !== 'virtual_end').map((station) => station.id));
   const assignedLeads = new Set<string>();

@@ -109,10 +109,20 @@ export function hitTestIR(
   const portalPad = Math.max(8, tol * 0.5);
   for (let i = ir.portals.length - 1; i >= 0; i--) {
     const pt = ir.portals[i];
-    if (
+    const hitArrow =
       Math.abs(x - pt.x) <= portalPad &&
-      Math.abs(y - pt.y) <= portalPad
-    ) {
+      Math.abs(y - pt.y) <= portalPad;
+    let hitLabel = false;
+    if (!hitArrow && !pt.hideLabel && pt.label) {
+      let labelW = 0;
+      for (const ch of pt.label) {
+        labelW += /[\u4e00-\u9fa5（）【】、，。]/.test(ch) ? 11 : 6.4;
+      }
+      const lx0 = pt.dir === 1 ? pt.x + 8 : pt.x - 10 - labelW - 4;
+      const lx1 = pt.dir === 1 ? pt.x + 10 + labelW + 4 : pt.x - 8;
+      hitLabel = x >= lx0 && x <= lx1 && Math.abs(y - pt.y) <= Math.max(8, portalPad);
+    }
+    if (hitArrow || hitLabel) {
       return {
         entityKind: pt.entityKind,
         entityId: pt.entityId,

@@ -1,254 +1,495 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 18号线：马连洼—天通苑东，11 座车站。
-// 站序按官网 lineStations 接口；上行开往 malianwa，下行开往 tiantongyuandong。
-// 右侧行车，面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+// 北京地铁 18号线（北京地铁运营有限公司）：马连洼—天通苑东，全长约 19.8 公里，11 座车站，全部地下线，右侧行车。
+// 本工程为北京轨道交通 13号线扩能提升工程新增线路（内部曾称「13-18 北段贯通线」），2025-12-27 开通试运营。
+// 站序按官网 lineStations 自西向东（马连洼 → 天通苑东）；上行开往 malianwa（西端），下行开往 tiantongyuandong（东端）。
+// 方向证据等级 △：官网全站无上下行标注，两条独立 B站 POV 均示上行自东端开出（见 BEIJING-DIRECTION-AUDIT.md），与 13号线「上行往西端」一致。
+// 面对画布左→右站序，上行正线位于图上股，故 upRail = 'top'。
+// 配线依据 .cankao/MTR2.8.0.pdf 正线色 #5654a2 与黑色辅助线实际端点，辅以 tmp/MTR2.svg 图层 M13X线（layer77/layer78）分层真源。
 const data: LineDataInput = {
-  topology: "linear",
+  topology: 'linear',
   directions: {
-  "up": "malianwa",
-  "down": "tiantongyuandong",
-  "upRail": "top"
-},
+    up: 'malianwa',
+    down: 'tiantongyuandong',
+    upRail: 'top',
+  },
   stations: [
-  {
-    "id": "malianwa",
-    "name": "马连洼",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "16号线"
-    ],
-    "note": "2025-12-27 开通；地下岛式站台；换乘 16号线"
-  },
-  {
-    "id": "shangdiruanjianyuan",
-    "name": "上地软件园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-      "note": "地下二层岛式站台；2025-12-27开通"
-  },
-  {
-    "id": "dongbeiwang",
-    "name": "东北旺",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-      "note": "地下二层岛式站台；2025-12-27开通"
-  },
-  {
-    "id": "longzexi",
-    "name": "龙泽西",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [
-      "13号线",
-      "19号线"
-    ],
-    "note": "地下双岛四线站台；与13号线、19号线、东北环线换乘"
-  },
-  {
-    "id": "huilongguanxidajie",
-    "name": "回龙观西大街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2025-12-27 开通；地下岛式站台"
-  },
-  {
-    "id": "wenhualu",
-    "name": "文华路",
-    "status": "运营中",
-    "platformType": "island-2side-3",
-    "transferLines": [],
-    "note": "地下一岛一侧式站台"
-  },
-  {
-    "id": "huilongguandongdajie",
-    "name": "回龙观东大街",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "8号线"
-    ],
-    "note": "2025-12-27 开通；地下岛式站台；换乘 8号线"
-  },
-  {
-    "id": "huoyingdong",
-    "name": "霍营东",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "小辛庄停车场接轨"
-  },
-  {
-    "id": "tiantongyuan",
-    "name": "天通苑",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "5号线"
-    ],
-    "note": "2025-12-27 开通；地下岛式站台；换乘 5号线"
-  },
-  {
-    "id": "taipingzhuang",
-    "name": "太平庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2025-12-27 开通；地下岛式站台"
-  },
-  {
-    "id": "tiantongyuandong",
-    "name": "天通苑东",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "17号线"
-    ],
-    "note": "东端终点，与17号线换乘"
-  }
-],
+    {
+      id: 'malianwa',
+      name: '马连洼',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['16号线'],
+      note: '2025-12-27 开通；地下三层岛式站台；西端终点，与 16号线立体交叉换乘（无轨道联络）；站西（站后）交叉渡线接双股尽头尾轨（车挡）',
+    },
+    {
+      id: 'shangdiruanjianyuan',
+      name: '上地软件园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2025-12-27 开通；工程名软件园站；地下二层岛式站台；MTR 图面无配线',
+    },
+    {
+      id: 'dongbeiwang',
+      name: '东北旺',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2025-12-27 开通；工程名后厂村站；地下二层岛式站台；站西（图面西侧）单渡线，展开 \\',
+    },
+    {
+      id: 'longzexi',
+      name: '龙泽西',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: ['13号线', '19号线'],
+      note: '2025-12-27 开通；工程名新龙泽/龙域/北郊农场桥，2025-12-25 更名龙泽西；13/18号线地下两层双岛四线，19号线（地下三层岛式，计划 2029）与 13号线（计划 2027）在建、市郊铁路东北环线（地面侧式）规划，均尚未启用；开通初期两座岛式站台均只使用南侧站台面；站西外股/内股剪刀＋正线单渡线（/）＋两股安全线车挡，站东内股/外股剪刀；外股东端尽头车挡为 13号线贯通预留',
+    },
+    {
+      id: 'huilongguanxidajie',
+      name: '回龙观西大街',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2025-12-27 开通；地下两层无柱岛式站台；MTR 图面无配线',
+    },
+    {
+      id: 'wenhualu',
+      name: '文华路',
+      status: '运营中',
+      platformType: 'island-2side-3',
+      transferLines: [],
+      note: '2025-12-27 开通；地下二层一岛一侧三线站台；站内第 3 股道存车线两端设车挡，西端道岔分别接图上股与图下股正线、东端道岔接图下股正线',
+    },
+    {
+      id: 'huilongguandongdajie',
+      name: '回龙观东大街',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['8号线'],
+      note: '2025-12-27 开通；地下三层岛式站台；与 8号线立体交叉换乘（无轨道联络，站旁黑色引线属 8号线平西府车辆段）；MTR 图面本线无配线',
+    },
+    {
+      id: 'huoyingdong',
+      name: '霍营东',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2025-12-27 开通；工程名回龙观东站；地下两层单柱双跨岛式站台；站东正线交叉渡线接小辛庄停车场双引线，另有一根出入段线自车场向南立交跨越图上股正线后以八字接轨汇入两股正线',
+    },
+    {
+      id: 'tiantongyuan',
+      name: '天通苑',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['5号线'],
+      note: '2025-12-27 开通；地下两层岛式站台；换乘 5号线（高架侧式）；MTR 图面无配线',
+    },
+    {
+      id: 'taipingzhuang',
+      name: '太平庄',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2025-12-27 开通；工程名东三路站；地下两层单柱双跨岛式站台；MTR 图面无配线（站旁太平庄车辆段属 5号线）',
+    },
+    {
+      id: 'tiantongyuandong',
+      name: '天通苑东',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['17号线'],
+      note: '2025-12-27 开通；地下岛式站台；东端终点，与 17号线站台到站台换乘（约 1 分钟，两线立体交叉无轨道联络）；站西单渡线（展开 /），站东交叉渡线接双股尽头尾轨（车挡）',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "malianwa",
-  "shangdiruanjianyuan",
-  "运营中",
-  100
-],
-      [
-  "shangdiruanjianyuan",
-  "dongbeiwang",
-  "运营中",
-  100
-],
-      [
-  "dongbeiwang",
-  "longzexi",
-  "运营中",
-  100
-],
-      [
-  "longzexi",
-  "huilongguanxidajie",
-  "运营中",
-  100
-],
-      [
-  "huilongguanxidajie",
-  "wenhualu",
-  "运营中",
-  100
-],
-      [
-  "wenhualu",
-  "huilongguandongdajie",
-  "运营中",
-  100
-],
-      [
-  "huilongguandongdajie",
-  "huoyingdong",
-  "运营中",
-  100
-],
-      [
-  "huoyingdong",
-  "tiantongyuan",
-  "运营中",
-  100
-],
-      [
-  "tiantongyuan",
-  "taipingzhuang",
-  "运营中",
-  100
-],
-      [
-  "taipingzhuang",
-  "tiantongyuandong",
-  "运营中",
-  100
-],
+      ['malianwa', 'shangdiruanjianyuan', '运营中', 100],
+      ['shangdiruanjianyuan', 'dongbeiwang', '运营中', 100],
+      ['dongbeiwang', 'longzexi', '运营中', 100],
+      ['longzexi', 'huilongguanxidajie', '运营中', 100],
+      ['huilongguanxidajie', 'wenhualu', '运营中', 100],
+      ['wenhualu', 'huilongguandongdajie', '运营中', 100],
+      ['huilongguandongdajie', 'huoyingdong', '运营中', 100],
+      ['huoyingdong', 'tiantongyuan', '运营中', 100],
+      ['tiantongyuan', 'taipingzhuang', '运营中', 100],
+      ['taipingzhuang', 'tiantongyuandong', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_malianwa_w",
-    "kind": "crossover",
-    "stationId": "malianwa",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_malianwa_w",
-    "kind": "tail-track",
-    "stationId": "malianwa",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_tiantongyuandong_e",
-    "kind": "crossover",
-    "stationId": "tiantongyuandong",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_tiantongyuandong_e",
-    "kind": "tail-track",
-    "stationId": "tiantongyuandong",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 马连洼（西端终点）：站后交叉渡线 + 双股尽头尾轨
+    {
+      id: 'fac_c_malianwa_w',
+      kind: 'crossover',
+      stationId: 'malianwa',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '马连洼站西（站后）咽喉交叉渡线：两股正线均可进入尾轨',
+    },
+    {
+      id: 'fac_tail_malianwa_w',
+      kind: 'tail-track',
+      stationId: 'malianwa',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '马连洼站西双股尽头尾轨，两股均设车挡（MTR 车挡位于 PDF (2951.6,3818.7)/(2986.0,3806.2)）',
+    },
+    // 东北旺：站西单渡线（图上股西端 → 图下股东端，展开 \）
+    {
+      id: 'fac_c_dongbeiwang_w',
+      kind: 'crossover',
+      stationId: 'dongbeiwang',
+      side: 'west',
+      order: 0,
+      crossoverType: 'up-down',
+      status: '运营中',
+      note: '东北旺站西单渡线：自图上股接图下股，展开 \\（MTR 黑色斜股 PDF (3157.8,3587.0)→(3170.9,3589.0)）',
+    },
+    // 龙泽西：站西正线单渡线（图下股西端 → 图上股东端，展开 /）；外股剪刀见 customTracks
+    {
+      id: 'fac_c_longzexi_w',
+      kind: 'crossover',
+      stationId: 'longzexi',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '龙泽西站西两内股正线单渡线，展开 /（MTR PDF (3287.8,3362.2)→(3295.8,3359.1)）；外股/内股剪刀与安全线见 customTracks',
+    },
+    // 天通苑东（东端终点）：站西单渡线 + 站东交叉渡线与双股尽头尾轨
+    {
+      id: 'fac_c_tiantongyuandong_w',
+      kind: 'crossover',
+      stationId: 'tiantongyuandong',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '天通苑东站西单渡线：自图下股接图上股，展开 /（MTR PDF (4404.0,3419.1)→(4415.7,3412.7)）',
+    },
+    {
+      id: 'fac_c_tiantongyuandong_e',
+      kind: 'crossover',
+      stationId: 'tiantongyuandong',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '天通苑东站东（站后）咽喉交叉渡线：两股正线均可进入尾轨',
+    },
+    {
+      id: 'fac_tail_tiantongyuandong_e',
+      kind: 'tail-track',
+      stationId: 'tiantongyuandong',
+      side: 'east',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '天通苑东站东双股尽头尾轨，两股均设车挡（MTR 车挡位于 PDF (4493.3,3417.0)/(4493.3,3419.1)，图上股正线另于 (4457.1,3412.7) 设车挡）',
+    },
+    // 霍营东：站东正线交叉渡线（小辛庄停车场双引线自其东端引出，见 customTracks）
+    {
+      id: 'fac_c_huoyingdong_e',
+      kind: 'crossover',
+      stationId: 'huoyingdong',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '霍营东站东咽喉正线交叉渡线，小辛庄停车场两根出入段线自其东端引出',
+    },
+  ],
   depots: [
-  {
-    "id": "d_xiaoxinzhuang",
-    "name": "小辛庄停车场",
-    "status": "运营中",
-    "note": "霍营东站东侧接轨，MTR图面可核",
-    "anchor": {
-      "type": "station",
-      "stationId": "huoyingdong",
-      "side": "east",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_xiaoxinzhuang',
+      name: '小辛庄停车场',
+      status: '运营中',
+      note: '位于霍营东站东侧（图面东侧）偏北；站东正线剪刀东端引出平行双引线入段（下侧引线跨图上股正线为无道岔立交断口），另有一根出入段线自车场 throat 向南立交跨越图上股后以八字接轨汇入两股正线；库内股道不画',
+      anchor: {
+        type: 'station',
+        stationId: 'huoyingdong',
+        side: 'east',
+        leadType: 'double',
+        ySide: 'up',
+        customLeadTrackIds: [
+          'ct_huoyingdong_depot_up',
+          'ct_huoyingdong_depot_down',
+          'ct_huoyingdong_depot_se',
+        ],
+      },
+    },
+  ],
+  customTracks: [
+    // ── 龙泽西：双岛四线外股（13号线贯通预留）、两端外股/内股剪刀、站西安全线 ──
+    {
+      id: 'ct_longzexi_outer_top',
+      points: [
+        { stationId: 'longzexi', dx: -92, trackSlot: -1 },
+        { stationId: 'longzexi', dx: -76, trackSlot: -2.6 },
+        { stationId: 'longzexi', dx: 45, trackSlot: -2.6 },
+      ],
+      status: '运营中',
+      note: '龙泽西图上股外侧站台股（未来 13号线往马连洼/东北旺方向），西端自上行正线分出',
+    },
+    {
+      id: 'ct_longzexi_outer_bottom',
+      points: [
+        { stationId: 'longzexi', dx: -102, trackSlot: 1 },
+        { stationId: 'longzexi', dx: -86, trackSlot: 2.6 },
+        { stationId: 'longzexi', dx: 68, trackSlot: 2.6 },
+      ],
+      status: '运营中',
+      note: '龙泽西图下股外侧站台股，西端自下行正线分出；18号线开通初期使用其南侧站台面',
+    },
+    {
+      id: 'ct_longzexi_w_sc_1',
+      points: [
+        { stationId: 'longzexi', dx: -44, trackSlot: -2.6 },
+        { stationId: 'longzexi', dx: -21, trackSlot: -1 },
+      ],
+      status: '运营中',
+      note: '龙泽西站西咽喉外股/内股剪刀渡线斜股一',
+    },
+    {
+      id: 'ct_longzexi_w_sc_2',
+      points: [
+        { stationId: 'longzexi', dx: -44, trackSlot: -1 },
+        { stationId: 'longzexi', dx: -21, trackSlot: -2.6 },
+      ],
+      status: '运营中',
+      note: '龙泽西站西咽喉外股/内股剪刀渡线斜股二',
+    },
+    {
+      id: 'ct_longzexi_e_sc_1',
+      points: [
+        { stationId: 'longzexi', dx: 21, trackSlot: 1 },
+        { stationId: 'longzexi', dx: 44, trackSlot: 2.6 },
+      ],
+      status: '运营中',
+      note: '龙泽西站东咽喉内股/外股剪刀渡线斜股一',
+    },
+    {
+      id: 'ct_longzexi_e_sc_2',
+      points: [
+        { stationId: 'longzexi', dx: 21, trackSlot: 2.6 },
+        { stationId: 'longzexi', dx: 44, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '龙泽西站东咽喉内股/外股剪刀渡线斜股二',
+    },
+    {
+      id: 'ct_longzexi_safety_up',
+      points: [
+        { stationId: 'longzexi', dx: -68, trackSlot: -1 },
+        { stationId: 'longzexi', dx: -103, trackSlot: 1.4 },
+      ],
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '龙泽西站西上股安全线，尽头设车挡（MTR 车挡 SVG (1533.08,1582.21)）',
+    },
+    {
+      id: 'ct_longzexi_safety_down',
+      points: [
+        { stationId: 'longzexi', dx: -68, trackSlot: 1 },
+        { stationId: 'longzexi', dx: -100, trackSlot: 2.1 },
+      ],
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '龙泽西站西下股安全线，尽头设车挡（MTR 车挡 SVG (1533.83,1583.51)）',
+    },
+    // 外股东端尽头车挡：13号线贯通预留（MTR 绿色规划续线不画作运营配线）
+    // 拆为两段：引擎每条 customTrack 只生成一个断口，分段使两处跨正线断口分别落在图上股/图下股
+    {
+      id: 'ct_longzexi_outer_top_e',
+      points: [
+        { stationId: 'longzexi', dx: 45, trackSlot: -2.6 },
+        { stationId: 'longzexi', dx: 71, trackSlot: -1.4 },
+        { stationId: 'longzexi', dx: 81, trackSlot: -0.6 },
+        { stationId: 'longzexi', dx: 93, trackSlot: 0.5 },
+      ],
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '龙泽西图上外侧股东端引出段，跨图上股正线处为无道岔立交断口（MTR 白色断口 SVG x1576–1580.75）',
+    },
+    {
+      id: 'ct_longzexi_outer_top_e2',
+      points: [
+        { stationId: 'longzexi', dx: 93, trackSlot: 0.5 },
+        { stationId: 'longzexi', dx: 103, trackSlot: 1.5 },
+        { stationId: 'longzexi', dx: 130, trackSlot: 4.0 },
+      ],
+      status: '运营中',
+      hasBridgeGap: true,
+      bufferStopAt: 'end',
+      note: '龙泽西图上外侧股东端尽头车挡，跨图下股正线处为无道岔立交断口',
+    },
+    {
+      id: 'ct_longzexi_outer_bottom_e',
+      points: [
+        { stationId: 'longzexi', dx: 68, trackSlot: 2.6 },
+        { stationId: 'longzexi', dx: 116, trackSlot: 5.1 },
+        { stationId: 'longzexi', dx: 122, trackSlot: 5.8 },
+      ],
+      status: '运营中',
+      bufferStopAt: 'end',
+      note: '龙泽西图下外侧股东端尽头车挡，不跨正线',
+    },
+    // ── 文华路：一岛一侧三线，站内第 3 股道存车线（两端车挡）──
+    {
+      id: 'ct_wenhualu_center',
+      points: [
+        { stationId: 'wenhualu', dx: -38, trackSlot: 0.7 },
+        { stationId: 'wenhualu', dx: 32, trackSlot: 0.7 },
+      ],
+      status: '运营中',
+      bufferStopAt: 'both',
+      note: '文华路站内第 3 股道存车线（MTR 黑色股 SVG y1547.25，x1675.5–1692.0），两端车挡位于道岔外侧',
+    },
+    {
+      id: 'ct_wenhualu_center_w_up',
+      points: [
+        { stationId: 'wenhualu', dx: -44, trackSlot: -1 },
+        { stationId: 'wenhualu', dx: -21, trackSlot: 0.7 },
+      ],
+      status: '运营中',
+      note: '文华路存车线西端道岔：自图上股正线接入',
+    },
+    {
+      id: 'ct_wenhualu_center_w_down',
+      points: [
+        { stationId: 'wenhualu', dx: -38, trackSlot: 1 },
+        { stationId: 'wenhualu', dx: -27, trackSlot: 0.7 },
+      ],
+      status: '运营中',
+      note: '文华路存车线西端道岔：自图下股正线接入',
+    },
+    {
+      id: 'ct_wenhualu_center_e_down',
+      points: [
+        { stationId: 'wenhualu', dx: 21, trackSlot: 0.7 },
+        { stationId: 'wenhualu', dx: 32, trackSlot: 1 },
+      ],
+      status: '运营中',
+      note: '文华路存车线东端道岔：回接图下股正线（东端仅接图下股）',
+    },
+    // ── 霍营东：小辛庄停车场三根出入段线（customLeadTrackIds，终点同在 trackSlot -8）──
+    {
+      id: 'ct_huoyingdong_depot_up',
+      points: [
+        { stationId: 'huoyingdong', dx: 56, trackSlot: -1 },
+        { stationId: 'huoyingdong', dx: 78, trackSlot: -2.2 },
+        { stationId: 'huoyingdong', dx: 98, trackSlot: -3.6 },
+        { stationId: 'huoyingdong', dx: 114, trackSlot: -5.4 },
+        { stationId: 'huoyingdong', dx: 122, trackSlot: -6.8 },
+        { stationId: 'huoyingdong', dx: 122, trackSlot: -8 },
+      ],
+      status: '运营中',
+      note: '小辛庄停车场上侧出入段线：自站东剪刀东端图上股引出向东北弧形垂直入段，不跨正线',
+    },
+    {
+      id: 'ct_huoyingdong_depot_down',
+      points: [
+        { stationId: 'huoyingdong', dx: 56, trackSlot: 1 },
+        { stationId: 'huoyingdong', dx: 86, trackSlot: -1.4 },
+        { stationId: 'huoyingdong', dx: 106, trackSlot: -3.2 },
+        { stationId: 'huoyingdong', dx: 122, trackSlot: -5.0 },
+        { stationId: 'huoyingdong', dx: 130, trackSlot: -6.6 },
+        { stationId: 'huoyingdong', dx: 130, trackSlot: -8 },
+      ],
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '小辛庄停车场下侧出入段线：自站东剪刀东端图下股引出，并行上侧引线右侧入段，跨图上股正线处为无道岔立交断口（MTR 白色断口 PDF x3899–3913）',
+    },
+    {
+      id: 'ct_huoyingdong_depot_se',
+      points: [
+        { stationId: 'huoyingdong', dx: 172, trackSlot: 1 },
+        { stationId: 'huoyingdong', dx: 160, trackSlot: 0.2 },
+        { stationId: 'huoyingdong', dx: 146, trackSlot: -1.6 },
+        { stationId: 'huoyingdong', dx: 138, trackSlot: -4.5 },
+        { stationId: 'huoyingdong', dx: 138, trackSlot: -8 },
+      ],
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '小辛庄停车场第三根出入段线：自车场向南立交跨越图上股正线（MTR 白色断口 PDF x3934–3941）后汇入图下股正线',
+    },
+    {
+      id: 'ct_huoyingdong_depot_se_up',
+      points: [
+        { stationId: 'huoyingdong', dx: 178, trackSlot: -1 },
+        { stationId: 'huoyingdong', dx: 166, trackSlot: 0.6 },
+      ],
+      status: '运营中',
+      note: '第三根出入段线南端八字接轨的另一岔：汇入图上股正线',
+    },
+  ],
 };
 
 export const beijingLine18: SeedLine = {
   cityCode: 'beijing',
-  code: "line18",
-  name: "18号线",
-  lineColor: "#5753A2",
+  code: 'line18',
+  name: '18号线',
+  lineColor: '#5753A2',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2025-12-27",
-    "title": "18号线一期开通试运营",
-    "description": "马连洼至天通苑东段11座车站开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://m.bjnews.com.cn/detail/1766805255129352.html"
-  }
-],
+    {
+      eventDate: '2025-10-25',
+      title: '18号线开始空载试运行（跑图）',
+      description: '马连洼—天通苑东全封闭模拟运营，跑图不少于 30 天。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1761449951129407.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '18号线一期开通试运营',
+      description: '马连洼至天通苑东段 11 座车站开通试运营，全长约 19.8 公里，6B 编组。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '马连洼站启用换乘16号线',
+      description: '18号线开通当日马连洼站与 16号线启用换乘。',
+      targetType: 'station',
+      targetId: 'malianwa',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '回龙观东大街站启用换乘8号线',
+      description: '18号线开通当日回龙观东大街站与 8号线启用换乘。',
+      targetType: 'station',
+      targetId: 'huilongguandongdajie',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '天通苑站启用换乘5号线',
+      description: '18号线开通当日天通苑站与 5号线启用换乘。',
+      targetType: 'station',
+      targetId: 'tiantongyuan',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
+    },
+    {
+      eventDate: '2025-12-27',
+      title: '天通苑东站启用换乘17号线',
+      description: '18号线开通当日天通苑东站与 17号线启用站台到站台换乘。',
+      targetType: 'station',
+      targetId: 'tiantongyuandong',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/1766805255129352.html',
+    },
+  ],
 };

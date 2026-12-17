@@ -1,396 +1,511 @@
 import { LineDataSchema, type LineDataInput } from '@subway/shared';
 import { buildDoubleSegments, type SeedLine } from '../helpers.js';
 
-// 北京地铁 15号线：俸伯—清华东路西口，20 座车站。
-// 站序按官网 lineStations 接口；上行开往 fengbo，下行开往 qinghuadongluxikou。
-// 右侧行车，面对画布左→右站序，上行正线位于图上股，upRail = 'top'。
+// 北京地铁 15号线（北京市地铁运营有限公司）：俸伯—清华东路西口，20 座车站，右侧行车。
+// 站序按官网 lineStations 接口（东→西：俸伯→清华东路西口）；官方上行开往俸伯（up: 'fengbo'），
+// 下行开往清华东路西口（down: 'qinghuadongluxikou'），见 BEIJING-DIRECTION-AUDIT（◎ 官网清华东路西口设施标注）。
+// 面对画布左→右站序（俸伯→清华东路西口），上行正线位于图上股，故 upRail = 'top'；
+// 图面 west/east 与 \、/ 均指展开图面：图面 west = 俸伯方向（MTR 原图东侧），图面 east = 清华东路西口方向（MTR 原图西侧）。
+// 配线逐站对照 .cankao/MTR2.8.0.pdf 有色正线（#653279）与接触黑色股道核定（裁片见 tmp/l15_*.png）：
+// 俸伯站东单渡线、站西剪刀+双股尽头尾轨（车挡），俸伯停车场双引线自站西剪刀分接弯入图面上侧；
+// 后沙峪站西双股存车线（近端剪刀、远端双回接正线道岔+双车挡，一期中段初期终点折返用）；
+// 马泉营双岛四线（1/3 与 4/2 站台面，外股为正线、内侧 3/4 道经站东咽喉剪刀渡线汇成双线后弯向香江北路车辆段并立体跨越正线），
+// 与 14 号线马泉营车辆段共址并设联络线（MTR 注记，不画作正线配线）；
+// 望京西站西单渡线（一期中段初期终点）；大屯路东站东中央单股存车线（远端车挡前回接图上股/上行），
+// 与 5 号线立交跨越无接轨；北沙滩站东预留联络线因规划变更已废弃（MTR 灰色断头注记）；
+// 清华东路西口站西单渡线、站东剪刀+双股尽头尾轨（车挡），13 号线立交跨越尾轨段无联络。
+// 15/14 望京、15/8 奥林匹克公园、15/5 大屯路东、15/昌平 六道口、15/13・17 望京西均无物理联络，仅客运换乘。
 const data: LineDataInput = {
-  topology: "linear",
-  directions: {
-  "up": "fengbo",
-  "down": "qinghuadongluxikou",
-  "upRail": "top"
-},
+  topology: 'linear',
+  directions: { up: 'fengbo', down: 'qinghuadongluxikou', upRail: 'top' },
   stations: [
-  {
-    "id": "fengbo",
-    "name": "俸伯",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "东端终点；俸伯停车场接轨"
-  },
-  {
-    "id": "shunyi",
-    "name": "顺义",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "shimen",
-    "name": "石门",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "nanfaxin",
-    "name": "南法信",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2011-12-31 开通；半地下岛式35站台"
-  },
-  {
-    "id": "houshayu",
-    "name": "后沙峪",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "hualikan",
-    "name": "花梨坎",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "guozhan",
-    "name": "国展",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "sunhe",
-    "name": "孙河",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；高架岛式站台"
-  },
-  {
-    "id": "maquanying",
-    "name": "马泉营",
-    "status": "运营中",
-    "platformType": "double-island-4",
-    "transferLines": [],
-    "note": "地下双岛式站台；马泉营车辆段接轨"
-  },
-  {
-    "id": "cuigezhuang",
-    "name": "崔各庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2010-12-30 开通；地下岛式站台"
-  },
-  {
-    "id": "wangjingdong",
-    "name": "望京东",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2016-12-31 开通；地下岛式站台"
-  },
-  {
-    "id": "wangjing",
-    "name": "望京",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "14号线"
-    ],
-    "note": "2010-12-30 开通；地下岛式站台；换乘 14号线"
-  },
-  {
-    "id": "wangjingxi",
-    "name": "望京西",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "13号线",
-      "17号线"
-    ],
-    "note": "2010-12-30 开通；地下岛式站台；换乘 13号线、17号线"
-  },
-  {
-    "id": "guanzhuang",
-    "name": "关庄",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2014-12-28 开通；地下岛式站台"
-  },
-  {
-    "id": "datunludong",
-    "name": "大屯路东",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "5号线"
-    ],
-    "note": "2015-12-26 开通；地下岛式站台；换乘 5号线"
-  },
-  {
-    "id": "anlilu",
-    "name": "安立路",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2014-12-28 开通；地下岛式站台"
-  },
-  {
-    "id": "aolinpikegongyuan",
-    "name": "奥林匹克公园",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "8号线"
-    ],
-    "note": "2014-12-28 开通；地下岛式站台；换乘 8号线"
-  },
-  {
-    "id": "beishatan",
-    "name": "北沙滩",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [],
-    "note": "2014-12-28 开通；地下岛式站台"
-  },
-  {
-    "id": "liudaokou",
-    "name": "六道口",
-    "status": "运营中",
-    "platformType": "island",
-    "transferLines": [
-      "昌平线"
-    ],
-    "note": "2014-12-28 开通；地下岛式站台；换乘 昌平线"
-  },
-  {
-    "id": "qinghuadongluxikou",
-    "name": "清华东路西口",
-    "status": "运营中",
-    "platformType": "side",
-    "transferLines": [
-      "18号线"
-    ],
-    "note": "地下侧式站台；西端终点，预留13号线换乘"
-  }
-],
+    {
+      id: 'fengbo',
+      name: '俸伯',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台；东端终点；站西（图面）剪刀渡线后双股尽头尾轨设车挡，俸伯停车场双引线自该剪刀分接；站东（图面）单渡线',
+    },
+    {
+      id: 'shunyi',
+      name: '顺义',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台',
+    },
+    {
+      id: 'shimen',
+      name: '石门',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；地下岛式站台',
+    },
+    {
+      id: 'nanfaxin',
+      name: '南法信',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2011-12-31 开通；半地下岛式站台',
+    },
+    {
+      id: 'houshayu',
+      name: '后沙峪',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台；一期中段初期终点；站西（图面）设带近端剪刀渡线的双股存车线（远端双车挡前各自回接邻侧正线）',
+    },
+    {
+      id: 'hualikan',
+      name: '花梨坎',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'guozhan',
+      name: '国展',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'sunhe',
+      name: '孙河',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；高架岛式站台',
+    },
+    {
+      id: 'maquanying',
+      name: '马泉营',
+      status: '运营中',
+      platformType: 'double-island-4',
+      transferLines: [],
+      note: '2010-12-30 开通；地下双岛四线站台（1/3 与 4/2 站台面，外股为正线）；内侧 3/4 道向东（图面）经剪刀渡线汇成双线后弯向香江北路车辆段并立体跨过正线；与14号线马泉营车辆段共址并设联络线',
+    },
+    {
+      id: 'cuigezhuang',
+      name: '崔各庄',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2010-12-30 开通；地下岛式站台',
+    },
+    {
+      id: 'wangjingdong',
+      name: '望京东',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2016-12-31 开通；地下岛式站台；一期中段加站',
+    },
+    {
+      id: 'wangjing',
+      name: '望京',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['14号线'],
+      note: '2010-12-30 开通；地下岛式站台；2014-12-28 起换乘 14号线（无轨道联络）',
+    },
+    {
+      id: 'wangjingxi',
+      name: '望京西',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['13号线', '17号线'],
+      note: '2010-12-30 开通；地下岛式站台；换乘 13号线，2026-01-31 起换乘 17号线（望京西交通枢纽）；一期中段初期终点；站西（图面）单渡线',
+    },
+    {
+      id: 'guanzhuang',
+      name: '关庄',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2014-12-28 开通；地下岛式站台',
+    },
+    {
+      id: 'datunludong',
+      name: '大屯路东',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['5号线'],
+      note: '2015-12-26 开通；地下岛式站台；换乘 5号线（空中换乘，无轨道联络）；站东（图面）中央单股存车线（远端车挡前回接图上股/上行）',
+    },
+    {
+      id: 'anlilu',
+      name: '安立路',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2014-12-28 开通；地下岛式站台',
+    },
+    {
+      id: 'aolinpikegongyuan',
+      name: '奥林匹克公园',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['8号线'],
+      note: '2014-12-28 开通；地下岛式站台；换乘 8号线（8号线站 2008-07-19 随奥运支线开通；无轨道联络）',
+    },
+    {
+      id: 'beishatan',
+      name: '北沙滩',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: [],
+      note: '2014-12-28 开通；地下岛式站台；站东（图面）预留联络线因规划变更已废弃',
+    },
+    {
+      id: 'liudaokou',
+      name: '六道口',
+      status: '运营中',
+      platformType: 'island',
+      transferLines: ['昌平线'],
+      note: '2014-12-28 开通；地下岛式站台；2023-02-04 起换乘 昌平线（无轨道联络）',
+    },
+    {
+      id: 'qinghuadongluxikou',
+      name: '清华东路西口',
+      status: '运营中',
+      platformType: 'side',
+      transferLines: [],
+      note: '2014-12-28 开通；地下侧式站台；西端终点；站东（图面）剪刀渡线+双股尽头尾轨设车挡，13号线立交跨越尾轨段无联络；站西（图面）单渡线；预留换乘 13号线（13号线站在建）',
+    },
+  ],
   segments: [
     ...buildDoubleSegments([
-      [
-  "fengbo",
-  "shunyi",
-  "运营中",
-  100
-],
-      [
-  "shunyi",
-  "shimen",
-  "运营中",
-  100
-],
-      [
-  "shimen",
-  "nanfaxin",
-  "运营中",
-  100
-],
-      [
-  "nanfaxin",
-  "houshayu",
-  "运营中",
-  100
-],
-      [
-  "houshayu",
-  "hualikan",
-  "运营中",
-  100
-],
-      [
-  "hualikan",
-  "guozhan",
-  "运营中",
-  100
-],
-      [
-  "guozhan",
-  "sunhe",
-  "运营中",
-  100
-],
-      [
-  "sunhe",
-  "maquanying",
-  "运营中",
-  100
-],
-      [
-  "maquanying",
-  "cuigezhuang",
-  "运营中",
-  100
-],
-      [
-  "cuigezhuang",
-  "wangjingdong",
-  "运营中",
-  100
-],
-      [
-  "wangjingdong",
-  "wangjing",
-  "运营中",
-  100
-],
-      [
-  "wangjing",
-  "wangjingxi",
-  "运营中",
-  100
-],
-      [
-  "wangjingxi",
-  "guanzhuang",
-  "运营中",
-  100
-],
-      [
-  "guanzhuang",
-  "datunludong",
-  "运营中",
-  100
-],
-      [
-  "datunludong",
-  "anlilu",
-  "运营中",
-  100
-],
-      [
-  "anlilu",
-  "aolinpikegongyuan",
-  "运营中",
-  100
-],
-      [
-  "aolinpikegongyuan",
-  "beishatan",
-  "运营中",
-  100
-],
-      [
-  "beishatan",
-  "liudaokou",
-  "运营中",
-  100
-],
-      [
-  "liudaokou",
-  "qinghuadongluxikou",
-  "运营中",
-  100
-],
+      ['fengbo', 'shunyi', '运营中', 100],
+      ['shunyi', 'shimen', '运营中', 100],
+      ['shimen', 'nanfaxin', '运营中', 100],
+      ['nanfaxin', 'houshayu', '运营中', 100],
+      ['houshayu', 'hualikan', '运营中', 100],
+      ['hualikan', 'guozhan', '运营中', 100],
+      ['guozhan', 'sunhe', '运营中', 100],
+      ['sunhe', 'maquanying', '运营中', 100],
+      ['maquanying', 'cuigezhuang', '运营中', 100],
+      ['cuigezhuang', 'wangjingdong', '运营中', 100],
+      ['wangjingdong', 'wangjing', '运营中', 100],
+      ['wangjing', 'wangjingxi', '运营中', 100],
+      ['wangjingxi', 'guanzhuang', '运营中', 100],
+      ['guanzhuang', 'datunludong', '运营中', 100],
+      ['datunludong', 'anlilu', '运营中', 100],
+      ['anlilu', 'aolinpikegongyuan', '运营中', 100],
+      ['aolinpikegongyuan', 'beishatan', '运营中', 100],
+      ['beishatan', 'liudaokou', '运营中', 100],
+      ['liudaokou', 'qinghuadongluxikou', '运营中', 100],
     ]),
   ],
   facilities: [
-  {
-    "id": "fac_c_fengbo_w",
-    "kind": "crossover",
-    "stationId": "fengbo",
-    "side": "west",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_fengbo_w",
-    "kind": "tail-track",
-    "stationId": "fengbo",
-    "side": "west",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  },
-  {
-    "id": "fac_c_qinghuadongluxikou_e",
-    "kind": "crossover",
-    "stationId": "qinghuadongluxikou",
-    "side": "east",
-    "order": 0,
-    "crossoverType": "scissors"
-  },
-  {
-    "id": "fac_tail_qinghuadongluxikou_e",
-    "kind": "tail-track",
-    "stationId": "qinghuadongluxikou",
-    "side": "east",
-    "order": 1,
-    "trackCount": 2,
-    "length": 68,
-    "hasBufferStop": true
-  }
-],
+    // 俸伯站东（图面顺义侧）：单渡线（展开 /）
+    {
+      id: 'fac_c_fengbo_e',
+      kind: 'crossover',
+      stationId: 'fengbo',
+      side: 'east',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '俸伯站东（图面顺义侧）单渡线（MTR 黑色股道自图面下股升接图上股，展开为 /）',
+    },
+    // 俸伯站西（图面端侧）：咽喉交叉渡线 + 双股尽头尾轨（车挡）
+    {
+      id: 'fac_c_fengbo_w',
+      kind: 'crossover',
+      stationId: 'fengbo',
+      side: 'west',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '俸伯站西（图面端侧）咽喉交叉渡线，兼接俸伯停车场双引线',
+    },
+    {
+      id: 'fac_tail_fengbo_w',
+      kind: 'tail-track',
+      stationId: 'fengbo',
+      side: 'west',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '15号线东端双股尽头尾轨，尽头设车挡',
+    },
+    // 后沙峪站西（图面南法信侧）：双股存车线（近端剪刀、远端双回接正线+双车挡）
+    {
+      id: 'ct_houshayu_w',
+      kind: 'center-track',
+      stationId: 'houshayu',
+      side: 'west',
+      order: 0,
+      trackLayout: 'double-stub',
+      connectFrom: 'both',
+      hasScissors: true,
+      length: 82,
+      status: '运营中',
+      note: '后沙峪站西（图面南法信侧）双股存车线：近端经剪刀渡线接两正线，远端双车挡前各自向外回接邻侧正线；一期中段初期终点折返用',
+    },
+    // 马泉营双岛四线：外股为正线，内侧 3/4 道两端接正线（站东侧另经剪刀渡线引出香江北路车辆段双出入段线）
+    {
+      id: 'fac_pl_maquanying_inner',
+      kind: 'passing-loop',
+      stationId: 'maquanying',
+      side: 'east',
+      order: 0,
+      sides: 'both',
+      position: 'inner',
+      length: 72,
+      status: '运营中',
+      note: '马泉营双岛四线内侧 3/4 道：外股为正线，内侧两股东西两端接正线，并自站东（图面崔各庄侧）经内股剪刀渡线引出香江北路车辆段双出入段线',
+    },
+    // 望京西站西（图面望京侧）：单渡线（展开 /）
+    {
+      id: 'fac_c_wangjingxi_w',
+      kind: 'crossover',
+      stationId: 'wangjingxi',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '望京西站西（图面望京侧）单渡线（一期中段初期终点折返用；MTR 黑色股道展开为 /）',
+    },
+    // 大屯路东站东（图面安立路侧）：中央单股存车线（远端车挡前回接图上股/上行）
+    {
+      id: 'ct_datunludong_e',
+      kind: 'center-track',
+      stationId: 'datunludong',
+      side: 'east',
+      order: 0,
+      trackLayout: 'single-stub',
+      connectFrom: 'both',
+      length: 54,
+      status: '运营中',
+      note: '大屯路东站东（图面安立路侧）中央单股存车线：近站端双向接正线，远端设车挡并回接图上股（上行）正线；与 5 号线立交跨越无接轨',
+    },
+    // 北沙滩站东（图面六道口侧）：预留联络线（因规划变更已废弃）
+    {
+      id: 'sid_beishatan_abandoned',
+      kind: 'siding',
+      stationId: 'beishatan',
+      side: 'east',
+      order: 0,
+      fromTrack: 'down',
+      direction: 'out-down',
+      sidingType: 'abandoned',
+      length: 20,
+      status: '废弃',
+      note: '北沙滩站东（图面六道口侧）预留联络线，MTR 注「预留联络线 因规划变更已废弃」，自图面下股向图面下方引出的灰色断头',
+    },
+    // 清华东路西口站西（图面六道口侧）：单渡线（展开 /）
+    {
+      id: 'fac_c_qinghuadongluxikou_w',
+      kind: 'crossover',
+      stationId: 'qinghuadongluxikou',
+      side: 'west',
+      order: 0,
+      crossoverType: 'down-up',
+      status: '运营中',
+      note: '清华东路西口站西（图面六道口侧）单渡线（MTR 黑色股道自图面下股升接图上股，展开为 /）',
+    },
+    // 清华东路西口站东（图面端侧）：咽喉交叉渡线 + 双股尽头尾轨（车挡）
+    {
+      id: 'fac_c_qinghuadongluxikou_e',
+      kind: 'crossover',
+      stationId: 'qinghuadongluxikou',
+      side: 'east',
+      order: 0,
+      crossoverType: 'scissors',
+      status: '运营中',
+      note: '清华东路西口站东（图面端侧）咽喉交叉渡线；13号线正线立交跨越其外侧尾轨段，无道岔联络',
+    },
+    {
+      id: 'fac_tail_qinghuadongluxikou_e',
+      kind: 'tail-track',
+      stationId: 'qinghuadongluxikou',
+      side: 'east',
+      order: 1,
+      trackCount: 2,
+      length: 68,
+      hasBufferStop: true,
+      status: '运营中',
+      note: '15号线西端双股尽头尾轨，尽头设车挡',
+    },
+  ],
   depots: [
-  {
-    "id": "d_maquanying",
-    "name": "马泉营车辆段",
-    "status": "运营中",
-    "note": "亦称香江北路车辆段；马泉营站西侧接轨，兼服14号线",
-    "anchor": {
-      "type": "station",
-      "stationId": "maquanying",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  },
-  {
-    "id": "d_fengbo",
-    "name": "俸伯停车场",
-    "status": "运营中",
-    "note": "俸伯站西侧接轨",
-    "anchor": {
-      "type": "station",
-      "stationId": "fengbo",
-      "side": "west",
-      "leadType": "double",
-      "ySide": "up",
-      "yDistance": 90
-    }
-  }
-],
-  customTracks: [],
+    {
+      id: 'd_maquanying',
+      name: '香江北路车辆段',
+      status: '运营中',
+      note: 'MTR 注「香江北路车辆段」；与 14 号线马泉营车辆段共址建设并设联络线（段间联络，不画作正线配线）；双引线自马泉营站内侧 3/4 道经东咽喉剪刀渡线引出，向下弯入车场并立体跨过正线',
+      anchor: {
+        type: 'station',
+        stationId: 'maquanying',
+        side: 'east',
+        leadType: 'double',
+        ySide: 'down',
+        yDistance: 90,
+        customLeadTrackIds: ['ct_maquanying_depot_top', 'ct_maquanying_depot_bottom'],
+      },
+    },
+    {
+      id: 'd_fengbo',
+      name: '俸伯停车场',
+      status: '运营中',
+      note: '俸伯站西（图面端侧）接轨；双引线自站西咽喉交叉渡线两端分接，弯入图面上侧车场',
+      anchor: {
+        type: 'station',
+        stationId: 'fengbo',
+        side: 'west',
+        leadType: 'double',
+        straddleCrossoverId: 'fac_c_fengbo_w',
+        ySide: 'up',
+        yDistance: 90,
+      },
+    },
+  ],
+  customTracks: [
+    // 后沙峪站西双股存车线远端车挡前各自向外回接邻侧正线
+    {
+      id: 'ct_houshayu_w_far_return_up',
+      status: '运营中',
+      note: '后沙峪站西双股存车线上股远端车挡前回接图上股（上行）正线的道岔',
+      points: [
+        { stationId: 'houshayu', dx: -110, trackSlot: -0.35 },
+        { stationId: 'houshayu', dx: -128, trackSlot: -1 },
+      ],
+    },
+    {
+      id: 'ct_houshayu_w_far_return_down',
+      status: '运营中',
+      note: '后沙峪站西双股存车线下股远端车挡前回接图下股（下行）正线的道岔',
+      points: [
+        { stationId: 'houshayu', dx: -110, trackSlot: 0.35 },
+        { stationId: 'houshayu', dx: -128, trackSlot: 1 },
+      ],
+    },
+    // 马泉营站东内侧 3/4 道咽喉剪刀渡线及香江北路车辆段双出入段线（立体跨过图下股正线）
+    {
+      id: 'ct_maquanying_scissors_1',
+      status: '运营中',
+      note: '马泉营站东内侧 3/4 道咽喉剪刀渡线（上→下）',
+      points: [
+        { stationId: 'maquanying', dx: 42, trackSlot: -0.3 },
+        { stationId: 'maquanying', dx: 58, trackSlot: 0.3 },
+      ],
+    },
+    {
+      id: 'ct_maquanying_scissors_2',
+      status: '运营中',
+      note: '马泉营站东内侧 3/4 道咽喉剪刀渡线（下→上）',
+      points: [
+        { stationId: 'maquanying', dx: 42, trackSlot: 0.3 },
+        { stationId: 'maquanying', dx: 58, trackSlot: -0.3 },
+      ],
+    },
+    {
+      id: 'ct_maquanying_depot_bottom',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '香江北路车辆段下侧出入段线：接马泉营内侧 4 道，经剪刀渡线后向下弯折并立体跨过图下股（下行）正线',
+      points: [
+        { stationId: 'maquanying', dx: 36, trackSlot: 0.3 },
+        { stationId: 'maquanying', dx: 72, trackSlot: 0.3 },
+        { stationId: 'maquanying', dx: 144, trackSlot: 7.5 },
+      ],
+    },
+    {
+      id: 'ct_maquanying_depot_top',
+      status: '运营中',
+      hasBridgeGap: true,
+      note: '香江北路车辆段上侧出入段线：接马泉营内侧 3 道，经剪刀渡线后向下弯折并立体跨过图下股（下行）正线',
+      points: [
+        { stationId: 'maquanying', dx: 36, trackSlot: -0.3 },
+        { stationId: 'maquanying', dx: 86, trackSlot: -0.3 },
+        { stationId: 'maquanying', dx: 164, trackSlot: 7.5 },
+      ],
+    },
+    // 大屯路东站东存车线远端车挡前回接图上股（上行）正线
+    {
+      id: 'ct_datunludong_e_up_turnout',
+      status: '运营中',
+      note: '大屯路东站东存车线远端车挡前回接图上股（上行）正线的道岔',
+      points: [
+        { stationId: 'datunludong', dx: 82, trackSlot: 0 },
+        { stationId: 'datunludong', dx: 100, trackSlot: -1 },
+      ],
+    },
+  ],
 };
 
 export const beijingLine15: SeedLine = {
   cityCode: 'beijing',
-  code: "line15",
-  name: "15号线",
-  lineColor: "#653279",
+  code: 'line15',
+  name: '15号线',
+  lineColor: '#653279',
   logoUrl: null,
   backgroundUrl: null,
   published: true,
   data: LineDataSchema.parse(data),
   milestones: [
-  {
-    "eventDate": "2010-12-30",
-    "title": "15号线一期中段开通",
-    "description": "望京西至后沙峪段开通试运营。",
-    "targetType": "line",
-    "sourceUrl": "https://epaper.gmw.cn/gmrb/html/2011-01/04/nw.D110000gmrb_20110104_1-05.htm"
-  }
-],
+    {
+      eventDate: '2010-12-30',
+      title: '15号线一期中段开通',
+      description: '望京西至后沙峪段开通试运营，为 15 号线首通段。',
+      targetType: 'line',
+      sourceUrl: 'https://epaper.gmw.cn/gmrb/html/2011-01/04/nw.D110000gmrb_20110104_1-05.htm',
+    },
+    {
+      eventDate: '2011-12-31',
+      title: '15号线一期东段开通至俸伯',
+      description: '后沙峪至俸伯段开通试运营，南法信、石门、顺义、俸伯 4 站及俸伯停车场投入运营。',
+      targetType: 'line',
+      sourceUrl: 'https://jtgl.beijing.gov.cn/jgj/jgxx/94246/mtlj/152916/index.html',
+    },
+    {
+      eventDate: '2014-12-28',
+      title: '15号线一期西段开通试运营',
+      description: '望京西至清华东路西口段开通试运营（大屯路东站暂缓），奥林匹克公园站换乘 8 号线。',
+      targetType: 'line',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/155148624314682.html',
+    },
+    {
+      eventDate: '2015-12-26',
+      title: '大屯路东站开通并换乘5号线',
+      description: '5 号线大屯路东站改扩建完成后，15 号线车站启用并经空中连廊换乘 5 号线。',
+      targetType: 'station',
+      targetId: 'datunludong',
+      sourceUrl: 'https://business.sohu.com/20151226/n432656384.shtml',
+    },
+    {
+      eventDate: '2016-12-31',
+      title: '望京东站开通运营',
+      description: '一期中段加站望京东站随配套出入口建成启用。',
+      targetType: 'station',
+      targetId: 'wangjingdong',
+      sourceUrl: 'https://www.chinanews.com.cn/m/cj/2016/12-31/8110767.shtml',
+    },
+    {
+      eventDate: '2023-02-04',
+      title: '六道口站接入昌平线换乘',
+      description: '昌平线南延（清河—西土城）开通，六道口站实现与 15 号线换乘。',
+      targetType: 'station',
+      targetId: 'liudaokou',
+      sourceUrl: 'https://m.bjnews.com.cn/detail/167532834514807.html',
+    },
+    {
+      eventDate: '2026-01-31',
+      title: '望京西站接入17号线换乘',
+      description: '望京西站随望京西交通枢纽启用，实现 13、15、17 号线三线换乘。',
+      targetType: 'station',
+      targetId: 'wangjingxi',
+      sourceUrl: 'https://www.mtr.bj.cn/article/697b49106a97b45630c3c3ef.html',
+    },
+  ],
 };
